@@ -17,7 +17,7 @@ import simd
     private var jumpDown = false, jumpEdge = false, actDown = false, actEdge = false
     private var padJump = false, padAct = false
 
-    func look(dx: CGFloat, dy: CGFloat) { lookYaw -= Float(dx) * 0.0035; lookPitch -= Float(dy) * 0.0035 }
+    func look(dx: CGFloat, dy: CGFloat) { let k = 0.0035 * PLWTuning.shared.look; lookYaw -= Float(dx) * k; lookPitch -= Float(dy) * k }
     func jump(_ on: Bool) { if on && !jumpDown { jumpEdge = true }; jumpDown = on }
     func tapJump() { jumpEdge = true }
     func act(_ on: Bool) { if on && !actDown { actEdge = true }; actDown = on }
@@ -28,7 +28,7 @@ import simd
         if let pad = GCController.controllers().compactMap(\.extendedGamepad).first {
             let l = SIMD2<Float>(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
             if simd_length(l) > 0.12 { s.move = l }
-            s.lookYaw -= pad.rightThumbstick.xAxis.value * 0.045; s.lookPitch += pad.rightThumbstick.yAxis.value * 0.03
+            let k = PLWTuning.shared.look; s.lookYaw -= pad.rightThumbstick.xAxis.value * 0.045 * k; s.lookPitch += pad.rightThumbstick.yAxis.value * 0.03 * k
             let j = pad.buttonA.isPressed, a = pad.buttonX.isPressed || pad.buttonB.isPressed
             if j && !padJump { s.jumpPressed = true }; if a && !padAct { s.actPressed = true }
             padJump = j; padAct = a

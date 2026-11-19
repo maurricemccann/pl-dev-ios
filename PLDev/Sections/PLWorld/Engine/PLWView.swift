@@ -54,7 +54,9 @@ private struct PLWOverlay: View {
                     Text(runtime.readout).font(.system(.caption2, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
                     HStack { Text("Walk \(String(format: "%.1f", tuning.walk))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.walk, in: 3...10) }
                     HStack { Text("Run \(String(format: "%.1f", tuning.run))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.run, in: 6...16) }
-                    Button("Reset speeds") { tuning.reset() }.font(.caption2)
+                    HStack { Text("Look \(String(format: "%.2f", tuning.look))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.look, in: 0.3...3) }
+                    HStack { Text("Cam \(String(format: "%.1f", tuning.camDist))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.camDist, in: 2...8) }
+                    Button("Reset feel") { tuning.reset() }.font(.caption2)
                 }
                 .padding(10).frame(maxWidth: 300).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
             }
@@ -62,6 +64,8 @@ private struct PLWOverlay: View {
         }
         .onChange(of: tuning.walk) { _, _ in tuning.persist() }
         .onChange(of: tuning.run) { _, _ in tuning.persist() }
+        .onChange(of: tuning.look) { _, _ in tuning.persist() }
+        .onChange(of: tuning.camDist) { _, _ in tuning.persist() }
         .onChange(of: tuning.debug) { _, _ in tuning.persist() }
         .padding(.leading, 12).padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

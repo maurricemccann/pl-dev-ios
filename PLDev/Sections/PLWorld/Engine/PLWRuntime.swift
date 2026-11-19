@@ -338,6 +338,7 @@ import simd
         // the camera comes round behind him only while he heads away from it: not while the thumb looks (and 0.8 s after), not on a strafe, not running at it
         let steer: Float = lookIdle < 0.8 || onRail ? 0 : max(0, min(1, s.move.y * 1.25))
         let close = camera.tooClose
+        camera.distance = tuning.camDist
         camera.update(dt: dt, hero: player.position, travel: SIMD3(vel.x, 0, vel.z), steer: steer, camera: engine.camera, scene: engine.view?.scene)
         if camera.tooClose != close { figure.setVisible(!camera.tooClose && !camera.firstPerson && !asBall) }
         if caption != nil, clock > captionUntil { caption = nil }
@@ -492,10 +493,17 @@ extension PLWRuntime {
             camera.yaw = yaw * .pi / 180
             if let p = num(1, -80, 80) { camera.pitch = p * .pi / 180 }
             return (true, "camera yaw \(yaw) pitch \(camera.pitch * 180 / .pi)")
-        case "tune":                                     // tune walk|run <metres per second>
-            guard w.count == 2, let v = num(1, 1, 20) else { return (false, "tune walk|run <m/s>") }
-            switch w[0] { case "walk": tuning.walk = v; case "run": tuning.run = v; default: return (false, "tune walk|run") }
-            tuning.persist(); return (true, "walk \(tuning.walk) run \(tuning.run)")
+        case "tune":                                     // tune: every value on one line; tune walk|run|look|cam <value>
+            if w.isEmpty { return (true, tuning.line) }
+            guard w.count == 2 else { return (false, "tune [walk|run|look|cam <value>]") }
+            switch w[0] {
+            case "walk": guard let v = num(1, 1, 20) else { return (false, "walk 1...20") }; tuning.walk = v
+            case "run": guard let v = num(1, 1, 20) else { return (false, "run 1...20") }; tuning.run = v
+            case "look": guard let v = num(1, 0.3, 3) else { return (false, "look 0.3...3") }; tuning.look = v
+            case "cam": guard let v = num(1, 2, 8) else { return (false, "cam 2...8") }; tuning.camDist = v
+            default: return (false, "tune [walk|run|look|cam <value>]")
+            }
+            tuning.persist(); return (true, tuning.line)
         case "panel":
             tuning.debug = w.first != "off"; tuning.persist(); return (true, "debug panel \(tuning.debug ? "on" : "off")")
         case "hero": return (true, figure.describe())
