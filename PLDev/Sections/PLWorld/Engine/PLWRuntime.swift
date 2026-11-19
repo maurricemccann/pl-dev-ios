@@ -48,6 +48,8 @@ import simd
     @ObservationIgnored private var jumpRising = false              // a jump he made is still going up; letting go cuts it short
     @ObservationIgnored private var airLock: Float = 0
     @ObservationIgnored private var wasGrounded = true
+    @ObservationIgnored private var lastHit = ""            // step 1.7: the last solid thing he touched, so each new one is logged once
+    @ObservationIgnored private var coasting: Float = 0      // seconds he has kept moving with the stick let go
     @ObservationIgnored private var facing: Float = 0
     @ObservationIgnored private var lookIdle: Float = 9                   // seconds since the right thumb last turned the view
     @ObservationIgnored private var clock: Float = 0
@@ -306,7 +308,7 @@ import simd
         if onRail { vel = railVelocity(room, dt) }
         if vel.y > 0, !onRail, airLock == 0, let sv = state?.velocity.y, sv < vel.y * 0.2 { vel.y = 0 }   // his head met a ceiling
 
-        player.moveCharacter(by: vel * dt, deltaTime: dt, relativeTo: nil)
+        player.moveCharacter(by: vel * dt, deltaTime: dt, relativeTo: nil) { [weak self] c in MainActor.assumeIsolated { self?.hit(c) } }
         if grounded, !wasGrounded { kick(.soft) }
         wasGrounded = grounded
         let feet = player.position - SIMD3(0, t.capsuleHeight / 2, 0)
@@ -318,6 +320,12 @@ import simd
 
         // the hero: turns toward where he goes, plays idle, walking or jump
         let speed = simd_length(SIMD2(vel.x, vel.z))
+        // step 1.7: the 40 m drift after a walk (11-18): if he keeps moving with the stick let go, say so once, with where and how fast
+        if mag == 0, !onRail, speed > 2 || vel.y > 2 { coasting += dt } else { coasting = 0 }
+        if coasting > 0.5, coasting - dt <= 0.5 {
+            let p = player.position
+            PLWLog.note(String(format: "coasting: %.1f m/s across, %.1f up, grounded %@, at %.0f %.0f %.0f in %@, last hit %@", speed, vel.y, grounded ? "yes" : "no", p.x, p.y, p.z, "\(current)", lastHit))
+        }
         if mag > 0.05 { var d = atan2(wish.x, wish.z) + facingOffset - facing; d = atan2(sin(d), cos(d)); facing += d * min(1, dt * 10) }
         visual.orientation = simd_quatf(angle: facing, axis: [0, 1, 0])
         let squash: SIMD3<Float> = heldPose == "curl" ? [1.15, 0.55, 1.15] : [1, 1, 1]
@@ -364,6 +372,16 @@ import simd
     private func respawn() async {
         let sv = store.save
         await enter(sv.checkpointArea, port: sv.checkpointPort)
+    }
+
+    /// Step 1.7: each new solid thing he touches, logged once (name, floor/wall/ceiling, where), so a launch or a snag names its cause.
+    private func hit(_ c: CharacterControllerComponent.Collision) {
+        let n = c.hitNormal, kind = n.y > 0.7 ? "floor" : n.y < -0.5 ? "ceiling" : "wall"
+        let name = c.hitEntity.name.isEmpty ? "unnamed" : c.hitEntity.name
+        let key = kind + " " + name
+        guard key != lastHit else { return }
+        lastHit = key
+        PLWLog.note(String(format: "hit %@ at %.1f %.1f %.1f, normal y %.2f", key, c.hitPosition.x, c.hitPosition.y, c.hitPosition.z, n.y))
     }
 
     private func tick(_ dt: Float) {
