@@ -41,25 +41,25 @@ import simd
     private func grounds() async {
         for p in 1...11 {                                                        // page sector floors, 195 + 30 (p - 1) ... +30
             let a0 = 195 + 30 * Float(p - 1)
-            await piece(PLWMeshBuilder.revolve([SIMD2(390, 0), SIMD2(976, 0)], from: a0, to: a0 + 30, metres: 8),
+            await piece(PLWMeshBuilder.revolve([SIMD2(PLWRing.ridgeOuter, 0), SIMD2(PLWRing.outerRidgeInner, 0)], from: a0, to: a0 + 30, metres: 8),
                         name: "plw.ground.p\(p)", rgb: PLWMath.rgb(PLWLayout.pageHex(p)))
         }
         let green = PLWMath.rgb(PLWLayout.greenHex)
-        await piece(PLWMeshBuilder.revolve([SIMD2(366, 0), SIMD2(976, 0)], from: 165, to: 195, metres: 8), name: "plw.ground.gap", rgb: green, fixed: true)
-        await piece(PLWMeshBuilder.revolve([SIMD2(976, 0), SIMD2(1150, 0)], from: 0, to: 360, metres: 8), name: "plw.ground.band", rgb: green, fixed: true)
+        await piece(PLWMeshBuilder.revolve([SIMD2(PLWRing.moatOuter, 0), SIMD2(PLWRing.outerRidgeInner, 0)], from: 165, to: 195, metres: 8), name: "plw.ground.gap", rgb: green, fixed: true)
+        await piece(PLWMeshBuilder.revolve([SIMD2(PLWRing.outerRidgeInner, 0), SIMD2(PLWRing.bandOuter, 0)], from: 0, to: 360, metres: 8), name: "plw.ground.band", rgb: green, fixed: true)
     }
 
     private func ridges() async {
         let h = Self.ridgeHeight
         // the outer ridge closes the page ring everywhere but the entrance gap: the outer band is no back door into unfinished pages
-        await piece(PLWMeshBuilder.revolve([SIMD2(976, 0), SIMD2(976, h), SIMD2(1000, h), SIMD2(1000, 0)], from: 195, to: 525, metres: 6),
+        await piece(PLWMeshBuilder.revolve([SIMD2(PLWRing.outerRidgeInner, 0), SIMD2(PLWRing.outerRidgeInner, h), SIMD2(PLWRing.ringOuter, h), SIMD2(PLWRing.ringOuter, 0)], from: 195, to: 525, metres: 6),
                     name: "plw.ridge.outer", rgb: Self.stone, fixed: true)
         // the twelve boundary ridges (ten page boundaries and the two entrance walls), each cut by its tunnel at r = 680
         let gap: Float = 3.6
         let t = PLWLayout.ridgeThickness
         for l in PLWLayout.links where l.kind != .hubDoor {
             let b = PLWLayout.compass(l.center)
-            let spans: [(Float, Float)] = [(390, PLWLayout.tunnelRadius - gap), (PLWLayout.tunnelRadius + gap, 976)]
+            let spans: [(Float, Float)] = [(PLWRing.ridgeOuter, PLWLayout.tunnelRadius - gap), (PLWLayout.tunnelRadius + gap, PLWRing.outerRidgeInner)]
             for (r0, r1) in spans { box(t, h, r1 - r0, centre: (r0 + r1) / 2, angle: b, y: h / 2, name: "plw.ridge.\(l.id).\(Int(r0))") }
             let top: Float = l.clearHeight + 0.7                                   // the lintel stays clear of the crown (collision 0.5 over the clear height)
             box(t, h - top, 2 * gap + 0.2, centre: PLWLayout.tunnelRadius, angle: b, y: top + (h - top) / 2, name: "plw.ridge.\(l.id).lintel")

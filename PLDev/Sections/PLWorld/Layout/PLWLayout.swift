@@ -25,11 +25,11 @@ struct PLWLink: Sendable {
 enum PLWLayout {
     /// The entrance, hub and outer band green (sampled from his ring drawing).
     static let greenHex: UInt32 = 0x64A38A
-    static let tunnelRadius: Float = 680           // page-to-page tunnels sit on this radius
+    static let tunnelRadius: Float = PLWRing.centerpieceRadius           // page-to-page tunnels sit on this radius
     static let ridgeThickness: Float = 24
     static let pageTunnel = (length: Float(30), width: Float(6), wall: Float(2))       // 5 m clear height
-    static let hubTunnel = (length: Float(60), width: Float(8), wall: Float(2))        // 6 m clear height
-    static let innerRidge: ClosedRange<Float> = 366...390, outerRidge: ClosedRange<Float> = 976...1000, outerBand: ClosedRange<Float> = 1000...1150
+    static let hubTunnel = (length: PLWRing.ridgeOuter - PLWRing.hubRadius, width: Float(8), wall: Float(2))        // through the moat and ridge; 6 m clear height
+    static let innerRidge: ClosedRange<Float> = PLWRing.moatOuter...PLWRing.ridgeOuter, outerRidge: ClosedRange<Float> = PLWRing.outerRidgeInner...PLWRing.ringOuter, outerBand: ClosedRange<Float> = PLWRing.ringOuter...PLWRing.bandOuter
     static let entranceGap: ClosedRange<Float> = 165...195
 
     static func pageHex(_ page: Int) -> UInt32 { PLWRing.pageHex[page - 1] }
@@ -107,7 +107,7 @@ enum PLWLayout {
             let th = PLWRing.centerAngle(page: i)
             let d = PLWMath.world(1, th)
             out.append(PLWLink(id: "hub>p\(i)", kind: .hubDoor, from: .hub, to: area(i), fromHex: greenHex, toHex: pageHex(i),
-                               center: PLWMath.world(360, th), yaw: PLWMath.yaw(facing: d), length: hubTunnel.length, width: hubTunnel.width, wallHeight: hubTunnel.wall,
+                               center: PLWMath.world((PLWRing.hubRadius + PLWRing.ridgeOuter) / 2, th), yaw: PLWMath.yaw(facing: d), length: hubTunnel.length, width: hubTunnel.width, wallHeight: hubTunnel.wall,
                                gate: rule(i == 1 ? .open : .completed(area(i - 1)), "hub>p\(i)", .hub, area(i), "door\(i)", "start")))
         }
         return out
@@ -138,7 +138,7 @@ enum PLWLayout {
             if area(at: c) != PLWArea(rawValue: p) { bad.append("p\(p) centre classified \(area(at: c))") }
             if simd_distance(toLocal(page: p, world: w), SIMD3<Float>(0, 0, -30)) > 0.01 { bad.append("p\(p) round trip") }
         }
-        if area(at: PLWMath.world(500, 180)) != .hub || area(at: SIMD3<Float>(0, 0, 100)) != .hub || area(at: PLWMath.world(1100, 10)) != .hub { bad.append("open ground not hub") }
+        if area(at: PLWMath.world((PLWRing.ridgeOuter + PLWRing.ringOuter) / 2, 180)) != .hub || area(at: SIMD3<Float>(0, 0, PLWRing.hubRadius * 0.3)) != .hub || area(at: PLWMath.world((PLWRing.ringOuter + PLWRing.bandOuter) / 2, 10)) != .hub { bad.append("open ground not hub") }
         for l in links where link(containing: l.center)?.link.id != l.id { bad.append("\(l.id) centre not inside its own volume") }
         return bad
     }

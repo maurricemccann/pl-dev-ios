@@ -17,10 +17,11 @@ import simd
     let glyphs: [PLWGlyphPlacement] = []
 
     /// Metres of ground per repeat of his curve tile on the disc (tunable: the strokes read as a river system at this size; his drawing shows about 3 repeats across).
-    static let strokeMetres: Float = 110
+    static let strokeMetres: Float = 110 * PLWRing.k
     static let innerRidgeHeight: Float = 9
-    private static let doorHalfAngle: Float = 0.8          // degrees at r = 378: 5 m, half of the 10 m door opening
-    private static let causewayHalf: Float = 2.96          // degrees at r = 348: 18 m, half of the 36 m causeway
+    private static let doorHalfAngle: Float = 5 / ((PLWRing.moatOuter + PLWRing.ridgeOuter) / 2) * 180 / .pi     // 5 m at the ridge's middle: half of the 10 m door opening
+    private static let causewayHalf: Float = 18 / ((PLWRing.hubRadius + PLWRing.moatOuter) / 2) * 180 / .pi      // 18 m at the moat's middle: half of the 36 m causeway
+    private static let r = PLWRing.hubRadius, mo = PLWRing.moatOuter
 
     private let tints = PLWTintBook()
     private var heart: Entity?
@@ -29,18 +30,18 @@ import simd
 
     init() {
         root.name = "plw.hub"
-        ports["start"] = Transform(scale: .one, rotation: PLWMath.rot(0), translation: PLWMath.world(372, 180))
+        ports["start"] = Transform(scale: .one, rotation: PLWMath.rot(0), translation: PLWMath.world(372 * PLWRing.k, 180))
         ports["gap"] = ports["start"]
         ports["exit"] = Transform(scale: .one, rotation: PLWMath.rot(0), translation: SIMD3<Float>(0, 0, 16))
         for p in 1...11 {
             let th = PLWRing.centerAngle(page: p)
-            ports["door\(p)"] = Transform(scale: .one, rotation: PLWMath.rot(PLWMath.yaw(facing: -PLWMath.world(1, th))), translation: PLWMath.world(300, th))
+            ports["door\(p)"] = Transform(scale: .one, rotation: PLWMath.rot(PLWMath.yaw(facing: -PLWMath.world(1, th))), translation: PLWMath.world(Self.r - 10, th))
         }
-        route = [PLWMath.world(372, 180), PLWMath.world(300, 180), PLWMath.world(150, 180), SIMD3<Float>(0, 0, 20)]
-        triggers = [PLWTrigger(id: "hub.arrive", center: PLWMath.world(350, 180, y: 1.5), yaw: 0, halfExtents: SIMD3<Float>(20, 3, 20))]
+        route = [PLWMath.world(372 * PLWRing.k, 180), PLWMath.world(Self.r - 10, 180), PLWMath.world(Self.r / 2, 180), SIMD3<Float>(0, 0, 20)]
+        triggers = [PLWTrigger(id: "hub.arrive", center: PLWMath.world((Self.r + Self.mo) / 2, 180, y: 1.5), yaw: 0, halfExtents: SIMD3<Float>(8, 3, 8))]
         for p in 1...11 {
             let th = PLWRing.centerAngle(page: p)
-            triggers.append(PLWTrigger(id: "hub.door.\(p)", center: PLWMath.world(318, th, y: 1.5), yaw: PLWMath.yaw(facing: PLWMath.world(1, th)), halfExtents: SIMD3<Float>(5, 3, 6)))
+            triggers.append(PLWTrigger(id: "hub.door.\(p)", center: PLWMath.world(Self.r - 5, th, y: 1.5), yaw: PLWMath.yaw(facing: PLWMath.world(1, th)), halfExtents: SIMD3<Float>(5, 3, 3)))
         }
     }
 
@@ -91,18 +92,18 @@ import simd
     }
 
     private func disc() async {
-        await add(PLWMeshBuilder.revolve([SIMD2(0, 0), SIMD2(330, 0)], from: 0, to: 360, metres: Self.strokeMetres), "plw.hub.disc",
+        await add(PLWMeshBuilder.revolve([SIMD2(0, 0), SIMD2(Self.r, 0)], from: 0, to: 360, metres: Self.strokeMetres), "plw.hub.disc",
                   rgb: SIMD3<Float>(0.30, 0.64, 0.50), textured: true)
     }
 
     /// The moat: a bed that ramps down and up (he wades out, no lip), a water sheet over it, and the causeway filling the south crossing.
     private func moat() async {
         let c0 = 180 + Self.causewayHalf, c1 = 180 - Self.causewayHalf + 360
-        await add(PLWMeshBuilder.revolve([SIMD2(330, 0), SIMD2(335, -1.1), SIMD2(361, -1.1), SIMD2(366, 0)], from: c0, to: c1, metres: 6), "plw.hub.moatbed",
+        await add(PLWMeshBuilder.revolve([SIMD2(Self.r, 0), SIMD2(Self.r + 2, -1.1), SIMD2(Self.mo - 2, -1.1), SIMD2(Self.mo, 0)], from: c0, to: c1, metres: 6), "plw.hub.moatbed",
                   rgb: SIMD3<Float>(0.20, 0.36, 0.34), fixed: true)
-        await add(PLWMeshBuilder.revolve([SIMD2(330, -0.3), SIMD2(366, -0.3)], from: c0, to: c1, metres: 6), "plw.hub.water",
+        await add(PLWMeshBuilder.revolve([SIMD2(Self.r, -0.3), SIMD2(Self.mo, -0.3)], from: c0, to: c1, metres: 6), "plw.hub.water",
                   rgb: SIMD3<Float>(0.13, 0.70, 0.83), rough: 0.08, metal: 0.1, glow: 0.12, opacity: 0.82, fixed: true, collide: false)
-        await add(PLWMeshBuilder.revolve([SIMD2(330, 0), SIMD2(366, 0)], from: 180 - Self.causewayHalf, to: c0, metres: 6), "plw.hub.causeway",
+        await add(PLWMeshBuilder.revolve([SIMD2(Self.r, 0), SIMD2(Self.mo, 0)], from: 180 - Self.causewayHalf, to: c0, metres: 6), "plw.hub.causeway",
                   rgb: SIMD3<Float>(0.39, 0.64, 0.54), fixed: true)
     }
 
@@ -127,11 +128,12 @@ import simd
         for p in 1...11 {
             let th = PLWRing.centerAngle(page: p), rgb = PLWMath.rgb(PLWLayout.pageHex(p))
             let holder = Entity(); holder.name = "plw.hub.spoke.\(p)"
-            holder.position = PLWMath.world(170, th, y: 0.03)
+            let a: Float = 8, b = Self.r - 2, mid = (a + b) / 2               // from past the pedestal to the disc's edge
+            holder.position = PLWMath.world(mid, th, y: 0.03)
             holder.orientation = PLWMath.rot(-th * .pi / 180)
-            let spoke = tints.make(MeshResource.generateBox(size: SIMD3<Float>(2.2, 0.04, 300)), rgb: rgb, rough: 0.7, glow: 0.3, name: "plw.hub.spokebar.\(p)")
+            let spoke = tints.make(MeshResource.generateBox(size: SIMD3<Float>(2.2, 0.04, b - a)), rgb: rgb, rough: 0.7, glow: 0.3, name: "plw.hub.spokebar.\(p)")
             let mat = tints.make(MeshResource.generateBox(size: SIMD3<Float>(9, 0.05, 16)), rgb: rgb, rough: 0.6, glow: 0.55, name: "plw.hub.mat.\(p)")
-            mat.position = SIMD3<Float>(0, 0.01, -152)                        // local z points inward, so the outer end (r = 322) is -z
+            mat.position = SIMD3<Float>(0, 0.01, -(b - 8 - mid))               // local z points inward, so the outer end is -z; the mat ends at the disc's edge
             holder.addChild(spoke); holder.addChild(mat)
             root.addChild(holder); spokes[p] = holder
         }

@@ -130,7 +130,11 @@ enum PLWCommand {
 enum PLWRing {
     /// The Curve Who's colour on each page, page 1 first. These ARE the page hues (the dominant colour of each area); Gemini's hexes are accents only.
     static let pageHex: [UInt32] = [0xC7AF52, 0xAF6D4B, 0x971701, 0x42347F, 0x7174AB, 0x2E5A4B, 0x4DA6A2, 0x153566, 0x5FB1C7, 0x039AF3, 0xE8B21A]
-    static let hubRadius: Float = 330, moatOuter: Float = 366, ridgeOuter: Float = 390, ringOuter: Float = 1000, centerpieceRadius: Float = 680
+    /// The ring's scale (step 1.8, his "way too much empty space" and "shrink, then fill", 11-18 7:25 PM). 1 = the web build's map; 1/3 keeps about 14 m of
+    /// open ground between a room's exit and the next tunnel (a quarter would butt the tunnels into the rooms). Rooms, tunnels and doors keep their own sizes.
+    static let k: Float = 1.0 / 3
+    static let hubRadius: Float = 330 * k, moatOuter: Float = 366 * k, ridgeOuter: Float = 390 * k, ringOuter: Float = 1000 * k, centerpieceRadius: Float = 680 * k
+    static let outerRidgeInner: Float = 976 * k, bandOuter: Float = 1150 * k
     /// Page i (1...11) centre angle in degrees: 210 + 30 (i - 1), modulo 360. The entrance gap is centred at 180 (165 to 195).
     static func centerAngle(page: Int) -> Float { Float((210 + 30 * (page - 1)) % 360) }
     static func point(radius r: Float, angleDegrees t: Float) -> SIMD2<Float> {

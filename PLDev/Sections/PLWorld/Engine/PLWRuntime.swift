@@ -245,7 +245,7 @@ import simd
         stream(world)
         if overview {
             ring.tunnels.stream(around: .zero, radius: 5000)
-            engine.camera.look(at: [0, 0, 20], from: [0, 1500, 1300], relativeTo: nil)
+            engine.camera.look(at: [0, 0, 20], from: SIMD3<Float>(0, 1500, 1300) * PLWRing.k, relativeTo: nil)
             return
         }
         let inTunnel = PLWLayout.link(containing: world) != nil                      // inside a ring tunnel: keep the last area, first person
