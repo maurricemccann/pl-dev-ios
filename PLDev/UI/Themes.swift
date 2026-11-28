@@ -445,18 +445,26 @@ private struct CurvesTile: View {
     let stencil: UIImage, ink: Color, speed: Double   // points a second upward; 0 = still
 
     var body: some View {
-        if speed > 0 {
-            TimelineView(.animation(minimumInterval: 1.0 / 20)) { ctx in tiled(ctx.date.timeIntervalSinceReferenceDate) }
-        } else {
-            tiled(0)
-        }
+        Drift(stencil: stencil, ink: ink, speed: speed).id(speed)   // a new speed starts a fresh loop
     }
 
-    private func tiled(_ t: Double) -> some View {
-        let r = max(1, stencil.size.width)   // one repeat, in points
-        return Image(uiImage: stencil).renderingMode(.template).resizable(resizingMode: .tile).foregroundStyle(ink)
-            .padding(-r)
-            .offset(y: -(t * speed).truncatingRemainder(dividingBy: r))   // straight up only (job 72: no sideways sway, no parallax)
+    // His report 11-28 "the daily look wallpaper is making the screen laggy": a 20/s TimelineView redrew the whole tiled
+    // screen every tick. Now the tile is drawn once (drawingGroup) and Core Animation slides it, so no body runs per frame.
+    private struct Drift: View {
+        let stencil: UIImage, ink: Color, speed: Double
+        @State private var shift = 0.0
+
+        var body: some View {
+            let r = max(1, stencil.size.width)   // one repeat, in points
+            Image(uiImage: stencil).renderingMode(.template).resizable(resizingMode: .tile).foregroundStyle(ink)
+                .padding(-r)
+                .drawingGroup()
+                .offset(y: -shift)   // straight up only (job 72: no sideways sway, no parallax)
+                .onAppear {
+                    guard speed > 0 else { return }
+                    withAnimation(.linear(duration: r / speed).repeatForever(autoreverses: false)) { shift = r }
+                }
+        }
     }
 }
 
