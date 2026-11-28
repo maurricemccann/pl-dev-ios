@@ -109,6 +109,7 @@ enum OriginReach: Equatable {
         if !order.contains("composer") { order.append("composer") }
         if !order.contains("prog") { order.insert("prog", at: order.firstIndex(of: "school").map { $0 + 1 } ?? order.count) }   // PL Prog shows without a new config (his 11-27 screenshot)
         if !order.contains("binder") { order.insert("binder", at: order.firstIndex(of: "prog").map { $0 + 1 } ?? order.count) }   // PL Binder (his ask 11-27)
+        if !order.contains("curveslibrary") { order.insert("curveslibrary", at: order.firstIndex(of: "library").map { $0 + 1 } ?? order.count) }   // Curves Library, after Gallery (OI-199)
         var listed = config
         listed.sections = order   // the readiness check counts the added Calendar as listed (his 11-24 screenshot: "does not list this section")
         for id in ThemeFeed.homeOrder(order) where seen.insert(id).inserted {
