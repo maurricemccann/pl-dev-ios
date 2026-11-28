@@ -380,6 +380,10 @@ final class DebugBufferTests: XCTestCase {
 final class DeepLinkTests: XCTestCase {
     private func link(_ s: String) -> DeepLink? { URL(string: s).flatMap(DeepLink.init(url:)) }
 
+    func testGalleryIsASecondNameForLibrary() {
+        XCTAssertEqual(link("pldev://section/gallery"), link("pldev://section/library"))
+    }
+
     func testParsesForms() {
         XCTAssertEqual(link("pldev://home"), .home)
         XCTAssertEqual(link("pldev://settings"), .settings)

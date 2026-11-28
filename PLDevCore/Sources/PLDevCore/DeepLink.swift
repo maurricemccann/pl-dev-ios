@@ -18,7 +18,7 @@ public enum DeepLink: Sendable, Equatable {
             guard let id = segs.first, !id.isEmpty else { return nil }
             var q: [String: String] = [:]
             for item in comps.queryItems ?? [] { q[item.name] = item.value ?? "" }
-            self = .section(id: id, path: Array(segs.dropFirst()), query: q)
+            self = .section(id: id == "gallery" ? "library" : id, path: Array(segs.dropFirst()), query: q)
         default: return nil
         }
     }
