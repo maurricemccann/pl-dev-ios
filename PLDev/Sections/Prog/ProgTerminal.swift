@@ -373,6 +373,15 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         return "~/Downloads/" + safe
     }
 
+    /// The newest picture in ~/Pictures/pieces as "seconds name" (stat), or nil when there is none. No glob: his shell is zsh,
+    /// where an unmatched glob is an error, so ls is filtered instead.
+    func newestPicture() async -> String? {
+        let cmd = "cd ~/Pictures/pieces 2>/dev/null && f=$(ls -t | grep -iE '\\.(png|jpe?g)$' | head -1) && [ -n \"$f\" ] && stat -c '%Y %n' -- \"$f\""
+        guard let out = try? await exec(cmd), let line = String(bytes: out, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !line.isEmpty else { return nil }
+        return line
+    }
+
     /// Gets a file from the computer (a path like ~/Pictures/pieces/h13.png).
     func download(_ path: String) async throws -> Data {
         let p = path.trimmingCharacters(in: .whitespaces)
@@ -450,6 +459,7 @@ struct ProgTerminalPane: View {
     @State private var term = ProgTerm.shared
     @State private var setUp = false
     @State private var files = false
+    @State private var picture = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -464,6 +474,8 @@ struct ProgTerminalPane: View {
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Paste")
                     Button { files = true } label: { Label("Files", systemImage: "arrow.up.arrow.down.square") }
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Files")
+                    Button { picture.toggle() } label: { Label(picture ? "Hide picture" : "Picture", systemImage: picture ? "photo.fill" : "photo") }
+                        .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).accessibilityLabel(picture ? "Hide picture" : "Show picture")
                     Button("Disconnect") { term.disconnect() }.frame(minWidth: 44, minHeight: 44)
                 } else {
                     Button("Connect") { setUp = true }.frame(minWidth: 44, minHeight: 44).disabled(term.state == .connecting)
@@ -473,12 +485,61 @@ struct ProgTerminalPane: View {
             if let p = term.problem {
                 Text(p).font(Font.pl(.footnote)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 4)
             }
+            if picture && term.state == .connected {
+                ProgPicturePane().frame(height: 220)
+                Divider()
+            }
             ProgTermScreen()
         }
         .sheet(isPresented: $setUp) { ProgConnectSheet() }
         .sheet(isPresented: $files) { ProgFilesSheet() }
         .onChange(of: phase) { _, now in if now == .active { term.reconnectIfWanted() } }
     }
+}
+
+/// The newest picture his code saved (S357 spec "PL PROG PICTURE PANEL"): checks every 3 s, downloads only when it changes.
+private struct ProgPicturePane: View {
+    @State private var term = ProgTerm.shared
+    @State private var stamp: String?
+    @State private var image: UIImage?
+    @State private var full = false
+
+    var body: some View {
+        ZStack {
+            ProgSyntax.ground
+            if let image {
+                Button { full = true } label: { Image(uiImage: image).resizable().scaledToFit() }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Your newest picture, \(name). Opens full screen.")
+                    .overlay(alignment: .bottomLeading) {
+                        Text(name).font(ProgSyntax.font(11)).foregroundStyle(.secondary).padding(6)
+                    }
+            } else {
+                Text(stamp == nil ? "Your pictures show here when your code saves one in ~/Pictures/pieces." : "Loading the picture")
+                    .font(Font.pl(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                if term.state == .connected, let now = await term.newestPicture(), now != stamp {
+                    let file = String(now.split(separator: " ", maxSplits: 1).last ?? "")
+                    if let data = try? await term.download("~/Pictures/pieces/" + file), let img = UIImage(data: data) {
+                        image = img; stamp = now
+                    }
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+        .sheet(isPresented: $full) {
+            NavigationStack {
+                ZStack { ProgSyntax.ground.ignoresSafeArea(); if let image { Image(uiImage: image).resizable().scaledToFit() } }
+                    .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { full = false } } }
+            }
+        }
+    }
+
+    private var name: String { stamp.map { String($0.split(separator: " ", maxSplits: 1).last ?? "") } ?? "" }
 }
 
 /// Files between the phone and the computer (S357): send one into ~/Downloads, or get one back to share or save.

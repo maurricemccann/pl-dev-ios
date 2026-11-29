@@ -173,9 +173,9 @@ struct ProgLessonView: View {
                                 .buttonStyle(.bordered).frame(minHeight: 44)
                         }
                         ScrollView(.horizontal) {
-                            Text(lesson.code).font(.system(.footnote, design: .monospaced)).textSelection(.enabled).padding(12)
+                            Text(ProgSyntax.styled(lesson.code)).font(ProgSyntax.font(13)).textSelection(.enabled).padding(12)
                         }
-                        .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+                        .background(ProgSyntax.ground.opacity(0.92), in: RoundedRectangle(cornerRadius: 10))
                     }
                 }
                 Button {
@@ -196,12 +196,12 @@ struct ProgLessonView: View {
         let live = terminal && term.state == .connected
         return Button { copy(cmd); if live { term.type(cmd) } } label: {
             HStack {
-                Text(cmd).font(.system(.callout, design: .monospaced)).foregroundStyle(.primary).lineLimit(2)
+                Text(ProgSyntax.styled(cmd)).font(ProgSyntax.font()).lineLimit(2)
                 Spacer()
                 Image(systemName: live ? "arrow.down.to.line" : "doc.on.doc").foregroundStyle(.secondary)
             }
             .padding(.horizontal, 12).frame(minHeight: 44)
-            .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            .background(ProgSyntax.ground.opacity(0.92), in: RoundedRectangle(cornerRadius: 10))
         }
         .accessibilityLabel(live ? "Type \(cmd) in the terminal" : "Copy \(cmd)")
     }
@@ -227,11 +227,11 @@ struct ProgLessonView: View {
     private func codeBlock(_ code: String) -> some View {
         Button { copy(code) } label: {
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(code).font(.system(.callout, design: .monospaced)).foregroundStyle(.primary)
+                Text(ProgSyntax.styled(code)).font(ProgSyntax.font())
                     .fixedSize(horizontal: true, vertical: false).multilineTextAlignment(.leading).padding(12)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            .background(ProgSyntax.ground.opacity(0.92), in: RoundedRectangle(cornerRadius: 10))
             .overlay(alignment: .topTrailing) { Image(systemName: "doc.on.doc").font(.caption).foregroundStyle(.secondary).padding(8) }
         }
         .buttonStyle(.plain)
