@@ -68,6 +68,13 @@ struct ProgView: View {
                             Text("\(t.sub) · \(state.count(t)) of \(t.lessons.count) done").font(Font.pl(.subheadline)).foregroundStyle(.secondary)
                         }
                     }
+                    // the row is its own progress bar (his ask 11-28): the accent fills from the left as lessons get done
+                    .listRowBackground(PLRowGround().overlay(alignment: .leading) {
+                        GeometryReader { g in
+                            PLTone.accent.opacity(0.28)
+                                .frame(width: g.size.width * (t.lessons.isEmpty ? 0 : CGFloat(state.count(t)) / CGFloat(t.lessons.count)))
+                        }
+                    })
                 }
             } footer: {
                 Text("Everything here runs on your R1: in Termux on the R1, Easy SSH on the iPhone, or the desktop on the iPad.").font(Font.pl(.footnote))
