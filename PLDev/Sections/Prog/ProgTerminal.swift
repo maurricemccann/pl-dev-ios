@@ -185,7 +185,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private lazy var delegate = ProgTermDelegate(self)
     @ObservationIgnored private(set) lazy var view: TerminalView = {
-        let v = TerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 300), font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular))
+        let v = TerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 300), font: Self.font(12))
         // house palette (his ask 11-29 "theme it to house themes"): ground, cream text, gold cursor, and the 16 basic
         // colours programs use (ls, eza, bat's ansi theme, errors).
         func c(_ hex: Int) -> SwiftTerm.Color {
@@ -198,17 +198,22 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         v.nativeForegroundColor = UIColor(red: 239 / 255, green: 233 / 255, blue: 220 / 255, alpha: 1)
         v.caretColor = UIColor(red: 201 / 255, green: 168 / 255, blue: 76 / 255, alpha: 1)
         v.terminalDelegate = delegate
-        v.font = UIFont.monospacedSystemFont(ofSize: CGFloat(fontSize), weight: .regular)
+        v.font = Self.font(fontSize)
         v.addGestureRecognizer(UIPinchGestureRecognizer(target: delegate, action: #selector(ProgTermDelegate.pinched(_:))))
         return v
     }()
+
+    /// JetBrains Mono, bundled (his 11-29 powerline prompt needs its arrow shapes; same font as the R1 desktop and Termux).
+    static func font(_ size: Double) -> UIFont {
+        UIFont(name: "JetBrainsMono-Regular", size: CGFloat(size)) ?? UIFont.monospacedSystemFont(ofSize: CGFloat(size), weight: .regular)
+    }
 
     /// Pinch: text size 9 to 24, kept for next time.
     func setFontSize(_ size: Double) {
         let s = min(24, max(9, size))
         guard abs(s - fontSize) >= 0.5 else { return }
         fontSize = s
-        view.font = UIFont.monospacedSystemFont(ofSize: CGFloat(s), weight: .regular)
+        view.font = Self.font(s)
     }
 
     private static func passwordAccount(_ host: String) -> String { "prog.ssh.password.\(host)" }
