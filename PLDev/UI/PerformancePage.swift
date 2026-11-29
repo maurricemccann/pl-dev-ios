@@ -59,7 +59,9 @@ struct PerformancePage: View {
         struct Week: Decodable { let pct: Double?; let read_at: String?; let resets: String? }
         /// The Console's own Billing and Cost pages, as a session last read them (11-23: the board is not the only Console spender)
         struct Credit: Decodable { let read_at: String?; let credit_left: Double?; let credit_total: Double?; let expires: String?; let spent_7d: Double?; let spent_30d: Double? }
-        let board_day: String?; let board_calls: Int?; let board_cap: Int?; let block: Block?; let week: Week?; let five: Week?; let console: Credit?
+        /// Claude Duet's weekly credit as a session last read it off his usage page (11-28: his own number, never estimated)
+        struct Duet: Decodable { let read_at: String?; let used: Double?; let of: Double?; let resets: String? }
+        let board_day: String?; let board_calls: Int?; let board_cap: Int?; let block: Block?; let week: Week?; let five: Week?; let console: Credit?; let duet: Duet?
     }
     private struct PCReply: Decodable { let claude: ClaudeUse? }
     @State private var claude: ClaudeUse?
@@ -806,26 +808,16 @@ struct PerformancePage: View {
         }
     }
 
+    /// The headline is the Claude plan's week, the limit he actually runs into; each source below in its own unit, since a flat plan,
+    /// a promo credit, paid dollars and free calls do not add up to one honest number (his ask 11-28).
+    private var costGlance: String {
+        if let w = claude?.week?.pct { return String(format: "Week %.0f%%", w) }
+        return "\(count(data?.cost?.calls_today))/\(count(data?.cost?.cap_per_day))"
+    }
+
     private var costCard: some View {
-        card("AI cost", glance: "\(count(data?.cost?.calls_today))/\(count(data?.cost?.cap_per_day))") {
-            let c = data?.cost
-            HStack(alignment: .top) {
-                figure("Calls, 7 days", count(c?.calls_7d))
-                figure("Today", count(c?.calls_today))
-                figure("Daily cap", count(c?.cap_per_day))
-            }
-            if let cap = c?.cap_per_day, cap > 0 {
-                ProgressView(value: min(Double(c?.calls_today ?? 0) / Double(cap), 1)).tint(PLTone.accent)
-            }
-            ForEach(c?.jobs ?? []) { j in
-                HStack {
-                    Text(j.job).font(Font.pl(.footnote)).lineLimit(1)
-                    Spacer()
-                    Text("\(j.calls)").font(Font.pl(.footnote, design: .monospaced)).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-            Divider()
-            Text("Claude").plLabel(10).foregroundStyle(.secondary)
+        card("AI use, this week", glance: costGlance) {
+            Text("Claude plan").plLabel(10).foregroundStyle(.secondary)
             if let u = claude {
                 HStack(alignment: .top) {
                     figure("Board calls today", u.board_calls.map { "\($0) / \(u.board_cap ?? 200)" } ?? "\u{2014}")
@@ -858,8 +850,46 @@ struct PerformancePage: View {
                 } else {
                     Text("Shows once a session has read the Console's Billing page.").font(Font.pl(.caption2)).foregroundStyle(.secondary)
                 }
+                Divider()
+                Text("Duet credit").plLabel(10).foregroundStyle(.secondary)
+                if let d = u.duet, let used = d.used {
+                    HStack(alignment: .top) {
+                        figure("Used this week", dollars(used) + (d.of.map { String(format: " / %.0f", $0) } ?? ""))
+                        Divider().frame(height: 34)
+                        figure("Resets", d.resets ?? "\u{2014}")
+                    }
+                    if let of = d.of, of > 0 { ProgressView(value: min(used / of, 1)).tint(PLTone.accent) }
+                    Text("Read off your usage page \(String((d.read_at ?? "").prefix(16))).").font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                } else {
+                    Text("Not read yet: tell a session the Duet number on your usage page.").font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                }
             } else {
                 Text(claudeFailed ? "Could not reach the PC (Tailscale may be off)." : "Reading the PC\u{2026}").font(Font.pl(.caption2)).foregroundStyle(.secondary)
+            }
+            Divider()
+            Text("Apple, on this phone").plLabel(10).foregroundStyle(.secondary)
+            HStack(alignment: .top) {
+                figure("Questions, 7 days", count(PLIntelligence.weekCalls))
+                Divider().frame(height: 34)
+                figure("Cost", "Free")
+            }
+            Divider()
+            Text("Cloudflare AI (the house's jobs)").plLabel(10).foregroundStyle(.secondary)
+            let c = data?.cost
+            HStack(alignment: .top) {
+                figure("Calls, 7 days", count(c?.calls_7d))
+                figure("Today", count(c?.calls_today))
+                figure("Daily cap", count(c?.cap_per_day))
+            }
+            if let cap = c?.cap_per_day, cap > 0 {
+                ProgressView(value: min(Double(c?.calls_today ?? 0) / Double(cap), 1)).tint(PLTone.accent)
+            }
+            ForEach(c?.jobs ?? []) { j in
+                HStack {
+                    Text(j.job).font(Font.pl(.footnote)).lineLimit(1)
+                    Spacer()
+                    Text("\(j.calls)").font(Font.pl(.footnote, design: .monospaced)).monospacedDigit().foregroundStyle(.secondary)
+                }
             }
         }
     }

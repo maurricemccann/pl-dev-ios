@@ -45,9 +45,24 @@ import FoundationModels
         return false
     }
 
+    /// Each question put to the phone's model, counted by day for the AI cost card (his ask 11-28: Apple's model is one of his sources).
+    static func tally() {
+        let key = "pldev.appleAI.days", today = String(ISO8601DateFormatter().string(from: .now).prefix(10))
+        var days = UserDefaults.standard.dictionary(forKey: key) as? [String: Int] ?? [:]
+        days[today, default: 0] += 1
+        UserDefaults.standard.set(days.filter { $0.key >= String(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-8 * 86400)).prefix(10)) }, forKey: key)
+    }
+
+    /// Questions in the last seven days, today included.
+    static var weekCalls: Int {
+        let since = String(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-6 * 86400)).prefix(10))
+        return (UserDefaults.standard.dictionary(forKey: "pldev.appleAI.days") as? [String: Int] ?? [:]).filter { $0.key >= since }.values.reduce(0, +)
+    }
+
     private static func ask(instructions: String, prompt: String) async -> String? {
         #if canImport(FoundationModels)
         guard isReady else { return nil }
+        tally()
         let session = LanguageModelSession(instructions: instructions)
         guard let reply = try? await session.respond(to: prompt) else { return nil }
         let text = reply.content.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,6 +89,7 @@ import FoundationModels
         guard isReady else { return nil }
         let session = composer ?? LanguageModelSession(instructions: composeRules)
         composer = nil   // one session per tap: its window is small
+        tally()
         let once = Once()
         return await withCheckedContinuation { (c: CheckedContinuation<GenScreen?, Never>) in
             once.waiting = c
@@ -191,6 +207,7 @@ import FoundationModels
         Meanings: art is a picture of artwork. quote is words another person said. seed is a short original line of the artist's own. tile is the web address of a service dashboard. thought is a raw idea, feeling or observation of the artist's own that is not a finished line. task is something a working session should go do: an instruction, a fix, a thing to build or check. today is a small thing to do or remember today. claude is a question or message for the AI assistant itself. board is anything else.
         """
         let session = LanguageModelSession(instructions: rules)
+        tally()
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var reply: String?
         if let image, #available(iOS 27.0, *), let upright = CaptureModel.jpeg(image), let picture = UIImage(data: upright)?.cgImage {
