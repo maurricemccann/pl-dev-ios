@@ -177,7 +177,8 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(hosts), forKey: "prog.ssh.hosts") }
     }
     /// He was connected and did not press Disconnect: coming back to the app logs in again.
-    @ObservationIgnored private var wantsLink = false
+    var autoConnect = UserDefaults.standard.bool(forKey: "prog.ssh.auto") { didSet { UserDefaults.standard.set(autoConnect, forKey: "prog.ssh.auto") } }
+    @ObservationIgnored private var leftAt: Date?
     var fontSize = UserDefaults.standard.object(forKey: "prog.term.size") as? Double ?? 12 { didSet { UserDefaults.standard.set(fontSize, forKey: "prog.term.size") } }
 
     @ObservationIgnored private var connection: Channel?
@@ -249,9 +250,16 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
     }
     func pick(_ h: ProgHost) { host = h.host; port = h.port; user = h.user }
 
+    func wentToBackground() { leftAt = Date() }
+    /// Back in the app: a link away more than 15 s is probably dead even if it still says connected, so it is replaced.
+    func cameBack() {
+        defer { leftAt = nil }
+        if state == .connected, let t = leftAt, Date().timeIntervalSince(t) > 15 { connect(password: Self.password()) } else { reconnectIfWanted() }
+    }
+
     /// Back in the app after the link dropped: log in again with what is saved.
     func reconnectIfWanted() {
-        guard wantsLink, state == .idle else { return }
+        guard autoConnect, state == .idle, !host.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         connect(password: Self.password())
     }
 
@@ -264,7 +272,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
             do { try KeyStore.save(Data(password.utf8), account: Self.passwordAccount(host)) } catch { problem = "The Keychain refused the password." }
         }
         let phone = Self.phoneKey().map { NIOSSHPrivateKey(ed25519Key: $0) }
-        disconnect()
+        drop()
         attempt += 1
         let mine = attempt
         state = .connecting; problem = nil; keyChanged = false
@@ -279,7 +287,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
                 let (conn, sh) = try await Self.open(host: host, port: port, auth: ProgAuth(user: user, password: password, key: phone), key: key,
                                                      cols: cols, rows: rows, output: output, ended: ended)
                 guard mine == attempt else { conn.close(promise: nil); return }
-                connection = conn; shell = sh; state = .connected; wantsLink = true
+                connection = conn; shell = sh; state = .connected; autoConnect = true
             } catch {
                 guard mine == attempt else { return }
                 state = .idle
@@ -389,8 +397,13 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         return Data(try await exec("cat " + remote))
     }
 
+    /// His Disconnect: also stops auto-connect until he connects again.
     func disconnect() {
-        wantsLink = false
+        autoConnect = false
+        drop()
+    }
+
+    private func drop() {
         attempt += 1
         connection?.close(promise: nil)
         connection = nil; shell = nil; state = .idle
@@ -460,6 +473,8 @@ struct ProgTerminalPane: View {
     @State private var setUp = false
     @State private var files = false
     @State private var picture = false
+    @State private var naming = false
+    @State private var name = ""
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -476,7 +491,12 @@ struct ProgTerminalPane: View {
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Files")
                     Button { picture.toggle() } label: { Label(picture ? "Hide picture" : "Picture", systemImage: picture ? "photo.fill" : "photo") }
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).accessibilityLabel(picture ? "Hide picture" : "Show picture")
-                    Button("Disconnect") { term.disconnect() }.frame(minWidth: 44, minHeight: 44)
+                    Menu {
+                        Button("Save this computer", systemImage: "bookmark") { name = ""; naming = true }
+                        Button("Add this phone\u{2019}s key", systemImage: "key") { term.addPhoneKey() }
+                        Button("Disconnect", systemImage: "xmark.circle", role: .destructive) { term.disconnect() }
+                    } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
+                        .frame(minWidth: 44, minHeight: 44).accessibilityLabel("More: save, key, disconnect")
                 } else {
                     Button("Connect") { setUp = true }.frame(minWidth: 44, minHeight: 44).disabled(term.state == .connecting)
                 }
@@ -493,7 +513,16 @@ struct ProgTerminalPane: View {
         }
         .sheet(isPresented: $setUp) { ProgConnectSheet() }
         .sheet(isPresented: $files) { ProgFilesSheet() }
-        .onChange(of: phase) { _, now in if now == .active { term.reconnectIfWanted() } }
+        .onAppear { term.reconnectIfWanted() }
+        .onChange(of: phase) { _, now in
+            if now == .background { term.wentToBackground() }
+            if now == .active { term.cameBack() }
+        }
+        .alert("Save this computer", isPresented: $naming) {
+            TextField("Name, like R1", text: $name)
+            Button("Save") { term.saveHost(named: name) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("It shows in Connect next time, so you tap it instead of typing the address.") }
     }
 }
 
@@ -637,10 +666,8 @@ private struct ProgConnectSheet: View {
                     TextField("Name, like R1", text: $name)
                     Button("Save this computer") { term.saveHost(named: name); name = "" }.disabled(term.host.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Section {
-                    Button("Add this phone\u{2019}s key to the computer") { term.addPhoneKey(); dismiss() }.disabled(term.state != .connected)
-                } footer: {
-                    Text("Connect once with the password, then tap this: the terminal adds the key and says key added. After that you log in with no password.")
+                Section {} footer: {
+                    Text("No password next time: once connected, tap \u{2026} in the terminal bar, then Add this phone\u{2019}s key. The terminal says key added.")
                 }
                 if term.keyChanged {
                     Section { Button("Forget the old identity", role: .destructive) { term.forgetHostKey() } }
