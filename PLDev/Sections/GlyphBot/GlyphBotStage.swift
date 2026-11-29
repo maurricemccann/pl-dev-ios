@@ -94,12 +94,27 @@ struct GlyphStageFigure: View {
     @State private var seat = GlyphSeat()
     @State private var missing = false
     @State private var ready = false
+    @State private var still: UIImage?   // one picture of him, taken once he is posed
+    @State private var live = false      // the 3D view has loaded since he last started speaking
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { geo in
-            GlyphARStage(seat: seat, size: geo.size, onLoaded: { ok in if ok { ready = true } else { missing = true } })
+        // Quiet: the still, and no 3D view at all (it frees the graphics memory and stops blending under the chat).
+        // Speaking: the live 3D, which takes over from the still once it has loaded, so he never blinks out.
+        ZStack {
+            if let still, !(speaking && live) {
+                Image(uiImage: still).resizable().scaledToFit().accessibilityHidden(true)
+            }
+            if speaking || still == nil {
+                GeometryReader { geo in
+                    GlyphARStage(seat: seat, size: geo.size,
+                                 onLoaded: { ok in if ok { ready = true; live = true } else { missing = true } },
+                                 onStill: { img in if still == nil { still = img } })
+                }
+                .opacity(still != nil && !live ? 0 : 1)
+            }
         }
+        .onChange(of: speaking) { _, now in if !now { live = false } }
             .task {
                 let start = Date()
                 try? await Task.sleep(for: .milliseconds(400))
@@ -124,6 +139,7 @@ private struct GlyphARStage: UIViewRepresentable {
     let seat: GlyphSeat
     let size: CGSize
     let onLoaded: (Bool) -> Void
+    var onStill: (UIImage) -> Void = { _ in }
 
     func makeUIView(context: Context) -> ARView {
         let v = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
@@ -141,8 +157,31 @@ private struct GlyphARStage: UIViewRepresentable {
         anchor.addChild(seat.root)
         v.scene.addAnchor(anchor)
         seat.setFrame(size)
-        Task { @MainActor in onLoaded(await seat.load()) }
+        Task { @MainActor in
+            let ok = await seat.load()
+            onLoaded(ok)
+            guard ok else { return }
+            // Once he is posed and fitted, keep one still of him: the stage shows it while he is quiet, so no 3D view
+            // draws and blends under the chat (his HUD 11-29: 60 fps but ~300 MB of graphics, composited every frame).
+            try? await Task.sleep(for: .milliseconds(1200))
+            v.snapshot(saveToHDR: false) { img in
+                guard let img, Self.clearCorner(img) else { return }   // an opaque snapshot would paint a box: keep him live instead
+                Task { @MainActor in onStill(img) }
+            }
+        }
         return v
+    }
+
+    /// True when the snapshot's top-left pixel is see-through, so the still can sit on the chat's ground like the live view.
+    private static func clearCorner(_ img: UIImage) -> Bool {
+        guard let cg = img.cgImage, cg.bitsPerComponent == 8, cg.bitsPerPixel == 32,
+              let data = cg.dataProvider?.data, let p = CFDataGetBytePtr(data) else { return false }
+        let info = cg.alphaInfo
+        guard info != .none, info != .noneSkipFirst, info != .noneSkipLast else { return false }
+        let first = info == .premultipliedFirst || info == .first
+        let little = cg.bitmapInfo.contains(.byteOrder32Little)
+        let alpha = p[first ? (little ? 3 : 0) : (little ? 0 : 3)]
+        return alpha < 16
     }
 
     func updateUIView(_ v: ARView, context: Context) { seat.setFrame(size) }
