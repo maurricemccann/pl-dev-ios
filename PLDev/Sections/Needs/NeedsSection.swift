@@ -244,7 +244,18 @@ struct NeedsView: View {
             Section("Today") {
                 ForEach(state.plan) { t in
                     HStack(alignment: .top) {
-                        row("calendar", t.time_pt ?? t.slot ?? "Today", t.title ?? "", lines: nil)
+                        if let link = t.link {
+                            Button { model.open(link) } label: {
+                                HStack(alignment: .top) {
+                                    row("calendar", t.time_pt ?? t.slot ?? "Today", t.title ?? "", lines: nil)
+                                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary).padding(.top, 4).accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).accessibilityHint(t.action_label ?? "Opens where this is done")
+                        } else {
+                            row("calendar", t.time_pt ?? t.slot ?? "Today", t.title ?? "", lines: nil)
+                        }
                         Spacer(minLength: 8)
                         Button("Done") { Task { await state.done(t, model: model) } }.buttonStyle(.bordered).frame(minHeight: PLMetric.touch)
                     }

@@ -71,7 +71,15 @@ import UserNotifications
     struct Declarations: Decodable { let approve: String?; let now: String?; let bulk: String?; let madman: String? }
     struct Creator: Decodable { let status: String; let label: String; let updated: String? }
     struct PlanTask: Decodable, Identifiable, Equatable, Sendable {
-        let id: String; let slot: String?; let time_pt: String?; let title: String?; let why: String?; var status: String?; let kind: String?; let action_label: String?
+        let id: String; let slot: String?; let time_pt: String?; let title: String?; let why: String?; var status: String?; let kind: String?; let action_label: String?; var action_tab: String? = nil
+        /// Where tapping the task goes (his 11-29 "if I click on it, it should lead me to what the task needs done"). pl-cron sends pl-os tab names.
+        var link: DeepLink? {
+            switch action_tab {
+            case "pipeline": return .section(id: "house", path: ["pipeline"], query: [:])
+            case "home": return .section(id: "house", path: ["founder"], query: [:])
+            default: return nil
+            }
+        }
     }
     struct Plan: Decodable, Sendable { let plan_date: String?; var tasks: [PlanTask]? }
     struct Day: Decodable, Identifiable { let date: String; let dow: Int?; let work: Bool?; let exception: Bool?; var id: String { date } }
