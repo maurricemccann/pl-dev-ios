@@ -90,7 +90,9 @@ struct GlyphRow<Trailing: View>: View {
         HStack(spacing: 12) {
             Text(title).font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme))
             Spacer(minLength: 8)
-            trailing()
+            // The picker keeps its natural width on one line. Without this, "Let GlyphBot choose"
+            // wrapped to three lines and pushed into the row below (S357: the Domain/Pressure overlap).
+            trailing().lineLimit(1).fixedSize(horizontal: true, vertical: false)
         }
         .frame(minHeight: 44)
     }
