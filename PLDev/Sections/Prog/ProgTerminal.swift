@@ -101,8 +101,16 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
     @ObservationIgnored private lazy var delegate = ProgTermDelegate(self)
     @ObservationIgnored private(set) lazy var view: TerminalView = {
         let v = TerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 300), font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular))
-        v.nativeBackgroundColor = UIColor.black
-        v.nativeForegroundColor = UIColor(red: 0.96, green: 0.92, blue: 0.84, alpha: 1)
+        // house palette (his ask 11-29 "theme it to house themes"): ground, cream text, gold cursor, and the 16 basic
+        // colours programs use (ls, eza, bat's ansi theme, errors) in house tones. Same hex as the R1's ~/.zshrc lessons.
+        func c(_ hex: Int) -> SwiftTerm.Color {
+            SwiftTerm.Color(red: UInt16((hex >> 16) & 0xff) * 257, green: UInt16((hex >> 8) & 0xff) * 257, blue: UInt16(hex & 0xff) * 257)
+        }
+        v.installColors([0x0e0c08, 0xc0563f, 0x9a9a5a, 0xc9a84c, 0x6f7f8f, 0x9b6a7a, 0x8a9a8a, 0xb8ae96,
+                         0x7a6a4a, 0xd8735b, 0xb5b57a, 0xe2c773, 0x8fa0b0, 0xb98a9a, 0xa9b8a8, 0xefe9dc].map(c))
+        v.nativeBackgroundColor = UIColor(red: 14 / 255, green: 12 / 255, blue: 8 / 255, alpha: 1)
+        v.nativeForegroundColor = UIColor(red: 239 / 255, green: 233 / 255, blue: 220 / 255, alpha: 1)
+        v.caretColor = UIColor(red: 201 / 255, green: 168 / 255, blue: 76 / 255, alpha: 1)
         v.terminalDelegate = delegate
         return v
     }()
