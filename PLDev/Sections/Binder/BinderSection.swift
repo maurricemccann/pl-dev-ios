@@ -32,44 +32,90 @@ struct BinderView: View {
     @State private var failed = false
     @State private var open: PracticeEarned?
 
-    private var shelves: [(String, [PracticeEarned])] {
-        let cards = collection?.cards ?? []
-        let order = ["PL Prod", "PL Prog", "Gate", "Practice lessons", "Practice evenings", "Practice", "Other"]
-        let g = Dictionary(grouping: cards) { BinderSection.shelf($0.from) }
-        return order.compactMap { k in g[k].map { (k, $0) } }
+    /// The shelves, always in this order (his pick 11-29: the black lacquer shelf, mockup B). The main apps always show a
+    /// shelf, empty or not, so an empty one can say what fills it; "Practice" and "Other" only appear when they hold cards.
+    private static let fixed: [(String, String)] = [
+        ("PL Prod", "Finish a beat in PL Prod to fill this shelf."),
+        ("PL Prog", "Mark a PL Prog lesson done to fill this shelf."),
+        ("Gate", "Finish a Gate sitting to fill this shelf."),
+        ("Practice lessons", "Finish a Practice lesson to fill this shelf."),
+        ("Practice evenings", "Finish a Practice evening to fill this shelf.")
+    ]
+
+    private var shelves: [(name: String, reason: String, cards: [PracticeEarned])] {
+        let g = Dictionary(grouping: collection?.cards ?? []) { BinderSection.shelf($0.from) }
+        let newestFirst: (String) -> [PracticeEarned] = { k in (g[k] ?? []).sorted { $0.earned_at > $1.earned_at } }
+        var rows = Self.fixed.map { (name: $0.0, reason: $0.1, cards: newestFirst($0.0)) }
+        for extra in ["Practice", "Other"] where !(g[extra] ?? []).isEmpty {
+            rows.append((name: extra, reason: "", cards: newestFirst(extra)))
+        }
+        return rows
     }
+
+    private let gold = Color(hex: 0xe9cb63)
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if let c = collection {
-                    Text(c.count == 1 ? "1 card" : "\(c.count) cards").font(Font.pl(.title2).weight(.semibold))
-                    if c.cards.isEmpty {
-                        Text("Finish a lesson in PL Prod, PL Prog, Gate or Practice and its pack lands here.").font(Font.pl(.body)).foregroundStyle(.secondary)
-                    }
+                    Text(c.count == 1 ? "1 card" : "\(c.count) cards · newest on the left")
+                        .font(Font.pl(.subheadline)).foregroundStyle(Color(hex: 0xb8ae96))
                     if let games = c.games, !games.isEmpty {
-                        Text("Games unlocked: " + games.joined(separator: ", ")).font(Font.pl(.subheadline)).foregroundStyle(.secondary)
+                        Text("Games unlocked: " + games.joined(separator: ", ")).font(Font.pl(.subheadline)).foregroundStyle(Color(hex: 0xb8ae96))
                     }
-                    ForEach(shelves, id: \.0) { name, cards in
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("\(name) · \(cards.count)").font(Font.pl(.headline))
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                                ForEach(cards) { card in
-                                    Button { open = card } label: { EarnedCardFace(model: model, card: card) }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel("Card from \(name), \(card.date). Opens full size")
+                    ForEach(shelves, id: \.name) { shelf in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(shelf.name.uppercased()).font(Font.pl(.caption).weight(.semibold)).tracking(2).foregroundStyle(gold)
+                                Spacer()
+                                Text(shelf.cards.isEmpty ? "empty" : (shelf.cards.count == 1 ? "1 card" : "\(shelf.cards.count) cards"))
+                                    .font(Font.pl(.caption)).foregroundStyle(Color(hex: 0xb8ae96))
+                            }
+                            .padding(.horizontal).padding(.bottom, 8)
+                            if shelf.cards.isEmpty {
+                                Text(shelf.reason).font(Font.pl(.subheadline)).multilineTextAlignment(.center).foregroundStyle(Color(hex: 0xb8ae96))
+                                    .frame(maxWidth: .infinity, minHeight: 110).padding(.horizontal, 24)
+                                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(gold.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                                    .padding(.horizontal)
+                            } else {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(alignment: .bottom, spacing: 14) {
+                                        ForEach(shelf.cards) { card in
+                                            Button { open = card } label: { SlabThumb(model: model, card: card) }
+                                                .buttonStyle(.plain)
+                                                .accessibilityLabel("Card from \(shelf.name), \(card.date). Opens the graded slab")
+                                        }
+                                    }
+                                    .padding(.horizontal).padding(.top, 4)
                                 }
                             }
+                            // the glass shelf: a gold edge, a soft gold glow below it
+                            Rectangle()
+                                .fill(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
+                                .frame(height: 10)
+                                .overlay(alignment: .top) { Rectangle().fill(gold).frame(height: 1) }
+                                .shadow(color: gold.opacity(0.22), radius: 11, y: 8)
+                                .padding(.top, -3)
+                                .accessibilityHidden(true)
                         }
                     }
                 } else if failed {
                     Text("Could not read your binder: the practice did not answer. Your cards are kept.").font(Font.pl(.body)).foregroundStyle(.secondary)
-                    Button("Try again") { Task { await load() } }.buttonStyle(.bordered).frame(minHeight: 44)
+                        .padding(.horizontal)
+                    Button("Try again") { Task { await load() } }.buttonStyle(.bordered).frame(minHeight: 44).padding(.horizontal)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                 }
             }
-            .padding()
+            .padding(.vertical)
+        }
+        .background {
+            // black lacquer, lit softly from above (mockup B)
+            ZStack {
+                LinearGradient(colors: [Color(hex: 0x121110), Color(hex: 0x0a0a09), Color(hex: 0x070706)], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [Color(hex: 0xd9b13b).opacity(0.18), .clear], center: .top, startRadius: 0, endRadius: 320)
+            }
+            .ignoresSafeArea()
         }
         .plScreenTitle("PL Binder")
         .refreshable { await load() }
@@ -81,6 +127,62 @@ struct BinderView: View {
         failed = false
         collection = await PracticeCards.load(model: model)
         failed = collection == nil
+    }
+}
+
+/// One card standing on its shelf in a small graded slab (his pick 11-29, mockup B): the clear case, the label the 3D slab
+/// carries (house name, tier, date) and the card's piece. A tap opens the full slab (BinderSlab), which turns with a finger.
+struct SlabThumb: View {
+    let model: AppModel
+    let card: PracticeEarned
+    @State private var url: URL?
+    @State private var looked = false
+    private let gold = Color(hex: 0xe9cb63)
+
+    /// The same tier rule as BinderSlab: older cards without a dealt tier keep their old look.
+    private var tierName: String {
+        let f = card.from ?? ""
+        let t = card.tier ?? (f == "evening" ? "common" : f.hasPrefix("gold-") ? "exclusive" : "legendary")
+        switch t {
+        case "common": return "OBSIDIAN"
+        case "exclusive": return "PRISM"
+        default: return "CHAMPAGNE"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("PSYCHED LUXURIES").font(Font.pl(size: 11, weight: .semibold))
+                Text(tierName).font(Font.pl(size: 11, weight: .semibold))
+                Text(card.date).font(Font.pl(size: 11, weight: .regular).monospacedDigit())
+            }
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .foregroundStyle(gold)
+            .padding(.horizontal, 5).padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(hex: 0x121110), in: RoundedRectangle(cornerRadius: 3))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(gold.opacity(0.6), lineWidth: 1))
+            ZStack {
+                Color.black.opacity(0.35)
+                if let url {
+                    AsyncImage(url: url) { img in img.resizable().scaledToFill() } placeholder: { ProgressView() }
+                } else if looked {
+                    Image(systemName: "photo").foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                }
+            }
+            .frame(width: 104, height: 146)
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+        }
+        .padding(6)
+        .frame(width: 116)
+        .background(LinearGradient(colors: [.white.opacity(0.20), .white.opacity(0.04), .white.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color(hex: 0xf6e39a).opacity(0.45), lineWidth: 1))
+        .shadow(color: Color(hex: 0xd9b13b).opacity(0.28), radius: 11, y: 10)
+        .task(id: card.piece) { url = await PracticeCards.still(for: card.piece, model: model); looked = true }
     }
 }
 
