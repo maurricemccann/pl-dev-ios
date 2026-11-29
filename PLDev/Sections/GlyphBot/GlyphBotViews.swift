@@ -290,6 +290,7 @@ struct SitTab: View {
     private let voice = GlyphBotVoice.shared
     @State private var note: String?
     @State private var talk = InterviewTalk()
+    @FocusState private var answering: Bool   // the keyboard is up for the answer box
 
     var body: some View {
         Group {
@@ -546,14 +547,23 @@ struct SitTab: View {
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16)
             }
-            .onChange(of: sitting.lines.count) { _, _ in withAnimation { proxy.scrollTo(sitting.lines.last?.id, anchor: .bottom) } }
+            // A new question shows from its first word (it is set large and can be taller than the room left by the keyboard);
+            // his own answer still lands at the bottom (his 11-29 screenshot: the keyboard hid the question's start).
+            .onChange(of: sitting.lines.count) { _, _ in
+                guard let last = sitting.lines.last else { return }
+                withAnimation { proxy.scrollTo(last.id, anchor: last.mine ? .bottom : .top) }
+            }
+            .onChange(of: answering) { _, on in
+                guard on, let q = sitting.lines.last(where: { !$0.mine }) else { return }
+                Task { try? await Task.sleep(for: .milliseconds(350)); withAnimation { proxy.scrollTo(q.id, anchor: .top) } }   // after the keyboard settles
+            }
         }
         .background { SiteGround() }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
                 if talk.on { orbPanel } else {
                     HStack(alignment: .bottom, spacing: 8) {
-                        TextField("Your answer", text: $sitting.draft, axis: .vertical).lineLimit(1...8).siteField()
+                        TextField("Your answer", text: $sitting.draft, axis: .vertical).lineLimit(1...3).siteField().focused($answering)   // grows to 3 lines, then scrolls inside, so the question keeps its room
                         Button { Task { await sitting.send(model: model) } } label: { Image(systemName: "arrow.up.circle.fill").font(Font.pl(.largeTitle)).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44) }
                             .disabled(sitting.busy || sitting.draft.trimmingCharacters(in: .whitespaces).isEmpty)
                             .accessibilityLabel("Send")
