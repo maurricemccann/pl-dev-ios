@@ -149,7 +149,10 @@ struct ProgLessonView: View {
                     }
                     .accessibilityLabel("What \(lesson.title) makes")
                 }
-                if !lesson.text.isEmpty { Text(lesson.text).font(Font.pl(.body)) }
+                // code between ``` lines shows as code: monospaced, never wrapped (his 11-28 screenshot: a wrapped line read as two and he typed two)
+                ForEach(Array(Self.parts(lesson.text).enumerated()), id: \.offset) { _, p in
+                    if p.code { codeBlock(p.text) } else { Text(p.text).font(Font.pl(.body)) }
+                }
                 if !lesson.run.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("TYPE").font(Font.pl(.caption)).foregroundStyle(Color.accentColor)
@@ -199,4 +202,34 @@ struct ProgLessonView: View {
     }
 
     private func copy(_ s: String) { UIPasteboard.general.string = s; copied += 1 }
+
+    /// The lesson text split at ``` lines into prose and code, in order.
+    static func parts(_ text: String) -> [(code: Bool, text: String)] {
+        var out: [(code: Bool, text: String)] = [], buf: [Substring] = [], inCode = false
+        func flush() {
+            let s = buf.joined(separator: "\n")
+            if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append((inCode, inCode ? s : s.trimmingCharacters(in: .newlines))) }
+            buf = []
+        }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { flush(); inCode.toggle() } else { buf.append(line) }
+        }
+        flush()
+        return out
+    }
+
+    /// One block of code exactly as it is typed: line by line, scrolled sideways rather than wrapped. A tap copies it.
+    private func codeBlock(_ code: String) -> some View {
+        Button { copy(code) } label: {
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(code).font(.system(.callout, design: .monospaced)).foregroundStyle(.primary)
+                    .fixedSize(horizontal: true, vertical: false).multilineTextAlignment(.leading).padding(12)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(alignment: .topTrailing) { Image(systemName: "doc.on.doc").font(.caption).foregroundStyle(.secondary).padding(8) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Copy this code")
+    }
 }
