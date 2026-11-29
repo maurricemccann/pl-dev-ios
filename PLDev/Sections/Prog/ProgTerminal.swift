@@ -194,7 +194,9 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         // Design Kit palettes.json: house obsidian-gold ground/text/gold + the R1 app hues (S332), the same 16 as Termux and the R1 desktop
         v.installColors([0x2f2a21, 0xd95d71, 0x189749, 0xc9a84c, 0x4197c5, 0x8c76d5, 0xb0b8c8, 0xc8c0b0,
                          0x8a8170, 0xe88a98, 0x4fbf78, 0xe7cf86, 0x7fb8dc, 0xb8a9ea, 0xe8eaef, 0xefe9dc].map(c))
-        v.nativeBackgroundColor = UIColor(red: 14 / 255, green: 12 / 255, blue: 8 / 255, alpha: 1)
+        // see-through (his 11-29, from the starship video): the app's wallpaper shows faintly behind the text
+        v.nativeBackgroundColor = UIColor(red: 14 / 255, green: 12 / 255, blue: 8 / 255, alpha: 0.86)
+        v.isOpaque = false
         v.nativeForegroundColor = UIColor(red: 239 / 255, green: 233 / 255, blue: 220 / 255, alpha: 1)
         v.caretColor = UIColor(red: 201 / 255, green: 168 / 255, blue: 76 / 255, alpha: 1)
         v.terminalDelegate = delegate
@@ -429,7 +431,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
 private struct ProgTermScreen: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let holder = UIView()
-        holder.backgroundColor = UIColor(red: 14 / 255, green: 12 / 255, blue: 8 / 255, alpha: 1)   // house ground, no black edge
+        holder.backgroundColor = .clear   // the terminal's own see-through ground shows the wallpaper; no black edge
         return holder
     }
     /// The one terminal view moves to whichever lesson is showing, with its scrollback.
