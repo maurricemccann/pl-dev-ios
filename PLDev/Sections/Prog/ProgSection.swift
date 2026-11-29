@@ -84,7 +84,7 @@ struct ProgView: View {
         }.listRowBackground(PLRowGround()) }
         .navigationTitle("PL Prog")
         .toolbar { Button { terminal = true } label: { Label("Terminal", systemImage: "terminal") } }
-        .navigationDestination(isPresented: $terminal) { ProgTerminalPane().plScreenTitle("Terminal").osScreen() }
+        .navigationDestination(isPresented: $terminal) { ProgTerminalPane(hud: true).plScreenTitle("Terminal").osScreen() }
         .onAppear { if term.openNext { term.openNext = false; terminal = true } }
     }
 }

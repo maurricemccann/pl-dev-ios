@@ -206,6 +206,13 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         return v
     }()
 
+    /// The ground, text and cursor follow the house palette he picked (his 11-29 crown: "palette follows theme").
+    func applyTheme(_ p: HousePalette) {
+        view.nativeBackgroundColor = UIColor(p.groundColor).withAlphaComponent(0.86)
+        view.nativeForegroundColor = UIColor(p.textColor)
+        view.caretColor = UIColor(p.keyColor)
+    }
+
     /// JetBrains Mono, bundled (his 11-29 powerline prompt needs its arrow shapes; same font as the R1 desktop and Termux).
     static func font(_ size: Double) -> UIFont {
         UIFont(name: "JetBrainsMono-Regular", size: CGFloat(size)) ?? UIFont.monospacedSystemFont(ofSize: CGFloat(size), weight: .regular)
@@ -469,7 +476,10 @@ private struct ProgTermScreen: UIViewRepresentable {
 
 /// The lower part of a lesson: the terminal, or how to connect it.
 struct ProgTerminalPane: View {
+    /// The full-screen terminal shows the HUD (his crowned 11-29 mockup); a lesson's lower pane stays compact.
+    var hud = false
     @State private var term = ProgTerm.shared
+    @State private var kit = HouseKit.shared
     @State private var setUp = false
     @State private var files = false
     @State private var picture = false
@@ -479,6 +489,7 @@ struct ProgTerminalPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if hud { ProgHUD(palette: kit.palette).padding(.horizontal, 12).padding(.bottom, 6) }
             HStack {
                 Text(term.state == .connected ? "Connected" : term.state == .connecting ? "Connecting" : "Not connected")
                     .font(Font.pl(.footnote)).foregroundStyle(.secondary)
@@ -513,7 +524,8 @@ struct ProgTerminalPane: View {
         }
         .sheet(isPresented: $setUp) { ProgConnectSheet() }
         .sheet(isPresented: $files) { ProgFilesSheet() }
-        .onAppear { term.reconnectIfWanted() }
+        .onAppear { term.applyTheme(kit.palette); term.reconnectIfWanted() }
+        .onChange(of: kit.paletteName) { _, _ in term.applyTheme(kit.palette) }
         .onChange(of: phase) { _, now in
             if now == .background { term.wentToBackground() }
             if now == .active { term.cameBack() }
