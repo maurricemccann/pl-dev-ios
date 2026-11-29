@@ -6,7 +6,7 @@ import UserNotifications
 @MainActor enum CurvesLibrarySection: PLSection {
     static let manifest = SectionManifest(id: "curveslibrary", title: "Curves Library", symbol: "scribble.variable", needsKeys: [], needsOrigins: [])
 
-    static func makeRoot(model: AppModel) -> AnyView { AnyView(CurvesLibraryRooms()) }
+    static func makeRoot(model: AppModel) -> AnyView { AnyView(CurvesLibraryRooms(model: model)) }
     static func probes(model: AppModel) -> [ProbeModel.Item] { [] }
     static func settingsRows(model: AppModel) -> AnyView? { nil }
     static func notificationCategories() -> Set<UNNotificationCategory> { [] }
@@ -16,10 +16,18 @@ import UserNotifications
 
 /// The section's list of rooms.
 private struct CurvesLibraryRooms: View {
+    let model: AppModel
     var body: some View {
         List {
             NavigationLink { PrivateBoardRoom() } label: {
                 Label("Private board", systemImage: "chart.line.uptrend.xyaxis").frame(minHeight: 44)
+            }
+            // moved here from Gallery > Rooms (his 11-29 "Move them")
+            ForEach([GalleryRoom.vault, .tools]) { r in
+                NavigationLink { r.view(model) } label: {
+                    Label { VStack(alignment: .leading) { Text(r.title); Text(r.line).font(Font.pl(.caption)).foregroundStyle(.secondary) } } icon: { Image(systemName: r.symbol) }
+                        .frame(minHeight: 44)
+                }
             }
         }
         .gScreen()

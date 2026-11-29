@@ -71,7 +71,7 @@ struct GalleryRoomsView: View {
         List { Group {
             Section("See") { ForEach([GalleryRoom.curves, .live, .archive, .space, .generated, .cinematic]) { row($0) } }
             Section("Make") { ForEach([GalleryRoom.forge, .classify, .printful]) { row($0) } }
-            Section("Find") { ForEach([GalleryRoom.vault, .kit, .tools]) { row($0) } }
+            Section("Find") { ForEach([GalleryRoom.kit]) { row($0) } }   // the vault and tools live in Curves Library (his 11-29 "Move them")
             Section("Play") { ForEach([GalleryRoom.worlds, .labs, .town]) { row($0) } }
         }.listRowBackground(PLRowGround()) }
         .gScreen()
