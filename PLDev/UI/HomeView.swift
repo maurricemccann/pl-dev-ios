@@ -81,6 +81,12 @@ struct HomeView: View {
                           detail: "Your config lists sections this build does not have. Settings and the probes still work.",
                           actionTitle: "Open Settings") { openSettings() }
                     .padding(.top, PLSpace.block)
+            } else if typeSize.isAccessibilitySize {
+                // large text: one list, like Settings does at these sizes (his ask 11-28: the grid went two across)
+                LazyVStack(alignment: .leading, spacing: PLSpace.pad) {
+                    ForEach(tiles) { entry in tile(entry, row: true) }
+                }
+                .animation(PLMotion.spring(reduce: reduce), value: model.sections.map(\.badge))
             } else {
                 LazyVGrid(columns: columns, spacing: PLSpace.roomy + PLSpace.pad) {
                     ForEach(tiles) { entry in tile(entry) }   // Status is a widget on the Today page
@@ -241,11 +247,11 @@ struct HomeView: View {
         .padding(.top, PLSpace.roomy)
     }
 
-    private func tile(_ entry: SectionEntry) -> some View {
+    private func tile(_ entry: SectionEntry, row: Bool = false) -> some View {
         Button {
             open(entry)
         } label: {
-            SectionTile(entry: entry)
+            SectionTile(entry: entry, row: row)
         }
         .buttonStyle(PressableStyle(reduce: reduce))
         .accessibilityHint(entry.readiness.isReady ? "Opens the section" : "Says what the config is missing")

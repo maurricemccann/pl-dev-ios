@@ -117,8 +117,9 @@ struct PressableStyle: ButtonStyle {
 /// the name underneath in white, the red badge on the icon's corner. A section that cannot run yet is dimmed with a key.
 struct SectionTile: View {
     let entry: SectionEntry
+    let row: Bool   // a list row, glyph left and name beside it (his ask 11-28: large text made the grid two across)
 
-    init(entry: SectionEntry) { self.entry = entry }
+    init(entry: SectionEntry, row: Bool = false) { self.entry = entry; self.row = row }
 
     private var ready: Bool { entry.readiness.isReady }
 
@@ -135,7 +136,8 @@ struct SectionTile: View {
 
     /// One app on Home: the theme's tile, its glyph, the name under it in the theme's ink.
     var body: some View {
-        VStack(spacing: 6) {
+        let layout = row ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 6))
+        layout {
             TileIcon(section: entry.manifest.id, symbol: entry.manifest.symbol, iconSet: iconSet)
             .modifier(PLTile(shape: PLTile.shape(tileShape), look: look))
             .overlay(alignment: .bottomTrailing) {
@@ -151,11 +153,12 @@ struct SectionTile: View {
             }
             Text(entry.manifest.title)
                 .shadow(color: .black.opacity(0.75), radius: 3)   // reads over his curves (his 424 screenshot)
-                .plFont(.caption)
+                .plFont(row ? .body : .caption, emphasized: row)
                 .foregroundStyle(Color.primary.opacity(ready ? 1 : 0.7))
-                .lineLimit(1)
+                .lineLimit(row ? 2 : 1)
+                .multilineTextAlignment(row ? .leading : .center)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: row ? .leading : .center)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
