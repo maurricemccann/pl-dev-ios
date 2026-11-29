@@ -256,7 +256,12 @@ struct HomeView: View {
         .buttonStyle(PressableStyle(reduce: reduce))
         .accessibilityHint(entry.readiness.isReady ? "Opens the section" : "Says what the config is missing")
         .contextMenu {
-            Button("Open", systemImage: "arrow.up.forward.app") { open(entry) }
+            if entry.id == ProgSection.manifest.id {   // his ask 11-29: hold PL Prog = Open terminal / Open lessons / Probe
+                Button("Open terminal", systemImage: "terminal") { ProgTerm.shared.openNext = true; open(entry) }
+                Button("Open lessons", systemImage: "book") { open(entry) }
+            } else {
+                Button("Open", systemImage: "arrow.up.forward.app") { open(entry) }
+            }
             Button("Probe this section", systemImage: "stethoscope") { probe(entry) }
         }
     }

@@ -57,6 +57,8 @@ private struct ProgFile: Decodable { let v: Int; let tracks: [ProgTrack] }
 struct ProgView: View {
     @Bindable var state: ProgModel
     let model: AppModel
+    @State private var term = ProgTerm.shared
+    @State private var terminal = false
     var body: some View {
         List { Group {
             if let e = state.loadError { ContentUnavailableView("No lessons", systemImage: "terminal", description: Text(e)) }
@@ -81,6 +83,9 @@ struct ProgView: View {
             }
         }.listRowBackground(PLRowGround()) }
         .navigationTitle("PL Prog")
+        .toolbar { Button { terminal = true } label: { Label("Terminal", systemImage: "terminal") } }
+        .navigationDestination(isPresented: $terminal) { ProgTerminalPane().plScreenTitle("Terminal").osScreen() }
+        .onAppear { if term.openNext { term.openNext = false; terminal = true } }
     }
 }
 

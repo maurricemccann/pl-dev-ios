@@ -90,6 +90,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
     private(set) var state = State.idle
     private(set) var problem: String?
     private(set) var keyChanged = false
+    var openNext = false   // set by Home's long-press "Open terminal": PL Prog opens straight on the terminal page
 
     var host = UserDefaults.standard.string(forKey: "prog.ssh.host") ?? "" { didSet { UserDefaults.standard.set(host, forKey: "prog.ssh.host") } }
     var port = UserDefaults.standard.string(forKey: "prog.ssh.port") ?? "2222" { didSet { UserDefaults.standard.set(port, forKey: "prog.ssh.port") } }
