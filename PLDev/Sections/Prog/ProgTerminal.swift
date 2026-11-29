@@ -102,12 +102,13 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
     @ObservationIgnored private(set) lazy var view: TerminalView = {
         let v = TerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 300), font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular))
         // house palette (his ask 11-29 "theme it to house themes"): ground, cream text, gold cursor, and the 16 basic
-        // colours programs use (ls, eza, bat's ansi theme, errors) in house tones. Same hex as the R1's ~/.zshrc lessons.
+        // colours programs use (ls, eza, bat's ansi theme, errors).
         func c(_ hex: Int) -> SwiftTerm.Color {
             SwiftTerm.Color(red: UInt16((hex >> 16) & 0xff) * 257, green: UInt16((hex >> 8) & 0xff) * 257, blue: UInt16(hex & 0xff) * 257)
         }
-        v.installColors([0x0e0c08, 0xc0563f, 0x9a9a5a, 0xc9a84c, 0x6f7f8f, 0x9b6a7a, 0x8a9a8a, 0xb8ae96,
-                         0x7a6a4a, 0xd8735b, 0xb5b57a, 0xe2c773, 0x8fa0b0, 0xb98a9a, 0xa9b8a8, 0xefe9dc].map(c))
+        // Design Kit palettes.json: house obsidian-gold ground/text/gold + the R1 app hues (S332), the same 16 as Termux and the R1 desktop
+        v.installColors([0x2f2a21, 0xd95d71, 0x189749, 0xc9a84c, 0x4197c5, 0x8c76d5, 0xb0b8c8, 0xc8c0b0,
+                         0x8a8170, 0xe88a98, 0x4fbf78, 0xe7cf86, 0x7fb8dc, 0xb8a9ea, 0xe8eaef, 0xefe9dc].map(c))
         v.nativeBackgroundColor = UIColor(red: 14 / 255, green: 12 / 255, blue: 8 / 255, alpha: 1)
         v.nativeForegroundColor = UIColor(red: 239 / 255, green: 233 / 255, blue: 220 / 255, alpha: 1)
         v.caretColor = UIColor(red: 201 / 255, green: 168 / 255, blue: 76 / 255, alpha: 1)
