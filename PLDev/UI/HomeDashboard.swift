@@ -20,6 +20,9 @@ struct HomeDashboard: View {
         let thermal: [Reading]?; let disk_free_gb: Double?; let disk_total_gb: Double?; let uptime_h: Double?; let sessions: Int?; let pool: [Pool]?; let drive_up: Bool?; let drive_days: Int?
         // S352 (OI-073): the last refresh's verdict, its failed folders, and a run that started but never finished
         let drive_at: String?; let drive_ok: Bool?; let drive_failed: [String]?; let drive_cut: Bool?
+        /// The Cyberdeck, his R1's Linux, read by the PC over Tailscale at most once a minute (his ask 11-28)
+        struct R1: Decodable { let read_at: String?; let error: String?; let cpu_pct: Int?; let temp_c: Double?; let battery_pct: Int?; let free_ram_gb: Double?; let disk_free_gb: Double?; let uptime_h: Double? }
+        var r1: R1? = nil
     }
     struct HouseGlanceNumbers { var needs = 0; var approve = 0; var standing = 0; var queued = 0; var week = 0 }
 
@@ -37,6 +40,7 @@ struct HomeDashboard: View {
         VStack(spacing: 14) {
             if part == .machine {
                 pcCard
+                cyberdeckCard
             } else {
                 nowLine
                 PerformancePage(model: model, part: .action)
@@ -319,6 +323,40 @@ struct HomeDashboard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)   // full width whatever the text (11-13: a short line shrank the card)
+        .padding(14)
+        .plGlass(in: RoundedRectangle(cornerRadius: PLRadius.card, style: .continuous))
+    }
+
+    // MARK: the Cyberdeck (his R1's Linux, 11-28)
+
+    private var cyberdeckCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(ThemeFeed.text("home.card.r1", "Cyberdeck")).plHand(20)
+                Text("r1_linux").font(Font.pl(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+                Spacer()
+                if let at = pc?.r1?.read_at.flatMap({ ISO8601DateFormatter().date(from: $0) }) {
+                    Text(at, style: .relative).font(Font.pl(.caption2).monospacedDigit()).foregroundStyle(.secondary) + Text(" ago").font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                }
+            }
+            if let r = pc?.r1, r.error == nil {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
+                    stat("Heat", icon: "thermometer.medium", r.temp_c.map { String(format: "%.0f°", $0) } ?? "·", r.temp_c.map { PLStatus.higherIsWorse($0, warn: 45, bad: 55) })
+                    stat("CPU", icon: "cpu", r.cpu_pct.map { "\($0)%" } ?? "·", r.cpu_pct.map { PLStatus.higherIsWorse(Double($0), warn: 70, bad: 90) })
+                    stat("Free RAM", icon: "memorychip", r.free_ram_gb.map { String(format: "%.1f GB", $0) } ?? "·", r.free_ram_gb.map { PLStatus.lowerIsWorse($0, warn: 1, bad: 0.5) })
+                    stat("Disk free", icon: "internaldrive", r.disk_free_gb.map { "\(Int($0)) GB" } ?? "·", r.disk_free_gb.map { PLStatus.lowerIsWorse($0, warn: 10, bad: 3) })
+                    stat("Up", icon: "clock", r.uptime_h.map { $0 >= 48 ? "\(Int($0 / 24)) d" : "\(Int($0)) h" } ?? "·", nil)
+                    stat("Battery", icon: "battery.75percent", r.battery_pct.map { "\($0)%" } ?? "·", r.battery_pct.map { PLStatus.lowerIsWorse(Double($0), warn: 30, bad: 15) })
+                }
+            } else if let e = pc?.r1?.error {
+                Text("\(e). It may be off, asleep, or off the tailnet.").font(Font.pl(.callout)).foregroundStyle(.secondary)
+            } else if pcFailed {
+                Text("The PC did not answer, so the R1 could not be read.").font(Font.pl(.callout)).foregroundStyle(.secondary)
+            } else {
+                PLLoader().frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .plGlass(in: RoundedRectangle(cornerRadius: PLRadius.card, style: .continuous))
     }
