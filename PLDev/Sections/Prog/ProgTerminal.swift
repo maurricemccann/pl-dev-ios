@@ -167,6 +167,13 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
     private(set) var state = State.idle
     private(set) var problem: String?
     private(set) var keyChanged = false
+    /// Seconds from tapping Connect to a shell (the HUD's Link panel, his 11-29 pick); nil until a link is up.
+    private(set) var linkSeconds: Double?
+    @ObservationIgnored private var linkStart = Date()
+    /// When the computer last sent anything, one mark a second at most, last 4 minutes (the HUD's NET dots).
+    private(set) var heard: [Date] = []
+    /// The full-screen terminal sits on glass (his 11-29: "the whole terminal, like the desktop, a bit see through").
+    var glass = false
     var openNext = false   // set by Home's long-press "Open terminal": PL Prog opens straight on the terminal page
 
     var host = UserDefaults.standard.string(forKey: "prog.ssh.host") ?? "" { didSet { UserDefaults.standard.set(host, forKey: "prog.ssh.host") } }
@@ -208,7 +215,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
 
     /// The ground, text and cursor follow the house palette he picked (his 11-29 crown: "palette follows theme").
     func applyTheme(_ p: HousePalette) {
-        view.nativeBackgroundColor = UIColor(p.groundColor).withAlphaComponent(0.86)
+        view.nativeBackgroundColor = UIColor(p.groundColor).withAlphaComponent(glass ? 0.18 : 0.86)   // on glass the pane's own tint carries the ground
         view.nativeForegroundColor = UIColor(p.textColor)
         view.caretColor = UIColor(p.keyColor)
     }
@@ -282,7 +289,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         drop()
         attempt += 1
         let mine = attempt
-        state = .connecting; problem = nil; keyChanged = false
+        state = .connecting; problem = nil; keyChanged = false; linkStart = Date(); linkSeconds = nil
         let cols = max(20, view.getTerminal().cols), rows = max(5, view.getTerminal().rows)
         let key = ProgHostKey(host: host, port: port)
         let output: @Sendable ([UInt8]) -> Void = { bytes in
@@ -294,7 +301,7 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
                 let (conn, sh) = try await Self.open(host: host, port: port, auth: ProgAuth(user: user, password: password, key: phone), key: key,
                                                      cols: cols, rows: rows, output: output, ended: ended)
                 guard mine == attempt else { conn.close(promise: nil); return }
-                connection = conn; shell = sh; state = .connected; autoConnect = true
+                connection = conn; shell = sh; state = .connected; autoConnect = true; linkSeconds = Date().timeIntervalSince(linkStart)
             } catch {
                 guard mine == attempt else { return }
                 state = .idle
@@ -348,6 +355,8 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
     private func receive(_ bytes: [UInt8], _ from: Int) {
         guard from == attempt else { return }
         view.feed(byteArray: bytes[...])
+        let now = Date()
+        if heard.last.map({ now.timeIntervalSince($0) >= 1 }) ?? true { heard = heard.filter { now.timeIntervalSince($0) < 240 } + [now] }
     }
 
     private func ended(_ from: Int) {
@@ -377,6 +386,23 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
             }
             return done.futureResult
         }.get()
+    }
+
+    /// The computer's own numbers, read over this link (no PC, no internet): the HUD's MACHINE rings.
+    struct Stats { var cpu: Int?; var memFree: Double?; var memTotal: Double?; var battery: Int?; var diskFree: Double?; var diskTotal: Double? }
+    private static let statsCommand = #"read c a b c2 d e f g h rest < /proc/stat; sleep 0.5; read x a2 b2 c3 d2 e2 f2 g2 h2 rest < /proc/stat; echo cpu=$(( 100 - 100*(d2-d) / ((a2+b2+c3+d2+e2+f2+g2+h2)-(a+b+c2+d+e+f+g+h)) )); echo batt=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null); awk '/MemAvailable/{print "ram="$2} /MemTotal/{print "ramtot="$2}' /proc/meminfo; df -k / | awk 'NR==2{print "disk="$4; print "disktot="$2}'"#
+    func stats() async -> Stats? {
+        guard state == .connected, let out = try? await exec(Self.statsCommand) else { return nil }
+        var kv: [String: Double] = [:]
+        for line in String(decoding: out, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            let p = line.split(separator: "=", maxSplits: 1)
+            if p.count == 2, let v = Double(p[1]) { kv[String(p[0])] = v }
+        }
+        guard !kv.isEmpty else { return nil }
+        let gb = 1048576.0   // the readings are in kB
+        return Stats(cpu: kv["cpu"].map { min(100, max(0, Int($0))) },   // a parked core can push the half-second sample below 0
+                     memFree: kv["ram"].map { $0 / gb }, memTotal: kv["ramtot"].map { $0 / gb }, battery: kv["batt"].map { Int($0) },
+                     diskFree: kv["disk"].map { $0 / gb }, diskTotal: kv["disktot"].map { $0 / gb })
     }
 
     nonisolated static func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -524,7 +550,8 @@ struct ProgTerminalPane: View {
         }
         .sheet(isPresented: $setUp) { ProgConnectSheet() }
         .sheet(isPresented: $files) { ProgFilesSheet() }
-        .onAppear { term.applyTheme(kit.palette); term.reconnectIfWanted() }
+        .modifier(ProgGlass(on: hud, palette: kit.palette))
+        .onAppear { term.glass = hud; term.applyTheme(kit.palette); term.reconnectIfWanted() }
         .onChange(of: kit.paletteName) { _, _ in term.applyTheme(kit.palette) }
         .onChange(of: phase) { _, now in
             if now == .background { term.wentToBackground() }
