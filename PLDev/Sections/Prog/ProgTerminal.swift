@@ -512,10 +512,8 @@ struct ProgTerminalPane: View {
                     Menu {
                         Button("Save this computer", systemImage: "bookmark") { name = ""; naming = true }
                         Button("Add this phone\u{2019}s key", systemImage: "key") { term.addPhoneKey() }
-                        Button("Switch to zsh", systemImage: "terminal") { term.type("exec zsh
-") }
-                        Button("Switch to bash", systemImage: "terminal") { term.type("exec bash
-") }
+                        Button("Switch to zsh", systemImage: "terminal") { term.type("exec zsh\n") }
+                        Button("Switch to bash", systemImage: "terminal") { term.type("exec bash\n") }
                         Button("Disconnect", systemImage: "xmark.circle", role: .destructive) { term.disconnect() }
                     } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
                         .frame(minWidth: 44, minHeight: 44).accessibilityLabel("More: save, key, shell, disconnect")
