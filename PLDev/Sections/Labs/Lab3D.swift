@@ -20,7 +20,7 @@ struct LabHeartView: View {
                 rim.components.set(PointLightComponent(color: UIColor(red: 0.788, green: 0.659, blue: 0.298, alpha: 1), intensity: 40000, attenuationRadius: 25))
                 rim.position = [0, 1.2, -4]
                 pivot.addChild(rim)
-                guard let url = Bundle.main.url(forResource: "heart1", withExtension: "usdz"), let e = try? await Entity(contentsOf: url) else { missing = true; return }
+                guard let url = await ModelStore.fetch("heart1"), let e = try? await Entity(contentsOf: url) else { missing = true; return }
                 var m = PhysicallyBasedMaterial()
                 m.baseColor = .init(tint: UIColor(red: 0.039, green: 0.031, blue: 0.024, alpha: 1))
                 m.roughness = .init(floatLiteral: 0.12)
@@ -37,7 +37,7 @@ struct LabHeartView: View {
                     }
                 }
             }
-            if missing { ContentUnavailableView("Model not found", systemImage: "heart", description: Text("The heart is not in this build.")).foregroundStyle(PLG.gold) }
+            if missing { ContentUnavailableView("Model not found", systemImage: "heart", description: Text("The heart downloads once. Connect, then open this again.")).foregroundStyle(PLG.gold) }
             LabCaption(title: "The Heart", line: "gold · breathing · drag to orbit")
         }
         .accessibilityLabel("The Heart. A gold heart, breathing. Drag to orbit.")

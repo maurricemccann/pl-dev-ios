@@ -22,23 +22,12 @@ import UIKit
     private var skin: ModelEntity?, hipsBind = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
 
     /// The bundled model for a hero, or nil when the file is not in this build (GlyphGirl until her file is added).
-    static func modelURL(_ hero: PLWHero) -> URL? {
-        let name = hero == .glyphGuy ? "glyphguy-v4-world" : "glyphgirl-v4-world"
-        return Bundle.main.url(forResource: name, withExtension: "usdz")
-            ?? Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models")
-            ?? Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "PLWorld/Hero")
-    }
-    static func available(_ hero: PLWHero) -> Bool { modelURL(hero) != nil }
-
-    private static func clipURL(_ name: String) -> URL? {
-        Bundle.main.url(forResource: "clip-\(name)", withExtension: "usdz")
-            ?? Bundle.main.url(forResource: "clip-\(name)", withExtension: "usdz", subdirectory: "Models")
-            ?? Bundle.main.url(forResource: "clip-\(name)", withExtension: "usdz", subdirectory: "Models/Clips")
-    }
+    private static func modelName(_ hero: PLWHero) -> String { hero == .glyphGuy ? "glyphguy-v4-world" : "glyphgirl-v4-world" }
+    static func available(_ hero: PLWHero) -> Bool { ModelStore.known(modelName(hero)) }
 
     /// Loads the model, scaled to `height` metres (his GlyphGuy is fitted by its longest side, as the labs do), and the three clips the runtime needs.
     func load(_ hero: PLWHero, height: Float) async {
-        guard let url = Self.modelURL(hero) else { PLWLog.note("FAILED hero model: \(hero) has no usdz in the app"); missing = true; return }
+        guard let url = await ModelStore.fetch(Self.modelName(hero)) else { PLWLog.note("FAILED hero model: \(hero) is not on the phone and could not be downloaded"); missing = true; return }
         guard let e = await PLWLog.entity(contentsOf: url) else { missing = true; return }
         let fit = ThreeDModels.fitted(e, longest: height)
         root.addChild(upright); upright.addChild(fit); self.fit = fit
@@ -47,7 +36,7 @@ import UIKit
         armature = e.findEntity(named: "Armature"); bind = armature?.orientation(relativeTo: fit) ?? bind
         skin = Self.firstSkinned(e); hipsBind = skin?.jointTransforms.first?.rotation ?? hipsBind
         for (pose, name) in [(Pose.idle, "idle"), (Pose.walking, "walking"), (Pose.jog, "jogging"), (Pose.run, "running"), (Pose.jump, "jump")] {
-            if let u = Self.clipURL(name), let ce = await PLWLog.entity(contentsOf: u), let a = ce.availableAnimations.first {
+            if let u = await ModelStore.fetch("clip-\(name)"), let ce = await PLWLog.entity(contentsOf: u), let a = ce.availableAnimations.first {
                 anims[pose] = a
                 if let r = retarget(a, from: ce, name, model: e) { fitted[pose] = r }
             }

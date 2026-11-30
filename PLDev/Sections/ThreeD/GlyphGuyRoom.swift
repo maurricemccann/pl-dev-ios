@@ -59,7 +59,7 @@ enum GlyphLook: String, CaseIterable, Identifiable {
         guard let model else { return }
         model.stopAllAnimations()
         clipSupportsMotion = false
-        if let url = ThreeDModels.url("clip-\(c.rawValue)") ?? Bundle.main.url(forResource: "clip-\(c.rawValue)", withExtension: "usdz", subdirectory: "Models/Clips"),
+        if let url = await ModelStore.fetch("clip-\(c.rawValue)"),
            let ce = try? await Entity(contentsOf: url), let anim = ce.availableAnimations.first {
             model.playAnimation(anim.repeat(), transitionDuration: 0.3, startsPaused: false)
             clipSupportsMotion = true

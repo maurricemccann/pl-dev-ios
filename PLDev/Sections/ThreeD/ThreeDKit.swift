@@ -11,14 +11,45 @@ enum ThreeDHouse {
     static let ground = UIColor(red: 0.055, green: 0.047, blue: 0.031, alpha: 1)      // #0e0c08
 }
 
+/// The big models are not inside the app (11-29: they made every update 120 MB). Each one downloads once from the house
+/// server the first time its room opens, then stays on the phone.
+enum ModelStore {
+    static let remote: Set<String> = ["glyphbot-sitting", "glyphguy-v4", "glyphguy-v4-world", "glyphgirl-v4-world", "eyt2", "heart1",
+                                      "blue-pallet", "clip-idle", "clip-jump", "clip-walking"]
+    static var dir: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Models", isDirectory: true) }
+
+    /// On the phone already: shipped in the app, or downloaded before.
+    static func local(_ name: String) -> URL? {
+        let subs: [String?] = [nil, "Models", "Models/Clips", "PLWorld/Hero"]
+        for sub in subs {
+            if let u = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: sub) { return u }
+        }
+        let u = dir.appendingPathComponent(name + ".usdz")
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    static func known(_ name: String) -> Bool { local(name) != nil || remote.contains(name) }
+
+    static func fetch(_ name: String) async -> URL? {
+        if let u = local(name) { return u }
+        guard remote.contains(name), let src = URL(string: "https://assets.psychedluxuries.com/pldev/models/" + name + ".usdz") else { return nil }
+        guard let (tmp, resp) = try? await URLSession.shared.download(from: src), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let dst = dir.appendingPathComponent(name + ".usdz")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: dst)
+        guard (try? FileManager.default.moveItem(at: tmp, to: dst)) != nil else { return nil }
+        return dst
+    }
+}
+
 @MainActor enum ThreeDModels {
     /// A converted model from the app bundle, by file name without the extension.
     static func url(_ name: String) -> URL? {
-        Bundle.main.url(forResource: name, withExtension: "usdz") ?? Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models")
+        ModelStore.local(name)
     }
 
     static func load(_ name: String) async -> Entity? {
-        guard let u = url(name) else { return nil }
+        guard let u = await ModelStore.fetch(name) else { return nil }
         return try? await Entity(contentsOf: u)
     }
 

@@ -260,7 +260,7 @@ struct HeartCoin: View {
     @State private var missing = false
     var body: some View {
         OrbitStage(distance: 3.2, height: 0, autoSpin: true) { pivot in
-            guard let url = Bundle.main.url(forResource: "heart1", withExtension: "usdz"), let e = try? await Entity(contentsOf: url) else { missing = true; return }
+            guard let url = await ModelStore.fetch("heart1"), let e = try? await Entity(contentsOf: url) else { missing = true; return }
             var m = PhysicallyBasedMaterial()
             m.baseColor = .init(tint: UIColor(red: 0xe3 / 255, green: 0xa6 / 255, blue: 0x4c / 255, alpha: 1))
             m.roughness = .init(floatLiteral: 0.24)

@@ -18,7 +18,7 @@ import RealityKit
     private static let camZ: Float = 2.6, fov: Float = 33
 
     func load() async -> Bool {
-        guard let url = Bundle.main.url(forResource: "glyphbot-sitting", withExtension: "usdz"),
+        guard let url = await ModelStore.fetch("glyphbot-sitting"),
               let model = try? await Entity(contentsOf: url) else { return false }
         // the recline lives in the (single-frame) clip, not the bind pose: play it before measuring, as the web does
         if let anim = model.availableAnimations.first { model.playAnimation(anim.repeat(), transitionDuration: 0, startsPaused: false) }
