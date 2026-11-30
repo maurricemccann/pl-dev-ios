@@ -213,8 +213,8 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         // SwiftTerm 1.18 paints the default ground from the view's LAYER (set once at setup, never updated) and expects the
         // native colour to be clear on top of it. Setting only the native colour left an opaque layer underneath (his
         // 11-29 screenshot: a solid black terminal under the glass). So: the layer carries the ground and its see-through.
-        // on glass 0.14 (was 0.42; his 11-30 screenshot: 0.42 over the tinted glass read as solid, no wallpaper through it)
-        view.layer.backgroundColor = UIColor(p.groundColor).withAlphaComponent(glass ? 0.14 : 0.86).cgColor
+        // on glass 0.72: a black terminal with his tile faint behind it (his 11-30 "green/black"; 0.14 earlier that night read as no panel)
+        view.layer.backgroundColor = UIColor(p.groundColor).withAlphaComponent(glass ? 0.72 : 0.9).cgColor
         view.nativeBackgroundColor = UIColor(p.groundColor).withAlphaComponent(0)
         view.nativeForegroundColor = UIColor(p.textColor)
         view.caretColor = UIColor(p.keyColor)
@@ -487,8 +487,9 @@ struct ProgTerminalPane: View {
     /// No panels over it (his 11-29: "it should all be in the terminal, no separate panels"): the R1's own greeting carries the readouts.
     var hud = false
     @State private var term = ProgTerm.shared
-    /// Obsidian and gold always, whatever PL DEV theme is on (his 11-29 ruling "Lock it to gold").
-    private let gold = HousePalette(name: "prog-gold", ground: "#0e0c08", text: "#efe9dc", key: "#c9a84c", accent: "#c9a84c")
+    /// Phosphor green on black, whatever PL DEV theme is on (his 11-30 "a terminal green/black for the terminal panel",
+    /// replacing his 11-29 "Lock it to gold").
+    private let phosphor = HousePalette(name: "prog-phosphor", ground: "#020804", text: "#a8f5b8", key: "#5cf27e", accent: "#5cf27e")
     @State private var setUp = false
     @State private var files = false
     @State private var picture = false
@@ -543,9 +544,9 @@ struct ProgTerminalPane: View {
         }
         .sheet(isPresented: $setUp) { ProgConnectSheet() }
         .sheet(isPresented: $files) { ProgFilesSheet() }
-        .tint(gold.keyColor)   // the row's buttons in gold too, not the app theme's colour (his 11-29 'looks a bit weird': pink icons on the gold terminal)
-        .modifier(ProgGlass(on: hud, palette: gold))
-        .onAppear { term.glass = hud; term.applyTheme(gold); term.reconnectIfWanted() }
+        .tint(phosphor.keyColor)   // the row's buttons in the terminal's own colour, not the app theme's colour (his 11-29 'looks a bit weird': pink icons on the gold terminal)
+        .modifier(ProgGlass(on: hud, palette: phosphor))
+        .onAppear { term.glass = hud; term.applyTheme(phosphor); term.reconnectIfWanted() }
         .onChange(of: phase) { _, now in
             if now == .background { term.wentToBackground() }
             if now == .active { term.cameBack() }
