@@ -69,7 +69,7 @@ import Observation
     func forget() {
         for k in ["pldev.home.lat", "pldev.home.lon", "pldev.home.state", "pldev.home.sent", "pldev.home.maybeLat", "pldev.home.maybeLon"] { d.removeObject(forKey: k) }
         isSet = false; state = ""
-        if let monitor { Task { await monitor.remove("home") } }
+        if let monitor { Task { if await monitor.identifiers.contains("home") { await monitor.remove("home") } } }
     }
 
     /// A finished visit of 4 hours or more, 3 or more of them inside 7 AM to 2 PM, is where he slept. The first one sets home;
@@ -116,7 +116,8 @@ import Observation
     }
 
     private func place(on monitor: CLMonitor) async {
-        await monitor.remove("home")
+        // Removing a condition the monitor does not hold closed the app (Builds 490 and 491, report 'died at monitor', 11-30).
+        if await monitor.identifiers.contains("home") { await monitor.remove("home") }
         await monitor.add(CLMonitor.CircularGeographicCondition(center: center, radius: 150), identifier: "home", assuming: .unknown)
     }
 
