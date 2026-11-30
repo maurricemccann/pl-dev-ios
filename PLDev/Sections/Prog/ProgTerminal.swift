@@ -213,7 +213,8 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         // SwiftTerm 1.18 paints the default ground from the view's LAYER (set once at setup, never updated) and expects the
         // native colour to be clear on top of it. Setting only the native colour left an opaque layer underneath (his
         // 11-29 screenshot: a solid black terminal under the glass). So: the layer carries the ground and its see-through.
-        view.layer.backgroundColor = UIColor(p.groundColor).withAlphaComponent(glass ? 0.42 : 0.86).cgColor
+        // on glass 0.14 (was 0.42; his 11-30 screenshot: 0.42 over the tinted glass read as solid, no wallpaper through it)
+        view.layer.backgroundColor = UIColor(p.groundColor).withAlphaComponent(glass ? 0.14 : 0.86).cgColor
         view.nativeBackgroundColor = UIColor(p.groundColor).withAlphaComponent(0)
         view.nativeForegroundColor = UIColor(p.textColor)
         view.caretColor = UIColor(p.keyColor)
