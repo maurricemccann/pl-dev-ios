@@ -143,13 +143,21 @@ import Observation
 /// The one CLMonitor, driven only from here, never from the main actor: Builds 490 to 493 aborted (signal 6) at the monitor
 /// step while it was created and used on the main actor, the Swift 6 isolation trap (11-30). Calls go in order from watch().
 final class HomeWatch: @unchecked Sendable {
-    private var monitor: CLMonitor?   // one per name, ever: Apple calls a second one a programmer error
+    // The name must be letters and digits only: "pldev-home" (with a hyphen) tripped an assertion inside CLMonitor.init and
+    // aborted the app, signal 6, Builds 490 to 493 (Apple: "name can contain only alphanumeric characters"; same crash in
+    // critterpass PR #105). One open, ever: the Task is made once, so a second caller awaits the same monitor instead of
+    // opening the name twice, which also aborts (OpenHikes PR #512).
+    private let lock = NSLock()
+    private var opening: Task<CLMonitor, Never>?
 
     @discardableResult func open() async -> CLMonitor {
-        if let monitor { return monitor }
-        let m = await CLMonitor("pldev-home")
-        monitor = m
-        return m
+        let t = lock.withLock {
+            if let opening { return opening }
+            let made = Task { await CLMonitor("pldevhome") }
+            opening = made
+            return made
+        }
+        return await t.value
     }
 
     /// replace: false keeps a home iOS already holds; true moves it. Never removes a condition it does not hold.
