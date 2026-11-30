@@ -51,6 +51,7 @@ struct SettingsView: View {
                 HouseRows()
                 appearance
                 notifications
+                HomeRows()
                 keys
                 ServerKeysRows(model: model)
                 sections
@@ -178,6 +179,43 @@ struct SettingsView: View {
                  ? "Notifications are off for this app in the iPhone\u{2019}s Settings. Turn them on there first."
                  : "Notices are made on this iPhone when the app refreshes; nothing is pushed to it. Each section adds its own kinds here.")
                 .plFont(.footnote)
+        }
+    }
+
+    /// Home or away (his ask 11-30). The spot stays on the phone; only the word goes to the house log.
+    private struct HomeRows: View {
+        @State private var presence = HomePresence.shared
+        @State private var confirmForget = false
+        var body: some View {
+            Section {
+                Button {
+                    Task { await presence.markHere() }
+                } label: {
+                    HStack {
+                        SettingsLabel(presence.isSet ? "Move home to here" : "This is home", "house.fill", IOS27.SystemColors.green)
+                        Spacer()
+                        if presence.marking { ProgressView() }
+                    }
+                }
+                .disabled(presence.marking)
+                if presence.isSet {
+                    LabeledContent {
+                        Text(presence.state.isEmpty ? "Waiting for the first arrival or departure" : presence.state.capitalized).plFont(.body)
+                    } label: { Text("Now").plFont(.body) }
+                    Button("Forget home", role: .destructive) { confirmForget = true }
+                }
+            } header: {
+                Text("Home").plFont(.footnote)
+            } footer: {
+                Text(presence.note ?? "Tap while you are home. The iPhone keeps the spot; when you arrive or leave, one word, home or away, goes to the house\u{2019}s private log so a session knows whether you are there. Needs location set to Always.")
+                    .plFont(.footnote)
+            }
+            .confirmationDialog("Forget home?", isPresented: $confirmForget, titleVisibility: .visible) {
+                Button("Forget home", role: .destructive) { presence.forget() }
+                Button("Keep", role: .cancel) {}
+            } message: {
+                Text("The spot is removed from this iPhone and no more words are sent. Tap This is home to set it again.")
+            }
         }
     }
 

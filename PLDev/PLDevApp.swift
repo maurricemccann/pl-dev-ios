@@ -12,6 +12,7 @@ struct PLDevApp: App {
         NotificationHub.shared.start()     // the delegate and the sections' categories must exist before launch ends
         IntentBridge.open = { link in AppModel.shared.open(link) }   // intents and controls route through the same door as links
         _ = AppModel.shared                // starts reading the saved config back, also on a background launch
+        HomePresence.shared.start()        // home or away: iOS relaunches the app here for an arrival or a departure
         if UserDefaults.standard.bool(forKey: "pldev.resetTips") {   // Settings asked for the tips again
             try? Tips.resetDatastore(); UserDefaults.standard.set(false, forKey: "pldev.resetTips")
         }
