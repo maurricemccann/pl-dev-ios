@@ -215,7 +215,11 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
 
     /// The ground, text and cursor follow the house palette he picked (his 11-29 crown: "palette follows theme").
     func applyTheme(_ p: HousePalette) {
-        view.nativeBackgroundColor = UIColor(p.groundColor).withAlphaComponent(glass ? 0.18 : 0.86)   // on glass the pane's own tint carries the ground
+        // SwiftTerm 1.18 paints the default ground from the view's LAYER (set once at setup, never updated) and expects the
+        // native colour to be clear on top of it. Setting only the native colour left an opaque layer underneath (his
+        // 11-29 screenshot: a solid black terminal under the glass). So: the layer carries the ground and its see-through.
+        view.layer.backgroundColor = UIColor(p.groundColor).withAlphaComponent(glass ? 0.42 : 0.86).cgColor
+        view.nativeBackgroundColor = UIColor(p.groundColor).withAlphaComponent(0)
         view.nativeForegroundColor = UIColor(p.textColor)
         view.caretColor = UIColor(p.keyColor)
     }
@@ -505,7 +509,8 @@ struct ProgTerminalPane: View {
     /// The full-screen terminal shows the HUD (his crowned 11-29 mockup); a lesson's lower pane stays compact.
     var hud = false
     @State private var term = ProgTerm.shared
-    @State private var kit = HouseKit.shared
+    /// Obsidian and gold always, whatever PL DEV theme is on (his 11-29 ruling "Lock it to gold").
+    private let gold = HousePalette(name: "prog-gold", ground: "#0e0c08", text: "#efe9dc", key: "#c9a84c", accent: "#c9a84c")
     @State private var setUp = false
     @State private var files = false
     @State private var picture = false
@@ -515,7 +520,7 @@ struct ProgTerminalPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if hud { ProgHUD(palette: kit.palette).padding(.horizontal, 12).padding(.bottom, 6) }
+            if hud { ProgHUD(palette: gold).padding(.horizontal, 12).padding(.bottom, 6) }
             HStack {
                 Text(term.state == .connected ? "Connected" : term.state == .connecting ? "Connecting" : "Not connected")
                     .font(Font.pl(.footnote)).foregroundStyle(.secondary)
@@ -550,9 +555,8 @@ struct ProgTerminalPane: View {
         }
         .sheet(isPresented: $setUp) { ProgConnectSheet() }
         .sheet(isPresented: $files) { ProgFilesSheet() }
-        .modifier(ProgGlass(on: hud, palette: kit.palette))
-        .onAppear { term.glass = hud; term.applyTheme(kit.palette); term.reconnectIfWanted() }
-        .onChange(of: kit.paletteName) { _, _ in term.applyTheme(kit.palette) }
+        .modifier(ProgGlass(on: hud, palette: gold))
+        .onAppear { term.glass = hud; term.applyTheme(gold); term.reconnectIfWanted() }
         .onChange(of: phase) { _, now in
             if now == .background { term.wentToBackground() }
             if now == .active { term.cameBack() }

@@ -11,6 +11,10 @@ struct ProgHUD: View {
     @AppStorage("prog.shell") private var shell = "zsh"
     @State private var mark: UIImage?
     @State private var stats: ProgTerm.Stats?
+    /// Slim by default (his 11-29 screenshot: the full HUD took half the screen). A tap on the line opens the panels; they
+    /// fold away while the keyboard is up, so the terminal keeps the room.
+    @AppStorage("prog.hud.open") private var open = false
+    @State private var keyboardUp = false
 
     var body: some View {
         let k = palette.keyColor, t = palette.textColor
@@ -36,8 +40,16 @@ struct ProgHUD: View {
                     }
                 }
                 .overlay(Rectangle().stroke(k, lineWidth: 1))
+                Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(k).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(open ? "Hide the readouts" : "Show the readouts")
             }
             .font(Font.pl(size: 9, design: .monospaced)).textCase(.uppercase).foregroundStyle(t.opacity(0.8))
+
+            if open && !keyboardUp {
 
             HStack(alignment: .top, spacing: 10) {
                 panel("TIME") {
@@ -50,15 +62,15 @@ struct ProgHUD: View {
                         }
                     }
                 }
-                .layoutPriority(1)
                 panel("MARK") {
                     Group {
                         if let mark { Image(uiImage: mark).renderingMode(.template).resizable().scaledToFit().foregroundStyle(k) }
                         else { Color.clear }
                     }
-                    .frame(height: 62)
+                    .frame(maxWidth: .infinity).frame(height: 62)
                     .accessibilityLabel("Heart Mark")
                 }
+                .frame(width: 124)   // a fixed share: left to flex, the clock's panel squeezed the mark to a sliver (his 11-29 screenshot)
             }
             HStack(alignment: .top, spacing: 10) {
                 panel("MACHINE") {
@@ -69,7 +81,6 @@ struct ProgHUD: View {
                         if let b = stats?.battery { ring("BATT", Double(b) / 100, "\(b)%") }
                     }
                 }
-                .layoutPriority(1)
                 panel("NET") {
                     // 48 dots, 5 seconds each, newest last: lit when the computer sent something in that slot
                     TimelineView(.periodic(from: .now, by: 5)) { ctx in
@@ -91,12 +102,16 @@ struct ProgHUD: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(term.heard.last.map { "Last heard \(Int(Date().timeIntervalSince($0))) seconds ago" } ?? "Nothing heard yet")
                 }
+                .frame(width: 124)
             }
+            }   // open
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .task { await loadMark() }
-        .task(id: term.state) {
+        .task(id: "\(term.state == .connected) \(open)") {
             stats = nil
-            while term.state == .connected, !Task.isCancelled {
+            while open, term.state == .connected, !Task.isCancelled {
                 stats = await term.stats()
                 try? await Task.sleep(for: .seconds(30))
             }
