@@ -53,7 +53,9 @@ enum PracticeCards {
         guard let still = m.still, var c = URLComponents(string: LibraryData.shared.base(model) + "/pack/") else {
             model.debug.note("pack error", "\(piece): no picture or no gallery address"); return nil
         }
-        c.queryItems = [URLQueryItem(name: earned ? "earned" : "binder", value: "1"), URLQueryItem(name: "img", value: still.path(percentEncoded: false)),
+        // a picture on the gallery goes as a path; one on the archive bucket goes whole (the pack page lets our archive hosts through)
+        let img = still.host == c.host ? still.path(percentEncoded: false) : still.absoluteString
+        c.queryItems = [URLQueryItem(name: earned ? "earned" : "binder", value: "1"), URLQueryItem(name: "img", value: img),
                         URLQueryItem(name: "name", value: name), URLQueryItem(name: "tier", value: tier), URLQueryItem(name: "date", value: date)]
         if let v = m.video { c.queryItems?.append(URLQueryItem(name: "video", value: v.path(percentEncoded: false))) }
         return c.url

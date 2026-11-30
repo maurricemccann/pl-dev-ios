@@ -129,7 +129,8 @@ import UserNotifications
     /// Where a piece's picture or clip lives on the gallery.
     func media(_ it: LibraryItem, model: AppModel) -> (still: URL?, video: URL?) {
         let b = base(model)
-        func u(_ p: String) -> URL? { URL(string: b + (p.hasPrefix("/") ? p : "/" + p)) }
+        // an archive work keeps its picture on the archive bucket, as a full address: use it as it is (1,193 pieces 404ed with the gallery put in front)
+        func u(_ p: String) -> URL? { URL(string: p.hasPrefix("http") ? p : b + (p.hasPrefix("/") ? p : "/" + p)) }
         let file = (it.src?.split(separator: "/").last.map(String.init)) ?? it.name ?? ""
         switch it.class {
         case "still", "font": return (it.name.flatMap { u("/generated/" + ($0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0)) }, nil)
