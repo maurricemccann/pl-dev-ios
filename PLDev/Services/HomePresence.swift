@@ -1,8 +1,9 @@
+import Contacts
 import CoreLocation
 import Observation
 
 /// Home or away (his ask 11-30: "shouldn't PL DEV tell you whether I'm home or not"; then "It's not a button, I have one
-/// location"). Nothing to tap: home is learned on its own as the place the phone rests through his daytime sleep (he works
+/// location"). Nothing to tap: home comes from the Home address on his contact card, or else is learned on its own as the place the phone rests through his daytime sleep (he works
 /// nights, sleeps about 6 AM to 3 PM), from the visits iOS already records. The spot stays on this iPhone. iOS wakes the app on
 /// arriving or leaving, and one word ("home" or "away") goes to the house's private log (kind "presence"), which only the PC
 /// session reads. No trail, no coordinates leave the phone.
@@ -35,6 +36,20 @@ import Observation
         session = CLServiceSession(authorization: .always)
         Task { await watch() }
         Task { await resend() }
+        if !isSet { Task { if let c = await Self.contactHome(), !isSet { setHome(c.latitude, c.longitude) } } }
+    }
+
+    /// His card already holds Home (Apple Maps uses it; his word 11-30). iOS asks once; choosing Select Contacts and only his own
+    /// card is enough. Used only when exactly one home address is visible, so another person's never becomes his.
+    nonisolated static func contactHome() async -> CLLocationCoordinate2D? {
+        let store = CNContactStore()
+        guard (try? await store.requestAccess(for: .contacts)) == true else { return nil }
+        var homes: [CNPostalAddress] = []
+        try? store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: [CNContactPostalAddressesKey as CNKeyDescriptor])) { c, _ in
+            homes += c.postalAddresses.filter { $0.label == CNLabelHome }.map(\.value)
+        }
+        guard homes.count == 1 else { return nil }
+        return try? await CLGeocoder().geocodePostalAddress(homes[0]).first?.location?.coordinate
     }
 
     /// Learn home again from the next daytime sleep.

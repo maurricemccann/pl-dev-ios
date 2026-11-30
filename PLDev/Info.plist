@@ -6,6 +6,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to capture into the intake.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Reads the Home address on your own contact card so PL DEV knows where home is. Choose Select Contacts and pick only your card. Nothing is sent.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Learns where home is from where this iPhone rests through your daytime sleep. The spot stays on this iPhone.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

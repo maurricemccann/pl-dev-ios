@@ -195,7 +195,7 @@ struct SettingsView: View {
             } header: {
                 Text("Home").plFont(.footnote)
             } footer: {
-                Text(presence.note ?? "Nothing to tap. Home is learned as the place this iPhone rests through your daytime sleep; the spot stays on the phone. When you arrive or leave, one word, home or away, goes to the house\u{2019}s private log so a session knows whether you are there. Needs location set to Always.")
+                Text(presence.note ?? "Nothing to tap. Home is the Home address on your contact card, or else the place this iPhone rests through your daytime sleep; the spot stays on the phone. When you arrive or leave, one word, home or away, goes to the house\u{2019}s private log so a session knows whether you are there. Needs location set to Always.")
                     .plFont(.footnote)
             }
             .confirmationDialog("Learn home again?", isPresented: $confirmForget, titleVisibility: .visible) {
