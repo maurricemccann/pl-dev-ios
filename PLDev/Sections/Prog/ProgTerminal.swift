@@ -525,6 +525,8 @@ struct ProgTerminalPane: View {
                         Button("Add this phone\u{2019}s key", systemImage: "key") { term.addPhoneKey() }
                         Button("Switch to zsh", systemImage: "terminal") { term.type("exec zsh\n") }
                         Button("Switch to bash", systemImage: "terminal") { term.type("exec bash\n") }
+                        // his ask 11-30 "there shouldn't be two live sessions... is there a button": ~/bin/tidy on the R1 closes your other logins, keeps this one
+                        Button("Close my other sessions", systemImage: "rectangle.stack.badge.minus") { term.type("tidy\n") }
                         Button("Disconnect", systemImage: "xmark.circle", role: .destructive) { term.disconnect() }
                     } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
                         .frame(minWidth: 44, minHeight: 44).accessibilityLabel("More: save, key, shell, disconnect")
