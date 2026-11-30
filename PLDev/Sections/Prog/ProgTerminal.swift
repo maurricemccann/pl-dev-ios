@@ -194,9 +194,10 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         func c(_ hex: Int) -> SwiftTerm.Color {
             SwiftTerm.Color(red: UInt16((hex >> 16) & 0xff) * 257, green: UInt16((hex >> 8) & 0xff) * 257, blue: UInt16(hex & 0xff) * 257)
         }
-        // Design Kit palettes.json: house obsidian-gold ground/text/gold + the R1 app hues (S332), the same 16 as Termux and the R1 desktop
-        v.installColors([0x2f2a21, 0xd95d71, 0x189749, 0xc9a84c, 0x4197c5, 0x8c76d5, 0xb0b8c8, 0xc8c0b0,
-                         0x8a8170, 0xe88a98, 0x4fbf78, 0xe7cf86, 0x7fb8dc, 0xb8a9ea, 0xe8eaef, 0xefe9dc].map(c))
+        // Phosphor set (his pick 11-30 on the side-by-side swatches, after the panel went green on black): red stays red for errors,
+        // yellow for warnings, everything else in his greens (#5cf27e key, #2c8a45 deep, #a8f5b8 text). Was the gold house set.
+        v.installColors([0x0e2416, 0xe5534b, 0x2c8a45, 0xd6c34a, 0x48d8a0, 0x9fe870, 0x66e0c0, 0xa8f5b8,
+                         0x3f6e4b, 0xff7b72, 0x5cf27e, 0xf0e27a, 0x7af5c8, 0xc8ff8a, 0xa0ffe0, 0xe4ffe9].map(c))
         // see-through (his 11-29, from the starship video): the app's wallpaper shows faintly behind the text
         v.nativeBackgroundColor = UIColor(red: 14 / 255, green: 12 / 255, blue: 8 / 255, alpha: 0.86)
         v.isOpaque = false
