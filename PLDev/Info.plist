@@ -7,7 +7,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to capture into the intake.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Marks where home is, once, when you tap This is home. The spot stays on this iPhone.</string>
+	<string>Learns where home is from where this iPhone rests through your daytime sleep. The spot stays on this iPhone.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Notices when you arrive home or leave, so the house knows whether you are there. Only the word home or away is sent; no trail and no location leave this iPhone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

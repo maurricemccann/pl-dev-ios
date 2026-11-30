@@ -1,63 +1,86 @@
 import CoreLocation
 import Observation
 
-/// Home or away (his ask 11-30: "shouldn't PL DEV tell you whether I'm home or not"). He marks home once in Settings; the spot
-/// stays on this iPhone. iOS wakes the app on arriving or leaving, and one word ("home" or "away") goes to the house's private
-/// log (kind "presence"), which only the PC session reads. No trail, no coordinates leave the phone.
+/// Home or away (his ask 11-30: "shouldn't PL DEV tell you whether I'm home or not"; then "It's not a button, I have one
+/// location"). Nothing to tap: home is learned on its own as the place the phone rests through his daytime sleep (he works
+/// nights, sleeps about 6 AM to 3 PM), from the visits iOS already records. The spot stays on this iPhone. iOS wakes the app on
+/// arriving or leaving, and one word ("home" or "away") goes to the house's private log (kind "presence"), which only the PC
+/// session reads. No trail, no coordinates leave the phone.
 @MainActor @Observable final class HomePresence {
     static let shared = HomePresence()
 
     private(set) var state: String   // "home", "away", or "" before the first word
     private(set) var note: String?   // what went wrong, said under the Settings row
-    private(set) var marking = false
     private(set) var isSet: Bool
 
     @ObservationIgnored private let d = UserDefaults.standard
     @ObservationIgnored private let manager = CLLocationManager()
+    @ObservationIgnored private let visits = VisitDelegate()
     @ObservationIgnored private var session: CLServiceSession?
     @ObservationIgnored private var monitor: CLMonitor?   // one per name, ever: Apple calls a second one a programmer error
+    @ObservationIgnored private var started = false
 
     private init() {
         state = UserDefaults.standard.string(forKey: "pldev.home.state") ?? ""
         isSet = UserDefaults.standard.object(forKey: "pldev.home.lat") != nil
     }
 
-    /// At every launch, also the background launch iOS makes for an arrival or a departure.
+    /// At every launch, also the background launch iOS makes for a visit, an arrival or a departure.
     func start() {
-        guard isSet, monitor == nil else { return }
+        guard !started else { return }
+        started = true
+        manager.delegate = visits
+        manager.requestAlwaysAuthorization()   // asks once; visits and arrivals wake the app only with Always
+        manager.startMonitoringVisits()
         session = CLServiceSession(authorization: .always)
         Task { await watch() }
         Task { await resend() }
     }
 
-    /// "This is home": one fix where he stands, kept on the phone, then the watch moves to it.
-    func markHere() async {
-        note = nil; marking = true
-        defer { marking = false }
-        manager.requestWhenInUseAuthorization()
-        let started = Date()
-        var spot: CLLocationCoordinate2D?
-        do {
-            for try await update in CLLocationUpdate.liveUpdates() {
-                if update.authorizationDenied || update.authorizationDeniedGlobally {
-                    note = "Location is off for PL DEV. Turn it on in the iPhone\u{2019}s Settings, then tap again."; return
-                }
-                if let loc = update.location, loc.horizontalAccuracy > 0, loc.horizontalAccuracy < 100 { spot = loc.coordinate; break }
-                if Date().timeIntervalSince(started) > 30 { break }
-            }
-        } catch { note = "Could not read where you are: \(error.localizedDescription)"; return }
-        guard let spot else { note = "No clear fix in 30 seconds. Step outside or near a window and tap again."; return }
-        d.set(spot.latitude, forKey: "pldev.home.lat"); d.set(spot.longitude, forKey: "pldev.home.lon")
-        isSet = true
-        manager.requestAlwaysAuthorization()   // iOS wakes the app for arrivals only with Always
-        if let monitor { await place(on: monitor) } else { start() }
-    }
-
+    /// Learn home again from the next daytime sleep.
     func forget() {
-        for k in ["pldev.home.lat", "pldev.home.lon", "pldev.home.state", "pldev.home.sent"] { d.removeObject(forKey: k) }
+        for k in ["pldev.home.lat", "pldev.home.lon", "pldev.home.state", "pldev.home.sent", "pldev.home.maybeLat", "pldev.home.maybeLon"] { d.removeObject(forKey: k) }
         isSet = false; state = ""
         if let monitor { Task { await monitor.remove("home") } }
-        session = nil
+    }
+
+    /// A finished visit of 4 hours or more, 3 or more of them inside 7 AM to 2 PM, is where he slept. The first one sets home;
+    /// later, two sleeps in a row somewhere else move it (a move, not one night away).
+    fileprivate func visited(lat: Double, lon: Double, from: Date, to: Date) {
+        guard from != .distantPast, to != .distantFuture, to.timeIntervalSince(from) >= 4 * 3600,
+              Self.sleepOverlap(from: from, to: to) >= 3 * 3600 else { return }
+        let here = CLLocation(latitude: lat, longitude: lon)
+        if !isSet { setHome(lat, lon); return }
+        if here.distance(from: CLLocation(latitude: center.latitude, longitude: center.longitude)) < 300 {
+            d.removeObject(forKey: "pldev.home.maybeLat"); return
+        }
+        if d.object(forKey: "pldev.home.maybeLat") != nil,
+           here.distance(from: CLLocation(latitude: d.double(forKey: "pldev.home.maybeLat"), longitude: d.double(forKey: "pldev.home.maybeLon"))) < 300 {
+            setHome(lat, lon); d.removeObject(forKey: "pldev.home.maybeLat")
+        } else {
+            d.set(lat, forKey: "pldev.home.maybeLat"); d.set(lon, forKey: "pldev.home.maybeLon")
+        }
+    }
+
+    /// Seconds of the stay that fall between 7 AM and 2 PM local, summed over each day it covers.
+    nonisolated static func sleepOverlap(from: Date, to: Date) -> TimeInterval {
+        let cal = Calendar.current
+        var total: TimeInterval = 0
+        var day = cal.startOfDay(for: from)
+        while day < to {
+            if let a = cal.date(byAdding: .hour, value: 7, to: day), let b = cal.date(byAdding: .hour, value: 14, to: day) {
+                total += max(0, min(b, to).timeIntervalSince(max(a, from)))
+            }
+            guard let next = cal.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return total
+    }
+
+    private func setHome(_ lat: Double, _ lon: Double) {
+        d.set(lat, forKey: "pldev.home.lat"); d.set(lon, forKey: "pldev.home.lon")
+        isSet = true
+        if let monitor { Task { await place(on: monitor) } }
     }
 
     private var center: CLLocationCoordinate2D {
@@ -72,7 +95,7 @@ import Observation
     private func watch() async {
         let m = await CLMonitor("pldev-home")
         monitor = m
-        if !(await m.identifiers.contains("home")) { await place(on: m) }
+        if isSet, !(await m.identifiers.contains("home")) { await place(on: m) }
         do {
             for try await event in await m.events {
                 switch event.state {
@@ -95,5 +118,13 @@ import Observation
         guard !state.isEmpty, d.string(forKey: "pldev.home.sent") != state else { return }
         await AppModel.shared.restoreIfNeeded()
         if await AppModel.shared.debug.sendNow("presence", state) { d.set(state, forKey: "pldev.home.sent") }
+    }
+}
+
+/// iOS hands visits to a delegate; this passes the plain numbers on to the main actor.
+private final class VisitDelegate: NSObject, CLLocationManagerDelegate {
+    nonisolated func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
+        let lat = visit.coordinate.latitude, lon = visit.coordinate.longitude, from = visit.arrivalDate, to = visit.departureDate
+        Task { @MainActor in HomePresence.shared.visited(lat: lat, lon: lon, from: from, to: to) }
     }
 }

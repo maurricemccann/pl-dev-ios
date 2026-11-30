@@ -188,33 +188,21 @@ struct SettingsView: View {
         @State private var confirmForget = false
         var body: some View {
             Section {
-                Button {
-                    Task { await presence.markHere() }
-                } label: {
-                    HStack {
-                        SettingsLabel(presence.isSet ? "Move home to here" : "This is home", "house.fill", IOS27.SystemColors.green)
-                        Spacer()
-                        if presence.marking { ProgressView() }
-                    }
-                }
-                .disabled(presence.marking)
-                if presence.isSet {
-                    LabeledContent {
-                        Text(presence.state.isEmpty ? "Waiting for the first arrival or departure" : presence.state.capitalized).plFont(.body)
-                    } label: { Text("Now").plFont(.body) }
-                    Button("Forget home", role: .destructive) { confirmForget = true }
-                }
+                LabeledContent {
+                    Text(!presence.isSet ? "Learning" : presence.state.isEmpty ? "Waiting for the first arrival or departure" : presence.state.capitalized).plFont(.body)
+                } label: { SettingsLabel("Home", "house.fill", IOS27.SystemColors.green) }
+                if presence.isSet { Button("Learn home again", role: .destructive) { confirmForget = true } }
             } header: {
                 Text("Home").plFont(.footnote)
             } footer: {
-                Text(presence.note ?? "Tap while you are home. The iPhone keeps the spot; when you arrive or leave, one word, home or away, goes to the house\u{2019}s private log so a session knows whether you are there. Needs location set to Always.")
+                Text(presence.note ?? "Nothing to tap. Home is learned as the place this iPhone rests through your daytime sleep; the spot stays on the phone. When you arrive or leave, one word, home or away, goes to the house\u{2019}s private log so a session knows whether you are there. Needs location set to Always.")
                     .plFont(.footnote)
             }
-            .confirmationDialog("Forget home?", isPresented: $confirmForget, titleVisibility: .visible) {
-                Button("Forget home", role: .destructive) { presence.forget() }
+            .confirmationDialog("Learn home again?", isPresented: $confirmForget, titleVisibility: .visible) {
+                Button("Learn again", role: .destructive) { presence.forget() }
                 Button("Keep", role: .cancel) {}
             } message: {
-                Text("The spot is removed from this iPhone and no more words are sent. Tap This is home to set it again.")
+                Text("The spot is removed from this iPhone. Home is learned again from your next daytime sleep.")
             }
         }
     }
