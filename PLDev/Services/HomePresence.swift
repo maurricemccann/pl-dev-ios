@@ -15,7 +15,7 @@ import Observation
     private(set) var isSet: Bool
 
     @ObservationIgnored private let d = UserDefaults.standard
-    @ObservationIgnored private let manager = CLLocationManager()
+    @ObservationIgnored private var manager: CLLocationManager?   // made inside the late start, never during app launch
     @ObservationIgnored private let visits = VisitDelegate()
     @ObservationIgnored private var session: CLServiceSession?
     @ObservationIgnored private var monitor: CLMonitor?   // one per name, ever: Apple calls a second one a programmer error
@@ -27,17 +27,30 @@ import Observation
     }
 
     /// At every launch, also the background launch iOS makes for a visit, an arrival or a departure.
+    /// Build 490 closed at launch on his phone (11-30, no log reached the server): each step is written down before it runs,
+    /// so a crash inside one is reported on the next launch and the watch stays off for that build, and the app always opens.
     func start() {
         guard !started else { return }
         started = true
-        manager.delegate = visits
-        manager.requestAlwaysAuthorization()   // asks once; visits and arrivals wake the app only with Always
-        manager.startMonitoringVisits()
-        session = CLServiceSession(authorization: .always)
-        Task { await watch() }
-        Task { await resend() }
-        if !isSet { Task { if let c = await Self.contactHome(), !isSet { setHome(c.latitude, c.longitude) } } }
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        if d.string(forKey: "pldev.home.badBuild") == build { note = "The home watch is off on this build after a crash; a fix is coming."; return }
+        if let last = d.string(forKey: "pldev.home.step"), last != "ok" {
+            d.set(build, forKey: "pldev.home.badBuild"); d.removeObject(forKey: "pldev.home.step")
+            note = "The home watch is off on this build after a crash at: \(last)."
+            Task { await AppModel.shared.restoreIfNeeded(); _ = await AppModel.shared.debug.sendNow("presence-crash", "build \(build) died at \(last)") }
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(3))   // the first screen draws before anything here runs
+            step("auth"); let manager = CLLocationManager(); self.manager = manager; manager.delegate = visits; manager.requestAlwaysAuthorization()   // asks once; visits and arrivals wake the app only with Always
+            step("visits"); manager.startMonitoringVisits()
+            step("session"); session = CLServiceSession(authorization: .always)
+            if !isSet { step("contacts"); if let c = await Self.contactHome(), !isSet { setHome(c.latitude, c.longitude) } }
+            step("monitor"); await watch()
+        }
     }
+
+    private func step(_ name: String) { d.set(name, forKey: "pldev.home.step") }
 
     /// His card already holds Home (Apple Maps uses it; his word 11-30). iOS asks once; choosing Select Contacts and only his own
     /// card is enough. Used only when exactly one home address is visible, so another person's never becomes his.
@@ -111,6 +124,8 @@ import Observation
         let m = await CLMonitor("pldev-home")
         monitor = m
         if isSet, !(await m.identifiers.contains("home")) { await place(on: m) }
+        step("ok")
+        await resend()
         do {
             for try await event in await m.events {
                 switch event.state {
