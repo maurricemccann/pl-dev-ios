@@ -18,7 +18,8 @@ import Observation
     @ObservationIgnored private var manager: CLLocationManager?   // made inside the late start, never during app launch
     @ObservationIgnored private let visits = VisitDelegate()
     @ObservationIgnored private var session: CLServiceSession?
-    @ObservationIgnored private var monitor: CLMonitor?   // one per name, ever: Apple calls a second one a programmer error
+    @ObservationIgnored private let watcher = HomeWatch()   // CLMonitor lives off the main actor (Build 493 still aborted there, signal 6)
+    @ObservationIgnored private var watching = false
     @ObservationIgnored private var started = false
 
     private init() {
@@ -46,7 +47,7 @@ import Observation
             step("visits"); manager.startMonitoringVisits()
             step("session"); session = CLServiceSession(authorization: .always)
             if !isSet { step("contacts"); if let c = await Self.contactHome(), !isSet { setHome(c.latitude, c.longitude) } }
-            step("monitor"); await watch()
+            await watch()
         }
     }
 
@@ -69,7 +70,7 @@ import Observation
     func forget() {
         for k in ["pldev.home.lat", "pldev.home.lon", "pldev.home.state", "pldev.home.sent", "pldev.home.maybeLat", "pldev.home.maybeLon"] { d.removeObject(forKey: k) }
         isSet = false; state = ""
-        if let monitor { Task { if await monitor.identifiers.contains("home") { await monitor.remove("home") } } }
+        if watching { Task { await watcher.clear() } }
     }
 
     /// A finished visit of 4 hours or more, 3 or more of them inside 7 AM to 2 PM, is where he slept. The first one sets home;
@@ -108,34 +109,21 @@ import Observation
     private func setHome(_ lat: Double, _ lon: Double) {
         d.set(lat, forKey: "pldev.home.lat"); d.set(lon, forKey: "pldev.home.lon")
         isSet = true
-        if let monitor { Task { await place(on: monitor) } }
+        if watching { Task { await watcher.place(lat: lat, lon: lon, replace: true) } }
     }
 
     private var center: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: d.double(forKey: "pldev.home.lat"), longitude: d.double(forKey: "pldev.home.lon"))
     }
 
-    private func place(on monitor: CLMonitor) async {
-        // Removing a condition the monitor does not hold closed the app (Builds 490 and 491, report 'died at monitor', 11-30).
-        if await monitor.identifiers.contains("home") { await monitor.remove("home") }
-        await monitor.add(CLMonitor.CircularGeographicCondition(center: center, radius: 150), identifier: "home", assuming: .unknown)
-    }
-
     private func watch() async {
-        let m = await CLMonitor("pldev-home")
-        monitor = m
-        if isSet, !(await m.identifiers.contains("home")) { await place(on: m) }
+        let lat = d.double(forKey: "pldev.home.lat"), lon = d.double(forKey: "pldev.home.lon"), set = isSet
+        step("monitor-open"); await watcher.open()
+        step("monitor-place"); if set { await watcher.place(lat: lat, lon: lon, replace: false) }
+        watching = true
         step("ok")
         await resend()
-        do {
-            for try await event in await m.events {
-                switch event.state {
-                case .satisfied: await report("home")
-                case .unsatisfied: await report("away")
-                default: break
-                }
-            }
-        } catch { note = "The home watch stopped: \(error.localizedDescription)" }
+        await watcher.events { inside in await HomePresence.shared.report(inside ? "home" : "away") }
     }
 
     private func report(_ word: String) async {
@@ -149,6 +137,46 @@ import Observation
         guard !state.isEmpty, d.string(forKey: "pldev.home.sent") != state else { return }
         await AppModel.shared.restoreIfNeeded()
         if await AppModel.shared.debug.sendNow("presence", state) { d.set(state, forKey: "pldev.home.sent") }
+    }
+}
+
+/// The one CLMonitor, driven only from here, never from the main actor: Builds 490 to 493 aborted (signal 6) at the monitor
+/// step while it was created and used on the main actor, the Swift 6 isolation trap (11-30). Calls go in order from watch().
+final class HomeWatch: @unchecked Sendable {
+    private var monitor: CLMonitor?   // one per name, ever: Apple calls a second one a programmer error
+
+    @discardableResult func open() async -> CLMonitor {
+        if let monitor { return monitor }
+        let m = await CLMonitor("pldev-home")
+        monitor = m
+        return m
+    }
+
+    /// replace: false keeps a home iOS already holds; true moves it. Never removes a condition it does not hold.
+    func place(lat: Double, lon: Double, replace: Bool) async {
+        let m = await open()
+        let has = await m.identifiers.contains("home")
+        if has && !replace { return }
+        if has { await m.remove("home") }
+        await m.add(CLMonitor.CircularGeographicCondition(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), radius: 150), identifier: "home", assuming: .unknown)
+    }
+
+    func clear() async {
+        let m = await open()
+        if await m.identifiers.contains("home") { await m.remove("home") }
+    }
+
+    func events(_ on: @escaping @Sendable (Bool) async -> Void) async {
+        let m = await open()
+        do {
+            for try await event in await m.events {
+                switch event.state {
+                case .satisfied: await on(true)
+                case .unsatisfied: await on(false)
+                default: break
+                }
+            }
+        } catch {}
     }
 }
 
