@@ -255,7 +255,7 @@ struct BuddyFaceArt {
         // file paths only: 4,000+ frames (26 faces and 156 blends) are decoded one at a time when drawn, never all at launch
         var states: [String: [String]] = [:]
         for (s, ms) in timing {
-            let fs = (0..<ms.count).compactMap { i in Bundle.main.url(forResource: String(format: "buddy-st-\(s)-%02d", i), withExtension: "png")?.path }
+            let fs = (0..<ms.count).compactMap { i in let n = String(format: "buddy-st-\(s)-%02d", i); return Bundle.main.url(forResource: n, withExtension: "png")?.path ?? BuddyBlends.path(n) }
             if fs.count == ms.count { states[s] = fs }
         }
         // whole pictures, drawn as they are (no glass split): ChatGPT's sets carry tongues, tears and sparkles in their own colours
@@ -264,8 +264,39 @@ struct BuddyFaceArt {
                 .flatMap { UIImage(contentsOfFile: $0.path) }.map { BuddyGlass(lines: $0, clear: nil, tint: nil, colour: nil) } }
             return s.count == 16 ? s : []
         }
+        Task.detached(priority: .utility) { await BuddyBlends.fetchIfNeeded() }
         return pieces["mouth"] == nil ? nil : BuddyFaceArt(layout: layout, pieces: pieces, mouthFrames: frames.count > 1 ? frames : [],
                                                           states: states, timing: timing.filter { states[$0.key] != nil }, lessonMouth: plain("buddy-gl3d"))
+    }
+}
+
+/// His 156 blends between faces (3,356 frames, 25 MB) are not inside the app (11-29: smaller updates). One pack downloads once,
+/// is split into its frames on the phone, and the blends play from the next launch. Until then a face changes with a plain cut.
+enum BuddyBlends {
+    static var dir: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Buddy", isDirectory: true) }
+    private static var done: URL { dir.appendingPathComponent("blends-1.done") }
+
+    static func path(_ name: String) -> String? {
+        let p = dir.appendingPathComponent(name + ".png").path
+        return FileManager.default.fileExists(atPath: p) ? p : nil
+    }
+
+    /// Pack layout (scripts: the vault's S358 record): the index length in digits, a newline, a JSON index of name to [offset, length], then the frames.
+    static func fetchIfNeeded() async {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: done.path), let src = URL(string: "https://assets.psychedluxuries.com/pldev/models/buddy-blends-1.pack"),
+              let (tmp, resp) = try? await URLSession.shared.download(from: src), (resp as? HTTPURLResponse)?.statusCode == 200,
+              let data = try? Data(contentsOf: tmp, options: .mappedIfSafe),
+              let nl = data.firstIndex(of: 10), let n = Int(String(decoding: data[data.startIndex..<nl], as: UTF8.self)), n > 0 else { return }
+        let head = data.index(after: nl), body = head + n
+        guard body <= data.endIndex, let index = try? JSONDecoder().decode([String: [Int]].self, from: data.subdata(in: head..<body)) else { return }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (name, r) in index {
+            guard r.count == 2, r[0] >= 0, r[1] > 0, name.hasPrefix("buddy-st-"), name.hasSuffix(".png"), !name.contains("/"), !name.contains(".."),
+                  body + r[0] + r[1] <= data.endIndex else { return }   // a bad index: stop, leave no done mark, try again next launch
+            guard (try? data.subdata(in: (body + r[0])..<(body + r[0] + r[1])).write(to: dir.appendingPathComponent(name))) != nil else { return }
+        }
+        try? Data().write(to: done)
     }
 }
 
