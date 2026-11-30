@@ -494,12 +494,21 @@ struct ProgTerminalPane: View {
     @State private var naming = false
     @State private var name = ""
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(term.state == .connected ? "Connected" : term.state == .connecting ? "Connecting" : "Not connected")
-                    .font(Font.pl(.footnote)).foregroundStyle(.secondary)
+                let status = term.state == .connected ? "Connected" : term.state == .connecting ? "Connecting" : "Not connected"
+                if hud {
+                    // his 11-29 drawing: no title bar; the terminal mark is the way back, a dot is the status, the rows it frees go to the terminal
+                    Button { dismiss() } label: { Label("Back to PL Prog", systemImage: "terminal").labelStyle(.iconOnly).font(.title3) }
+                        .frame(minWidth: 44, minHeight: 44).accessibilityLabel("Back to PL Prog")
+                    Circle().fill(term.state == .connected ? Color.green : term.state == .connecting ? Color.orange : Color.gray)
+                        .frame(width: 12, height: 12).padding(.leading, 6).accessibilityLabel(status)
+                } else {
+                    Text(status).font(Font.pl(.footnote)).foregroundStyle(.secondary)
+                }
                 Spacer()
                 if term.state == .connected {
                     // his own clipboard, on his tap (the computer still cannot read it by itself)
