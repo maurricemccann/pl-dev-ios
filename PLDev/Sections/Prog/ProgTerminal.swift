@@ -533,6 +533,7 @@ struct ProgTerminalPane: View {
         }
         .sheet(isPresented: $setUp) { ProgConnectSheet() }
         .sheet(isPresented: $files) { ProgFilesSheet() }
+        .tint(gold.keyColor)   // the row's buttons in gold too, not the app theme's colour (his 11-29 'looks a bit weird': pink icons on the gold terminal)
         .modifier(ProgGlass(on: hud, palette: gold))
         .onAppear { term.glass = hud; term.applyTheme(gold); term.reconnectIfWanted() }
         .onChange(of: phase) { _, now in
