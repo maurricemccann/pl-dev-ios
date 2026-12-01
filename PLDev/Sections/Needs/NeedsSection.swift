@@ -31,6 +31,8 @@ import UserNotifications
     var plan: [HouseModel.PlanTask] = []
     /// Board items carrying a picture or a video of the house's own public files.
     var look: [Look] = []
+    /// Board items that link to a page on his site, to open and check (his ask 12-01, S359: "open pl dev and check what needs my eyes").
+    var pages: [Look] = []
     struct Look: Identifiable { let url: URL, title: String; var id: URL { url } }
     let calendar = CalendarModel()
     var loaded = false
@@ -61,15 +63,20 @@ import UserNotifications
     func loadAhead(model: AppModel) async {
         if let b = await PerformancePage.readBoard(model) { board = b }
         await calendar.load(model: model, from: CalendarModel.thisMonth)
+        look = await Self.links("eyes", model: model) ?? look
+        pages = await Self.links("pages", model: model) ?? pages
+    }
+
+    /// A pushed note of "url|title" lines (sync-captures.ps1). nil when it could not be read, so the last list stays.
+    private static func links(_ key: String, model: AppModel) async -> [Look]? {
         struct Tail: Decodable { let text: String }
-        if let http = model.http,
-           let d = try? await http.send(RequestPlan(origin: "cron", path: "api/widget/note", query: ["t": "eyes"])),
-           let t = try? JSONDecoder().decode(Tail.self, from: d) {
-            look = t.text.split(separator: "\n").compactMap { line -> Look? in
-                let p = line.split(separator: "|", maxSplits: 1).map(String.init)
-                guard p.count == 2, let url = URL(string: p[0]), url.scheme == "https" else { return nil }
-                return Look(url: url, title: p[1])
-            }
+        guard let http = model.http,
+              let d = try? await http.send(RequestPlan(origin: "cron", path: "api/widget/note", query: ["t": key])),
+              let t = try? JSONDecoder().decode(Tail.self, from: d) else { return nil }
+        return t.text.split(separator: "\n").compactMap { line -> Look? in
+            let p = line.split(separator: "|", maxSplits: 1).map(String.init)
+            guard p.count == 2, let url = URL(string: p[0]), url.scheme == "https" else { return nil }
+            return Look(url: url, title: p[1])
         }
     }
 
@@ -143,6 +150,7 @@ struct NeedsView: View {
             if !state.loaded { ProgressView("Looking everywhere") }
             else if nothing && state.problem == nil { Text("Nothing is waiting on you.").plFont(.callout) }
             eyes
+            pagesToCheck
             toLook
             messages
             hands
@@ -158,7 +166,18 @@ struct NeedsView: View {
 
     private var nothing: Bool {
         state.approvals.drafts.isEmpty && state.approvals.reports.isEmpty && state.support.isEmpty && state.unread.isEmpty
-            && (state.board?.rows.isEmpty ?? true) && state.plan.isEmpty && state.ahead.isEmpty && state.look.isEmpty
+            && (state.board?.rows.isEmpty ?? true) && state.plan.isEmpty && state.ahead.isEmpty && state.look.isEmpty && state.pages.isEmpty
+    }
+
+    @ViewBuilder private var pagesToCheck: some View {
+        if !state.pages.isEmpty {
+            Section {
+                ForEach(state.pages) { p in
+                    Link(destination: p.url) { row("safari", p.url.path.isEmpty ? "Open" : p.url.path, p.title, lines: 3) }
+                        .frame(minHeight: PLMetric.touch)
+                }
+            } header: { Text("Pages to check") } footer: { Text("Each opens in Safari. Tell me what you see.") }
+        }
     }
 
     @ViewBuilder private var eyes: some View {
