@@ -255,7 +255,7 @@ struct TransmissionGame: View {
         ("Prepared for luxury", "What would already be in place if this were arriving tomorrow? Name one thing to prepare.",
          "Take today's piece. Apply the First Truth to it: where in its composition does preparation show?"),
         ("You are in control of your reality", "What do you decide about it, as its author? Write it as a decision, not a hope.",
-         "Write the Second Truth as a refusal — what does control of reality decline to negotiate?"),
+         "Write the Second Truth as a refusal: what does control of reality decline to negotiate?"),
         ("What persists in the mind becomes your reality", "What line will you keep in mind about it each day?",
          "Identify a subculture that already lives the Third Truth without naming it. What would they recognize in the work instantly?"),
     ]
