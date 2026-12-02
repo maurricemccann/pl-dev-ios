@@ -30,3 +30,22 @@ struct CreatorRestingIntent: AppIntent {
     await AppModel.shared.restoreIfNeeded()
     _ = try await Console.post("api/pldev/x/creator", ["status": status], model: AppModel.shared)
 }
+
+/// The bedtime way (his 12-02 6:30 AM pick): Settings > Focus > Sleep > Focus Filters > PL DEV > Creator Signal, Resting on.
+/// iOS runs this when Sleep starts with his setting, and again when it ends with nothing set, so the site goes light by itself.
+/// Only the Focus he adds it to drives it; his phone stays the one writer (pl-cron x/creator).
+struct CreatorFocusFilter: SetFocusFilterIntent {
+    static let title: LocalizedStringResource = "Creator Signal"
+    static let description: IntentDescription? = "Sets the site dark while this Focus is on, and light again when it ends."
+
+    @Parameter(title: "Creator resting while this Focus is on", default: true) var resting: Bool?
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: resting == false ? "Creator awake" : "Creator resting")
+    }
+
+    @MainActor func perform() async throws -> some IntentResult {
+        try await setCreator(resting == true ? "asleep" : "awake")
+        return .result()
+    }
+}
