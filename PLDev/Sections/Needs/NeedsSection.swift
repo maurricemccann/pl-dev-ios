@@ -244,22 +244,9 @@ struct NeedsView: View {
                 ForEach(state.duet.pulse, id: \.self) { Text($0).plFont(.footnote) }
                 if let n = state.duetNote { Text(n).plFont(.footnote).foregroundStyle(.secondary) }
                 ForEach(state.duet.rows) { r in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(r.what).plFont(.callout)
-                        if let t = r.tapped {
-                            HStack {
-                                Text("\(t.word.capitalized) sent").plFont(.footnote).foregroundStyle(.secondary)
-                                if state.undoRow == r.id { Button("Undo") { Task { await state.undoDuet(r, model: model) } }.buttonStyle(.bordered) }
-                            }.frame(minHeight: PLMetric.touch)
-                        } else {
-                            HStack {
-                                ForEach(r.words, id: \.self) { w in
-                                    Button(w.capitalized) { Task { await state.tapDuet(r, w, model: model) } }
-                                        .buttonStyle(w == "APPROVE" || w == "DO" ? .borderedProminent : .bordered)
-                                }
-                            }.frame(minHeight: PLMetric.touch)
-                        }
-                    }
+                    DuetRowView(row: r, undoable: state.undoRow == r.id,
+                                tap: { w in Task { await state.tapDuet(r, w, model: model) } },
+                                undo: { Task { await state.undoDuet(r, model: model) } })
                 }
             } header: { Text("Duet") } footer: { Text("A tap reaches Duet within minutes. Sending a draft stays in Duet's own chat.") }
         }
@@ -376,6 +363,42 @@ struct NeedsView: View {
                 if !text.isEmpty { Text(text).plFont(.footnote).foregroundStyle(.secondary).lineLimit(lines) }
             }
         }
+    }
+}
+
+/// One Duet row: its words as buttons, or what he tapped with a 10 second undo. Kept apart so the compiler checks it alone.
+private struct DuetRowView: View {
+    let row: NeedsModel.DuetRow
+    let undoable: Bool
+    let tap: (String) -> Void
+    let undo: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(row.what).plFont(.callout)
+            if let t = row.tapped { sent(t.word) } else { words }
+        }
+    }
+
+    private func sent(_ word: String) -> some View {
+        HStack {
+            Text("\(word.capitalized) sent").plFont(.footnote).foregroundStyle(.secondary)
+            if undoable { Button("Undo", action: undo).buttonStyle(.bordered) }
+        }
+        .frame(minHeight: PLMetric.touch)
+    }
+
+    private var words: some View {
+        HStack {
+            ForEach(row.words, id: \.self) { w in
+                if w == "APPROVE" || w == "DO" {
+                    Button(w.capitalized) { tap(w) }.buttonStyle(.borderedProminent)
+                } else {
+                    Button(w.capitalized) { tap(w) }.buttonStyle(.bordered)
+                }
+            }
+        }
+        .frame(minHeight: PLMetric.touch)
     }
 }
 
