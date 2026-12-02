@@ -27,6 +27,14 @@ struct HomeView: View {
     @AppStorage("pldev.rising.homeFollows") private var homeFollows = true
     /// Set when Home comes into view, never while it is in view, so a tap never moves a tile under his finger.
     @State private var homeOrder: [String] = []
+    /// Tile brightness from where his attention goes (S360·b7f2): set with homeOrder, on the same rule.
+    @State private var glow: [String: Double] = [:]
+    @Environment(\.colorSchemeContrast) private var contrast
+    private static let glowKey = "pldev.attention"
+    private static func glowScores() -> [String: AttentionGlow.Score] {
+        UserDefaults.standard.data(forKey: glowKey).flatMap { try? JSONDecoder().decode([String: AttentionGlow.Score].self, from: $0) } ?? [:]
+    }
+    private func refreshGlow() { glow = AttentionGlow.brightness(for: tiles.map(\.id), scores: Self.glowScores()) }
 
     // explicit: a view with private state must not depend on the synthesized initializer staying internal
     init(model: AppModel) { self.model = model }
@@ -96,7 +104,7 @@ struct HomeView: View {
             // the services he signs in to, as a row under the apps (his ruling 11-14: the Backend page folds in here)
             BackendPage(columns: columns, reduce: reduce, embedded: true)
         }
-        .onAppear { homeOrder = RisingScale.homeOrder() }
+        .onAppear { homeOrder = RisingScale.homeOrder(); refreshGlow() }
         .onChange(of: homeFollows) { homeOrder = RisingScale.homeOrder() }
         // the cable tour shows each band's order as its stop comes up, and his own order once it ends (never in normal use)
         .onChange(of: RisingScale.shared.current?.band) { if PhoneTour.shared.label != nil { homeOrder = RisingScale.homeOrder() } }
@@ -251,7 +259,10 @@ struct HomeView: View {
         Button {
             open(entry)
         } label: {
+            let b = contrast == .increased ? 1 : (glow[entry.id] ?? 1)   // Increase Contrast: never dimmed
             SectionTile(entry: entry, row: row)
+                .opacity(b)
+                .saturation(b)
         }
         .buttonStyle(PressableStyle(reduce: reduce))
         .accessibilityHint(entry.readiness.isReady ? "Opens the section" : "Says what the config is missing")
@@ -331,6 +342,9 @@ struct HomeView: View {
 
     private func open(_ entry: SectionEntry) {
         if entry.readiness.isReady {
+            if let d = try? JSONEncoder().encode(AttentionGlow.record(entry.id, in: Self.glowScores())) {
+                UserDefaults.standard.set(d, forKey: Self.glowKey)
+            }
             openTick += 1
             path = [entry.id]
         } else {
