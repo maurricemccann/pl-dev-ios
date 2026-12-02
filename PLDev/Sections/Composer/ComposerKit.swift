@@ -576,11 +576,11 @@ enum ComposerSpec {
         if let t = piece.transition, !t.isEmpty { out.append("transition: \(t)") }
         out += [String(format: "duration: %.1f", piece.duration), "---", ""]
         for (i, shot) in piece.shots.enumerated() {
-            out.append("## Shot \(String(format: "%02d", i + 1)) — \(shot.title)")
+            out.append("## Shot \(String(format: "%02d", i + 1)) · \(shot.title)")
             out.append(String(format: "duration: %.1f", shot.duration))
             if let t = shot.transition, !t.isEmpty, i > 0 { out.append("transition: \(t)") }   // shot 01 has nothing to come from
             let resolved = shot.sourceIds.compactMap { byId[$0] }
-            if resolved.isEmpty { out.append("sources: []   # no sources attached — this shot renders black") }
+            if resolved.isEmpty { out.append("sources: []   # no sources attached… this shot renders black") }
             else { out.append("sources:"); for a in resolved { out.append("  - \(a.kind): \(a.id)   # \(a.name)\(a.ext)\(a.trim.map { " [\($0)]" } ?? "")") } }
             let graph = (shot.nodes?.isEmpty == false) ? shot.nodes! : ComposerGraph.deriveGraph(shot, byId: byId)
             if !graph.isEmpty { out.append("graph:"); for n in graph { out += lines(n, byId) } }

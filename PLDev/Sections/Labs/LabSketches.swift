@@ -211,7 +211,7 @@ struct LabKinematicView: View {
 
 @MainActor @Observable final class GoldenMendModel {
     struct Crack { var x: Double; var y: Double; var len: Double; var gold: Double; var seg: [(dx: Double, dy: Double)] }
-    var status = "Give it your voice — or press and hold."
+    var status = "Give it your voice · or press and hold."
     var mic = false
     var crackCount = 0
     @ObservationIgnored var lift = 0.0
@@ -224,7 +224,7 @@ struct LabKinematicView: View {
 
     func enableMic() async {
         do { try await VJAudio.shared.startMic(); mic = true; status = "Hold the note. Feel the weight lift." }
-        catch { status = "No mic — press and hold the stone instead." }
+        catch { status = "No mic · press and hold the stone instead." }
     }
 
     /// One 60 fps tick (the page's loop body).

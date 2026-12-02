@@ -696,9 +696,9 @@ struct LabFluidView: View {
             Color(hex: 0xf1ece1).ignoresSafeArea()
             if let scene { LabMetalView(scene: scene) } else { LabGPUMissing() }
             VStack(alignment: .leading, spacing: 0) {
-                Text("The Mirror · M1 — the stirred field").font(Font.pl(size: 11, design: .serif)).labCaps().tracking(2.4).opacity(0.55)
+                Text("The Mirror · M1 · the stirred field").font(Font.pl(size: 11, design: .serif)).labCaps().tracking(2.4).opacity(0.55)
                 Text("What persists in the mind becomes your reality.").plHand(34, relativeTo: .largeTitle).lineSpacing(2).padding(.top, 10)
-                Text("Move across the page. The cursor stirs a still pool of gold ink — the field remembers the path of the hand, then settles, then breathes. It is meant to be felt at the edge of attention, never to announce itself.")
+                Text("Move across the page. The cursor stirs a still pool of gold ink… the field remembers the path of the hand, then settles, then breathes. It is meant to be felt at the edge of attention, never to announce itself.")
                     .font(Font.pl(size: 16, design: .serif)).lineSpacing(6).opacity(0.86).padding(.top, 14)
                 Text("Prepared for luxury. You are in control of your reality. Drag slowly to draw a thin gold thread; move fast to open a wider, softer bloom that closes again on its own.")
                     .font(Font.pl(size: 16, design: .serif)).lineSpacing(6).opacity(0.86).padding(.top, 14)

@@ -92,16 +92,16 @@ struct FlyPreset: Identifiable {
     let id: String, name: String, tag: String, why: String
     var cellType: [String] = [], cellClass: [String] = [], prefix: [String] = []
     static let all: [FlyPreset] = [
-        FlyPreset(id: "sugar", name: "Sugar on the proboscis", tag: "taste", why: "Labellar bristle taste neurons. Stimulating these is the published benchmark for this model — in the paper it drives the motor neurons that extend the proboscis to feed.", cellType: ["LB3"]),
+        FlyPreset(id: "sugar", name: "Sugar on the proboscis", tag: "taste", why: "Labellar bristle taste neurons. Stimulating these is the published benchmark for this model… in the paper it drives the motor neurons that extend the proboscis to feed.", cellType: ["LB3"]),
         FlyPreset(id: "food", name: "Smell of food", tag: "smell", why: "Olfactory receptor neurons tuned to apple cider vinegar and other fermenting fruit. The classic \"there is food nearby\" channel.", cellType: ["ORN_DM1", "ORN_DM2"]),
         FlyPreset(id: "pheromone", name: "Pheromone (cVA)", tag: "smell", why: "The DA1 glomerulus carries cis-vaccenyl acetate, the courtship pheromone. This is the most studied labelled line in the fly.", cellType: ["ORN_DA1"]),
-        FlyPreset(id: "loom", name: "Something coming at you", tag: "vision", why: "Looming detectors: they fire when a dark object expands in the visual field. Watch the responding list for DNp01 — the giant fibre, the single neuron that triggers the escape jump.", cellType: ["LPLC2"]),
+        FlyPreset(id: "loom", name: "Something coming at you", tag: "vision", why: "Looming detectors: they fire when a dark object expands in the visual field. Watch the responding list for DNp01… the giant fibre, the single neuron that triggers the escape jump.", cellType: ["LPLC2"]),
         FlyPreset(id: "song", name: "Courtship song", tag: "hearing", why: "Johnston's organ, subgroup B: the antennal hearing neurons tuned to the low-frequency wingbeat song a courting male produces.", prefix: ["JO-B"]),
         FlyPreset(id: "colour", name: "Colour photoreceptors", tag: "vision", why: "The two inner photoreceptors of every ommatidium, carrying UV/blue and blue/green. Firing these lights up the whole optic lobe.", cellType: ["R7", "R8"]),
         FlyPreset(id: "humid", name: "Humidity", tag: "body", why: "Hygrosensory neurons in the antenna. Flies dehydrate fast at their size, so moisture gets its own dedicated sensory channel.", cellClass: ["hygrosensory"]),
         FlyPreset(id: "heat", name: "Temperature", tag: "body", why: "Thermosensory neurons of the arista. A handful of cells carries the whole hot/cold sense.", cellClass: ["thermosensory"]),
         FlyPreset(id: "touch", name: "Touch on the eye", tag: "body", why: "Bristle mechanosensory neurons between the ommatidia. This is what a speck of dust landing on the eye feels like, and it triggers grooming.", cellType: ["BM_InOm"]),
-        FlyPreset(id: "bitter", name: "Bitter taste", tag: "taste", why: "Other labellar bristle classes, including the ones carrying aversive taste. Compare the response with sugar — different neurons, different downstream target.", prefix: ["LB1", "LB2"]),
+        FlyPreset(id: "bitter", name: "Bitter taste", tag: "taste", why: "Other labellar bristle classes, including the ones carrying aversive taste. Compare the response with sugar… different neurons, different downstream target.", prefix: ["LB1", "LB2"]),
     ]
 }
 
@@ -265,7 +265,7 @@ final class FlyEngine: @unchecked Sendable {
 
 @MainActor @Observable final class FlyModel {
     nonisolated static let channels: [(String, String)] = [
-        ("walk", "how fast the line travels"), ("turn", "which way it bends — left/right imbalance is signed"), ("wing", "how wide the ribbon opens"),
+        ("walk", "how fast the line travels"), ("turn", "which way it bends · left/right imbalance is signed"), ("wing", "how wide the ribbon opens"),
         ("escape", "the giant fibre. One spike breaks the line"), ("stop", "the line stalls and the ink pools"), ("backward", "it retraces itself"),
         ("landing", "it falls"), ("proboscis", "it blooms at the head"),
     ]
@@ -564,7 +564,7 @@ struct LabFlyView: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("STIMULUS").font(Font.pl(size: 12, weight: .semibold, design: .serif)).tracking(1.7).foregroundStyle(PLG.gold)
-            Text("Pick a sense. Nothing here aims at the motor channels — the wiring gets there on its own.")
+            Text("Pick a sense. Nothing here aims at the motor channels… the wiring gets there on its own.")
                 .font(Font.pl(size: 10.5, design: .monospaced)).foregroundStyle(PLCarry.tone(.dim, .dark, Color(hex: 0x7a756a))).lineSpacing(4).padding(.top, 4).padding(.bottom, 16)
             HStack(spacing: 8) {
                 flyButton(fly.running ? "pause" : "run", on: fly.running) { fly.toggle(!fly.running) }.disabled(!fly.ready)
@@ -605,7 +605,7 @@ struct LabFlyView: View {
                 .padding(.vertical, 6)
                 Divider().overlay(Color(hex: 0x131210))
             }
-            Text("The wiring is measurement. The mapping is a choice. Which descending neurons exist and what each one does is published biology. That turn should bend a curve rather than colour it is a decision made in this drawing. The fly is real; the drawing is ours.\n\nConnectome: FlyWire v783 — Dorkenwald et al.; Schlegel et al. — CC-BY 4.0. LIF model after Shiu et al. Simulation engine from fly-brain-bench (MIT).")
+            Text("The wiring is measurement. The mapping is a choice. Which descending neurons exist and what each one does is published biology. That turn should bend a curve rather than colour it is a decision made in this drawing. The fly is real; the drawing is ours.\n\nConnectome: FlyWire v783… Dorkenwald et al.; Schlegel et al.… CC-BY 4.0. LIF model after Shiu et al. Simulation engine from fly-brain-bench (MIT).")
                 .font(Font.pl(size: 10, design: .monospaced)).foregroundStyle(Color(hex: 0x5c584f)).lineSpacing(5).padding(.top, 26)
         }
         .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 40)

@@ -71,14 +71,14 @@ enum LabPage: String, CaseIterable, Identifiable, Hashable {
     /// The Mirror: the eight pieces that carry a numeral, a line and a technique (house.ts).
     var mirror: MirrorInfo? {
         switch self {
-        case .warp: return MirrorInfo(numeral: "I", name: "The Breath", carries: "Prepared for luxury. The prepared state is a living one — it never rests.", technique: "UV displacement · gold HSV surface")
-        case .plotter: return MirrorInfo(numeral: "II", name: "The Hand", carries: "You are in control of your reality. Control is constraint — every angle chosen.", technique: "constrained plotter walk · accumulating field")
+        case .warp: return MirrorInfo(numeral: "I", name: "The Breath", carries: "Prepared for luxury. The prepared state is a living one… it never rests.", technique: "UV displacement · gold HSV surface")
+        case .plotter: return MirrorInfo(numeral: "II", name: "The Hand", carries: "You are in control of your reality. Control is constraint… every angle chosen.", technique: "constrained plotter walk · accumulating field")
         case .reaction: return MirrorInfo(numeral: "III", name: "The Seed", carries: "What persists in the mind becomes your reality. One point persists, spreads, becomes the field.", technique: "Gray-Scott reaction-diffusion · ping-pong texture")
-        case .glitch: return MirrorInfo(numeral: "IV", name: "The Mend", carries: "The Defiance. What survives the break, gilded — the Golden Mend.", technique: "block glitch · chromatic aberration")
-        case .phyllotaxis: return MirrorInfo(numeral: "V", name: "The Unfolding", carries: "Growth that obeys a law — the golden angle, the same ratio in seeds, shells, and petals.", technique: "phyllotaxis · golden angle")
-        case .kinematic: return MirrorInfo(numeral: "VI", name: "The Following", carries: "Each link follows the last — the hand follows the mind, the mind follows the law.", technique: "kinematic beziers · five chains")
-        case .webgpu: return MirrorInfo(numeral: "VII", name: "The Engine", carries: "What the house is built on — the bare machine, shown its own capability.", technique: "Metal · gold gradient shader")
-        case .life: return MirrorInfo(numeral: "VIII", name: "The Company", carries: "Two neighbours or three. Alone you go out, crowded you go out — what you keep around you decides whether you last.", technique: "Conway's Life · ping-pong texture · rule driven by the envelope")
+        case .glitch: return MirrorInfo(numeral: "IV", name: "The Mend", carries: "The Defiance. What survives the break, gilded… the Golden Mend.", technique: "block glitch · chromatic aberration")
+        case .phyllotaxis: return MirrorInfo(numeral: "V", name: "The Unfolding", carries: "Growth that obeys a law · the golden angle, the same ratio in seeds, shells, and petals.", technique: "phyllotaxis · golden angle")
+        case .kinematic: return MirrorInfo(numeral: "VI", name: "The Following", carries: "Each link follows the last · the hand follows the mind, the mind follows the law.", technique: "kinematic beziers · five chains")
+        case .webgpu: return MirrorInfo(numeral: "VII", name: "The Engine", carries: "What the house is built on · the bare machine, shown its own capability.", technique: "Metal · gold gradient shader")
+        case .life: return MirrorInfo(numeral: "VIII", name: "The Company", carries: "Two neighbours or three. Alone you go out, crowded you go out… what you keep around you decides whether you last.", technique: "Conway's Life · ping-pong texture · rule driven by the envelope")
         default: return nil
         }
     }

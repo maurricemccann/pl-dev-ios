@@ -384,7 +384,7 @@ struct GraphNodeBody: View {
     private var accent: Color { outType?.color ?? Color(hex: 0x6b5d48) }
     private var title: String { node.kind == .source ? (asset?.name ?? "missing asset") : node.kind.spec.label }
     private var sub: String {
-        if node.kind == .source { return asset.map { $0.catalog + $0.ext } ?? "\(node.assetId ?? "") — not in this manifest" }
+        if node.kind == .source { return asset.map { $0.catalog + $0.ext } ?? "\(node.assetId ?? "") · not in this manifest" }
         if let o = node.out { return o }
         let a = node.args
         switch node.kind {

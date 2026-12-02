@@ -447,15 +447,15 @@ struct LabComponentsView: View {
                 Text("House Components").gTitle(28, relativeTo: .title).foregroundStyle(PLG.ink(scheme))
                 Text("The reusable UI pieces from the repos, each one live. Linked from the Vault's UI Components shelf.").font(Font.pl(.footnote)).foregroundStyle(PLG.dim(scheme)).padding(.top, 6).padding(.bottom, 30)
                 section("ElectricBorder", "components/ElectricBorder.tsx · Canvas2D fractal-noise border · shipped S138, wired into 15 glass-card sites") {
-                    Text("A living border — fractal noise crawling the perimeter. No backdrop-filter dependency, safe on iOS Safari.").font(Font.pl(size: 16, design: .serif).italic())
+                    Text("A living border · fractal noise crawling the perimeter. No backdrop-filter dependency, safe on iOS Safari.").font(Font.pl(size: 16, design: .serif).italic())
                         .foregroundStyle(PLG.ink(scheme)).gCard(padding: 28, radius: 14).overlay { LabElectricBorder(radius: 14) }
                 }
-                section("Liquid Glass — The Prism", "public/scripts/pieces.js · shaderPiece 'prism' · GLSL fbm caustics + chromatic aberration · S138") {
+                section("Liquid Glass · The Prism", "public/scripts/pieces.js · shaderPiece 'prism' · GLSL fbm caustics + chromatic aberration · S138") {
                     Group { if let prism { LabMetalView(scene: prism) } else { LabGPUMissing() } }
                         .aspectRatio(2, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12 * PLStyle.radius, style: .continuous))
                     openPiece("open The Prism in the gallery", "prism")
                 }
-                section("Glass Card", "app/globals.css · .glass-card — the house glass surface (pl-os token language)") {
+                section("Glass Card", "app/globals.css · .glass-card… the house glass surface (pl-os token language)") {
                     Text("The standard glass surface every panel in the inner tongue sits on.").font(Font.pl(size: 16, design: .serif).italic()).foregroundStyle(PLG.ink(scheme)).gCard(padding: 28, radius: 14)
                 }
                 section("Countdown, Ten Down", "public/scripts/pieces-s305b.js · piece s5b-motion-count · the count is the preparation and the last word is the proof") {
@@ -464,14 +464,14 @@ struct LabComponentsView: View {
                 section("Countdown, Five Down", "public/scripts/pieces-s305b.js · piece s5b-qm-count · each number turns over into the one that is left") {
                     openPiece("open Five Down in the gallery", "s5b-qm-count")
                 }
-                section("Type — the founder's hands", "public/fonts · MaurriceMccannPsychedHandwrit (PLHand) + Curvedabc — both founder-drawn") {
+                section("Type · the founder's hands", "public/fonts · MaurriceMccannPsychedHandwrit (PLHand) + Curvedabc… both founder-drawn") {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Watch this.").font(.custom(PLFace.handV1, size: 34)).foregroundStyle(PLG.ink(scheme))
-                        Text("PLHand — the handwriting").font(Font.pl(size: 10, design: .monospaced)).foregroundStyle(PLG.dim(scheme))
+                        Text("PLHand · the handwriting").font(Font.pl(size: 10, design: .monospaced)).foregroundStyle(PLG.dim(scheme))
                     }.gCard(padding: 28, radius: 14).padding(.bottom, 12)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Prepared for luxury").font(curvedName.map { Font.custom($0, size: 30) } ?? Font.system(size: 30, design: .serif).italic()).foregroundStyle(PLG.ink(scheme))
-                        Text("Curvedabc — the curved letterforms").font(Font.pl(size: 10, design: .monospaced)).foregroundStyle(PLG.dim(scheme))
+                        Text("Curvedabc · the curved letterforms").font(Font.pl(size: 10, design: .monospaced)).foregroundStyle(PLG.dim(scheme))
                     }.gCard(padding: 28, radius: 14)
                 }
             }

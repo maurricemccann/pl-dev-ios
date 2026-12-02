@@ -41,7 +41,7 @@ struct ChosenEntry: Hashable, Identifiable {
 
     /// `Chosen — №{n}` · `/catalogue#{cr}` · product · date · optional "Wear it" link.
     nonisolated static func parse(_ html: String) -> [ChosenEntry] {
-        let rows = SiteData.matches(#"Chosen — №(?:<!-- -->)?(\d+)</span>\s*<a[^>]{0,300}?href="/catalogue#([^"]+)"[^>]*>[^<]*</a>\s*<span[^>]*>([^<]*)</span>\s*<span[^>]*>([^<]*)</span>(?:\s*<a[^>]{0,40}?href="([^"]+)")?"#, in: html)
+        let rows = SiteData.matches(#"Chosen · №(?:<!-- -->)?(\d+)</span>\s*<a[^>]{0,300}?href="/catalogue#([^"]+)"[^>]*>[^<]*</a>\s*<span[^>]*>([^<]*)</span>\s*<span[^>]*>([^<]*)</span>(?:\s*<a[^>]{0,40}?href="([^"]+)")?"#, in: html)
         var seen = Set<Int>()
         return rows.compactMap { r in
             guard let n = Int(r[0]), seen.insert(n).inserted else { return nil }

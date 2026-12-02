@@ -104,19 +104,19 @@ struct LabCardsView: View {
     let model: AppModel
     private struct Card: Identifiable { let id: String; let label: String; let pose: GlyphCardPose }
     private let cards = [
-        Card(id: "spiral", label: "01 — Gold", pose: .init(azimuth: -22, elevation: 4, yaw: 8, zoom: 1)),
-        Card(id: "truchet", label: "02 — Oxblood", pose: .init(azimuth: 38, elevation: 9, yaw: -18, zoom: 1.12)),
-        Card(id: "lattice", label: "03 — Obsidian", pose: .init(azimuth: 14, elevation: -12, yaw: 25, zoom: 0.94)),
-        Card(id: "harmono", label: "04 — Bone", pose: .init(azimuth: -46, elevation: 18, yaw: -12, zoom: 1.05)),
-        Card(id: "moire", label: "05 — Copper", pose: .init(azimuth: 58, elevation: 2, yaw: 40, zoom: 1.18)),
+        Card(id: "spiral", label: "01 · Gold", pose: .init(azimuth: -22, elevation: 4, yaw: 8, zoom: 1)),
+        Card(id: "truchet", label: "02 · Oxblood", pose: .init(azimuth: 38, elevation: 9, yaw: -18, zoom: 1.12)),
+        Card(id: "lattice", label: "03 · Obsidian", pose: .init(azimuth: 14, elevation: -12, yaw: 25, zoom: 0.94)),
+        Card(id: "harmono", label: "04 · Bone", pose: .init(azimuth: -46, elevation: 18, yaw: -12, zoom: 1.05)),
+        Card(id: "moire", label: "05 · Copper", pose: .init(azimuth: 58, elevation: 2, yaw: 40, zoom: 1.18)),
     ]
     @State private var only: String?
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Text("NFT Candidates — GlyphGuy × the Gallery").gTitle(22, relativeTo: .title2).foregroundStyle(Color(hex: 0xf0ece2)).multilineTextAlignment(.center)
-                Text("First pass, not a generator — one fixed character, flat color + camera angle as the variation. Lab route, nothing minted, nothing final.")
+                Text("NFT Candidates · GlyphGuy × the Gallery").gTitle(22, relativeTo: .title2).foregroundStyle(Color(hex: 0xf0ece2)).multilineTextAlignment(.center)
+                Text("First pass, not a generator · one fixed character, flat color + camera angle as the variation. Lab route, nothing minted, nothing final.")
                     .font(Font.pl(.footnote)).foregroundStyle(Color(hex: 0xf0ece2).opacity(0.55)).multilineTextAlignment(.center)
                 ForEach(only == nil ? cards : cards.filter { $0.id == only }) { c in
                     ZStack {

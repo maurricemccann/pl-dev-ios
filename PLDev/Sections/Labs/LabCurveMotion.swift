@@ -25,12 +25,12 @@ struct LabCurveMotionView: View {
                 .padding(.horizontal, 32).padding(.top, 40).padding(.bottom, 44).frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
 
-                section(1, "01 — Cloth Art", height: 460) { p in CMClothCanvas(red: false, paused: p) }
-                section(2, "02 — 3D Curve Engine", height: 520, label: "Psyched Luxuries — 3D Curve Engine") { p in CMTubeCanvas(matrix: false, paused: p) }
-                section(3, "03 — Red Cloth", height: 460) { p in CMClothCanvas(red: true, paused: p) }
-                section(4, "04 — Matrix Code Spine", height: 520, label: "Matrix Code Spine — Flipped Origin", labelTint: Color(red: 0, green: 1, blue: 70 / 255).opacity(0.22)) { p in CMTubeCanvas(matrix: true, paused: p) }
-                section(5, "05 — Matrix TV", height: 260) { p in CMMatrixTV(paused: p) }
-                section(6, "06 — Ascension Lite", height: 520) { p in CMAscensionCanvas(paused: p) }
+                section(1, "01 · Cloth Art", height: 460) { p in CMClothCanvas(red: false, paused: p) }
+                section(2, "02 · 3D Curve Engine", height: 520, label: "Psyched Luxuries · 3D Curve Engine") { p in CMTubeCanvas(matrix: false, paused: p) }
+                section(3, "03 · Red Cloth", height: 460) { p in CMClothCanvas(red: true, paused: p) }
+                section(4, "04 · Matrix Code Spine", height: 520, label: "Matrix Code Spine · Flipped Origin", labelTint: Color(red: 0, green: 1, blue: 70 / 255).opacity(0.22)) { p in CMTubeCanvas(matrix: true, paused: p) }
+                section(5, "05 · Matrix TV", height: 260) { p in CMMatrixTV(paused: p) }
+                section(6, "06 · Ascension Lite", height: 520) { p in CMAscensionCanvas(paused: p) }
 
                 VStack(spacing: 14) {
                     Text("Est. April 2019 · Decide → Persist → Obtain").gEyebrow(9).foregroundStyle(PLG.gold.opacity(0.3)).multilineTextAlignment(.center)

@@ -69,13 +69,13 @@ private enum BD {
         ("Belonging", 24, "618 members, retention holding."), ("Craft", 23, "342 pieces catalogued, pipeline full."),
     ]
     typealias Row = (title: String, meta: String)
-    static let pipelineRows: [Row] = [("The Golden Mend — kintsugi capsule", "Fulfillment · 84 orders"), ("Crimson Thread hoodie", "Restock · sold out twice"),
-                                      ("Tunnel longsleeve", "Production · ships Friday"), ("Luminous Fold tee — drop 4", "Approved · queued")]
-    static let contentRows: [Row] = [("Transmission №215 — \"The law of all becoming\"", "Scheduled · Sun 8PM PT"), ("Reel — Chain piece, breathing glyph", "Published · 18.4k views"),
-                                     ("Carousel — Three Truths", "Published · 2,910 likes")]
+    static let pipelineRows: [Row] = [("The Golden Mend · kintsugi capsule", "Fulfillment · 84 orders"), ("Crimson Thread hoodie", "Restock · sold out twice"),
+                                      ("Tunnel longsleeve", "Production · ships Friday"), ("Luminous Fold tee · drop 4", "Approved · queued")]
+    static let contentRows: [Row] = [("Transmission №215 · \"The law of all becoming\"", "Scheduled · Sun 8PM PT"), ("Reel · Chain piece, breathing glyph", "Published · 18.4k views"),
+                                     ("Carousel · Three Truths", "Published · 2,910 likes")]
     static let agentRows: [Row] = [("Council: weekly resonance sweep", "all pass · 06:58 UTC"), ("Buffer: 6 posts queued", "ok · 07:02 UTC"),
                                    ("Fourthwall sync: 191 orders reconciled", "ok · 07:04 UTC")]
-    static let signalRows: [Row] = [("Record week — $14,207", "new high · 2 days ago"), ("40,000 followers crossed", "milestone · 5 days ago"), ("$100,000 lifetime revenue", "milestone · April 2026")]
+    static let signalRows: [Row] = [("Record week · $14,207", "new high · 2 days ago"), ("40,000 followers crossed", "milestone · 5 days ago"), ("$100,000 lifetime revenue", "milestone · April 2026")]
     static let doors: [(label: String, sub: String)] = [("The Site", "psychedluxuries.com"), ("Codex", "sovereign language"), ("Academy", "persona curriculum"), ("Fourthwall", "843 orders · $127k"),
                                                         ("Gallery", "catalogue raisonné"), ("Notion HQ", "operations hub"), ("Lexicon", "resonance dashboard"), ("Site Audit", "all checks green")]
 

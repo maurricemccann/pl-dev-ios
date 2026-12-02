@@ -69,7 +69,7 @@ final class LabSessionBox: @unchecked Sendable { let session = AVCaptureSession(
 
     func openCamera() async {
         let ok = await AVCaptureDevice.requestAccess(for: .video)
-        guard ok else { preview("Camera unavailable — showing preview. Grant camera access to wrap the live view."); return }
+        guard ok else { preview("Camera unavailable · showing preview. Grant camera access to wrap the live view."); return }
         if !configured {
             session.beginConfiguration()
             session.sessionPreset = .high
@@ -77,7 +77,7 @@ final class LabSessionBox: @unchecked Sendable { let session = AVCaptureSession(
             session.commitConfiguration()
             configured = true
         }
-        guard !session.inputs.isEmpty else { preview("Camera unavailable — showing preview. Grant camera access to wrap the live view."); return }
+        guard !session.inputs.isEmpty else { preview("Camera unavailable · showing preview. Grant camera access to wrap the live view."); return }
         let b = box
         Task.detached { b.session.startRunning() }
         startMotion()
@@ -86,7 +86,7 @@ final class LabSessionBox: @unchecked Sendable { let session = AVCaptureSession(
 
     func preview(_ why: String? = nil) {
         mode = .preview
-        note = why ?? "Preview — drag to shift the pattern."
+        note = why ?? "Preview · drag to shift the pattern."
         startMotion()
     }
 
@@ -154,7 +154,7 @@ struct LabARView: View {
             Button { ar.preview() } label: {
                 Text("Preview without camera").font(Font.pl(size: 10)).tracking(2).textCase(.uppercase).foregroundStyle(PLG.gold.opacity(0.53)).frame(minHeight: 44)
             }.buttonStyle(.plain)
-            Text("Tap grants camera and motion access. Turn the phone — the curves hold to the world. The room mode tracks a floor or a table and keeps the pattern on it.")
+            Text("Tap grants camera and motion access. Turn the phone… the curves hold to the world. The room mode tracks a floor or a table and keeps the pattern on it.")
                 .font(Font.pl(size: 10)).tracking(0.6).lineSpacing(4).foregroundStyle(PLG.gold.opacity(0.4)).multilineTextAlignment(.center).frame(maxWidth: 300)
         }
         .padding(24)

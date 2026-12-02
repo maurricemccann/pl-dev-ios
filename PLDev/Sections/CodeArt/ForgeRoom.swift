@@ -12,10 +12,10 @@ struct NativeForgeRoom: View {
 private enum ForgeText {
     /// Pins the generator to the piece contract (the same text /forge sends): its base prompt is generic, and without this it writes standalone canvas code that cannot run here.
     static let contract = [
-        "Output ONLY one piece({...}) registration and nothing else — no explanation, no markdown, no document.createElement, no your-own canvas.",
+        "Output ONLY one piece({...}) registration and nothing else… no explanation, no markdown, no document.createElement, no your-own canvas.",
         "The harness already supplies the canvas + ctx and calls your make/draw.",
         "Contract: piece({ id:\"unique-id\", name:\"Name\", sub:\"subtitle\", pal: P(g,ink,body,hi), warm: 20, make(w,h){ return {/*state*/}; }, draw(ctx, st, w, h, t){ /* t = frame counter */ } })",
-        "st.pal has exactly these 4 fields — g (ground/background), ink, body, hi. Access as st.pal.g / st.pal.ink / st.pal.body / st.pal.hi — never st.pal[0..3] and never st.pal.ground/.background.",
+        "st.pal has exactly these 4 fields… g (ground/background), ink, body, hi. Access as st.pal.g / st.pal.ink / st.pal.body / st.pal.hi… never st.pal[0..3] and never st.pal.ground/.background.",
         "Available globals (do not import/define these): inkStroke(ctx, drawFn, {ink, body, hi, w, shadow}), paintBg(ctx,w,h,g), fadeToBg(ctx,w,h,g,alpha), rand(a,b), TWO (=2*PI), P(g,ink,body,hi).",
         "For audio reactivity read window.__VJ_AUDIO = {bass,mid,high,beat} (0..1) inside draw.",
         "Palette: warm gold-on-obsidian house style, e.g. P(\"#0e0c08\",\"#e8dfce\",\"#c9a84c\",\"#7a5c1e\").",
