@@ -2,7 +2,8 @@ import SwiftUI
 
 /// PL Prog Ask (S356·c41f, his ask 11-28: "can we use on device models or console model to answer any questions I have").
 /// A question about the lesson on screen goes to the practice server (`POST /api/prog-ask`: Claude first, llama fallback); offline
-/// or refused, the phone's own model answers and says so. The thread lives for this lesson while the sheet is open.
+/// or refused, the phone's own model answers and says so. Each lesson keeps its thread on the phone across closes
+/// (S360·b7f2, his 12-01: a second question opened a fresh chat); Clear starts it over.
 /// Spec: vault Plans/SPEC - PL PROG ASK (S356).
 struct ProgAskSheet: View {
     let model: AppModel
@@ -13,7 +14,18 @@ struct ProgAskSheet: View {
     @State private var busy = false
     @FocusState private var typing: Bool
 
-    struct Turn: Identifiable { let id = UUID(); let you: Bool; let text: String; var via: String = "" }
+    struct Turn: Identifiable, Codable { var id = UUID(); let you: Bool; let text: String; var via: String = "" }
+
+    private var storeKey: String { "progAsk.\(lesson.id)" }
+    private func load() {
+        guard let d = UserDefaults.standard.data(forKey: storeKey),
+              let t = try? JSONDecoder().decode([Turn].self, from: d) else { return }
+        turns = t
+    }
+    private func store() {
+        // shortcut: last 40 turns per lesson kept, older ones drop; move to a file if threads grow past that
+        if let d = try? JSONEncoder().encode(Array(turns.suffix(40))) { UserDefaults.standard.set(d, forKey: storeKey) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -29,12 +41,18 @@ struct ProgAskSheet: View {
                     }
                     .padding()
                 }
-                .onChange(of: turns.count) { _, _ in withAnimation { proxy.scrollTo(turns.last?.id, anchor: .bottom) } }
+                .onChange(of: turns.count) { _, _ in store(); withAnimation { proxy.scrollTo(turns.last?.id, anchor: .bottom) } }
+                .onAppear { load(); proxy.scrollTo(turns.last?.id, anchor: .bottom) }
             }
             .safeAreaInset(edge: .bottom) { composer }
             .navigationTitle("Ask")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if !turns.isEmpty { Button("Clear") { turns = []; UserDefaults.standard.removeObject(forKey: storeKey) }.disabled(busy) }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
         }
         .onAppear { typing = true }
     }
