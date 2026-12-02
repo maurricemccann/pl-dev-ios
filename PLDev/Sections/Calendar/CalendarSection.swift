@@ -490,7 +490,7 @@ struct CalendarAddSheet: View {
                 Toggle("At a time", isOn: $timed)
                 if timed { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
                 TextField("Note (optional)", text: $note, axis: .vertical)
-                if let problem = state.problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+                if let problem = state.problem { Text(problem).font(Font.pl(.footnote)).foregroundStyle(.secondary) }
             }
             .navigationTitle("Add")
             .navigationBarTitleDisplayMode(.inline)

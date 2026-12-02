@@ -24,7 +24,7 @@ struct PickHexSheet: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(hex.flatMap { Color(hex: $0) } ?? Color.secondary.opacity(0.15))
                     .frame(height: 120)
-                    .overlay { if hex == nil { Text("Six hex digits").font(.footnote).foregroundStyle(.secondary) } }
+                    .overlay { if hex == nil { Text("Six hex digits").font(Font.pl(.footnote)).foregroundStyle(.secondary) } }
                     .accessibilityHidden(true)
             }
             .navigationTitle("Add a colour")
@@ -65,7 +65,7 @@ struct PickCatcher: View {
                             .onTapGesture(coordinateSpace: .local) { p in caught = Self.sample(image, at: p, in: geo.size) }
                     }
                     .accessibilityLabel("Your photo. Tap where the colour is.")
-                    Text("Tap where the colour is.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Tap where the colour is.").font(Font.pl(.footnote)).foregroundStyle(.secondary)
                 } else {
                     Spacer()
                     Image(systemName: "eyedropper.halffull").font(.system(size: 54)).foregroundStyle(.secondary)

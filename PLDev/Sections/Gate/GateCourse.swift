@@ -486,7 +486,7 @@ struct GateCourseSheet: View {
                 Section {
                     if store.carried.isEmpty { Text("Each lesson adds a signal you can use awake, on one breath.").foregroundStyle(.secondary) }
                     ForEach(store.carried, id: \.key) { s in
-                        VStack(alignment: .leading, spacing: 2) { Text(s.title); Text(s.how).font(.footnote).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 2) { Text(s.title); Text(s.how).font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                     }
                 } header: { Text("What you carry") }
                 Section("If you come back foggy") { ForEach(GateCourse.grounding, id: \.self) { Text($0) } }
@@ -509,7 +509,7 @@ struct GateCourseSheet: View {
                 Text("\(l.id) · \(l.title)").foregroundStyle(open ? Candle.ink : Candle.ink.opacity(0.5))
                 Text(GateCourse.extraOpensAfter[l.id] != nil ? (open ? "\(l.minutes) min" : "Locked")
                      : store.comfortable(l.id) ? "Comfortable" : open ? "Held \(store.held(l.id)) of \(l.holds)" : store.resting(l) ? "Resting this week" : "Locked")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(Font.pl(.footnote)).foregroundStyle(.secondary)
             }
         }
         .frame(minHeight: 44)

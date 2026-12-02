@@ -316,8 +316,8 @@ struct AcknowledgementsPage: View {
         List { Group {
             ForEach(Licences.all, id: \.name) { l in
                 Section(l.name) {
-                    Text(l.source).font(.footnote).foregroundStyle(.secondary)
-                    Text(l.text).font(.footnote).textSelection(.enabled)
+                    Text(l.source).font(Font.pl(.footnote)).foregroundStyle(.secondary)
+                    Text(l.text).font(Font.pl(.footnote)).textSelection(.enabled)
                 }
             }
         }.listRowBackground(PLRowGround()) }
@@ -338,7 +338,7 @@ struct FacePage: View {
 
     var body: some View {
         List { Group {
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+            if let problem { Text(problem).font(Font.pl(.footnote)).foregroundStyle(.secondary) }
             group("Your hands", KitFaces.his.filter { isTitle || !["v1", "ransom", "ledger"].contains($0.1) })
             group("House faces", KitFaces.house)
             if !isTitle { group("Built in", KitFaces.bundled) }
