@@ -130,7 +130,7 @@ struct DuetRowView: View {
 struct SendToDuet: View {
     let id: String
     let model: AppModel
-    @State private var sent = UserDefaults.standard.stringArray(forKey: "pldev.duet.sentLeads")?.contains(id) ?? false
+    @State private var sent = false
     @State private var undoable = false
     @State private var note: String?
 
@@ -145,6 +145,7 @@ struct SendToDuet: View {
             if let n = note { Text(n).plFont(.caption2).foregroundStyle(.secondary) }
         }
         .frame(minHeight: PLMetric.touch)
+        .onAppear { sent = UserDefaults.standard.stringArray(forKey: "pldev.duet.sentLeads")?.contains(id) ?? false }
     }
 
     private func mark(_ on: Bool) {
