@@ -65,10 +65,10 @@ import Observation
     }
 
     /// One event sent at once whatever the Debug switch says: home or away (his ask 11-30), one word. True when the server took it.
-    func sendNow(_ category: String, _ message: String) async -> Bool {
+    func sendNow(_ category: String, _ message: String, at: Date = Date()) async -> Bool {
         let model = AppModel.shared
         guard let config = model.config, let http = model.http, config.origin("cron") != nil, let key = config.key("debug"),
-              let body = try? JSONEncoder().encode(Upload(app: "pl-dev", device: device, events: [Wire(DebugEvent(at: Date(), category: category, message: message))])) else { return false }
+              let body = try? JSONEncoder().encode(Upload(app: "pl-dev", device: device, events: [Wire(DebugEvent(at: at, category: category, message: message))])) else { return false }
         let plan = RequestPlan(origin: "cron", method: "POST", path: "api/debug", headers: ["Content-Type": "application/json"], body: body)
         return (try? await http.send(plan, idempotent: false, extraHeaders: ["Authorization": "Bearer " + key], timeout: 15)) != nil
     }

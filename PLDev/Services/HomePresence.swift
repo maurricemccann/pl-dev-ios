@@ -55,12 +55,12 @@ import Observation
 
     /// His card already holds Home (Apple Maps uses it; his word 11-30). iOS asks once; choosing Select Contacts and only his own
     /// card is enough. Used only when exactly one home address is visible, so another person's never becomes his.
-    nonisolated static func contactHome() async -> CLLocationCoordinate2D? {
+    nonisolated static func contactHome(_ label: String = CNLabelHome) async -> CLLocationCoordinate2D? {
         let store = CNContactStore()
         guard (try? await store.requestAccess(for: .contacts)) == true else { return nil }
         var homes: [CNPostalAddress] = []
         try? store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: [CNContactPostalAddressesKey as CNKeyDescriptor])) { c, _ in
-            homes += c.postalAddresses.filter { $0.label == CNLabelHome }.map(\.value)
+            homes += c.postalAddresses.filter { $0.label == label }.map(\.value)
         }
         guard homes.count == 1 else { return nil }
         return try? await CLGeocoder().geocodePostalAddress(homes[0]).first?.location?.coordinate
@@ -120,16 +120,43 @@ import Observation
         let lat = d.double(forKey: "pldev.home.lat"), lon = d.double(forKey: "pldev.home.lon"), set = isSet
         step("monitor-open"); await watcher.open()
         step("monitor-place"); if set { await watcher.place(lat: lat, lon: lon, replace: false) }
+        step("monitor-work"); if let w = await Self.contactHome(CNLabelWork) { await watcher.place(lat: w.latitude, lon: w.longitude, replace: false, id: "work", radius: 300) }
         watching = true
         step("ok")
         await resend()
-        await watcher.events { inside in await HomePresence.shared.report(inside ? "home" : "away") }
+        await sendWork()
+        await watcher.events { id, inside, at in
+            if id == "work" { await HomePresence.shared.work(inside ? "in" : "out", at: at) }
+            else { await HomePresence.shared.report(inside ? "home" : "away") }
+        }
     }
 
     private func report(_ word: String) async {
         state = word
         d.set(word, forKey: "pldev.home.state")
         await resend()
+    }
+
+    /// Work arrive/leave (his 12-02: real shift start and end). Each word keeps the moment iOS saw it and waits on the phone
+    /// until the server takes it, so a dead signal at the gate never loses a stamp. The server decides what a leave is (30 min).
+    private func work(_ word: String, at: Date) async {
+        var q = d.stringArray(forKey: "pldev.work.queue") ?? []
+        q.append("\(word) \(at.timeIntervalSince1970)")
+        d.set(Array(q.suffix(20)), forKey: "pldev.work.queue")
+        await sendWork()
+    }
+
+    private func sendWork() async {
+        var q = d.stringArray(forKey: "pldev.work.queue") ?? []
+        guard !q.isEmpty else { return }
+        await AppModel.shared.restoreIfNeeded()
+        while let first = q.first {
+            let parts = first.split(separator: " ")
+            guard parts.count == 2, let t = Double(parts[1]) else { q.removeFirst(); continue }
+            guard await AppModel.shared.debug.sendNow("work", String(parts[0]), at: Date(timeIntervalSince1970: t)) else { break }
+            q.removeFirst()
+        }
+        d.set(q, forKey: "pldev.work.queue")
     }
 
     /// Sends the latest word unless the server already has it; a failure is retried at the next launch or change.
@@ -161,12 +188,12 @@ final class HomeWatch: @unchecked Sendable {
     }
 
     /// replace: false keeps a home iOS already holds; true moves it. Never removes a condition it does not hold.
-    func place(lat: Double, lon: Double, replace: Bool) async {
+    func place(lat: Double, lon: Double, replace: Bool, id: String = "home", radius: Double = 150) async {
         let m = await open()
-        let has = await m.identifiers.contains("home")
+        let has = await m.identifiers.contains(id)
         if has && !replace { return }
-        if has { await m.remove("home") }
-        await m.add(CLMonitor.CircularGeographicCondition(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), radius: 150), identifier: "home", assuming: .unknown)
+        if has { await m.remove(id) }
+        await m.add(CLMonitor.CircularGeographicCondition(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), radius: radius), identifier: id, assuming: .unknown)
     }
 
     func clear() async {
@@ -174,13 +201,13 @@ final class HomeWatch: @unchecked Sendable {
         if await m.identifiers.contains("home") { await m.remove("home") }
     }
 
-    func events(_ on: @escaping @Sendable (Bool) async -> Void) async {
+    func events(_ on: @escaping @Sendable (String, Bool, Date) async -> Void) async {
         let m = await open()
         do {
             for try await event in await m.events {
                 switch event.state {
-                case .satisfied: await on(true)
-                case .unsatisfied: await on(false)
+                case .satisfied: await on(event.identifier, true, event.date)
+                case .unsatisfied: await on(event.identifier, false, event.date)
                 default: break
                 }
             }
