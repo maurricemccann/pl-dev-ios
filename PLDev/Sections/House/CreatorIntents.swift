@@ -38,10 +38,11 @@ struct CreatorFocusFilter: SetFocusFilterIntent {
     static let title: LocalizedStringResource = "Creator Signal"
     static let description: IntentDescription? = "Sets the site dark while this Focus is on, and light again when it ends."
 
-    @Parameter(title: "Creator resting while this Focus is on", default: true) var resting: Bool?
+    // No default on purpose: iOS re-runs this with the parameters reset when the Focus ends, so nil must mean awake.
+    @Parameter(title: "Creator resting while this Focus is on") var resting: Bool?
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: resting == false ? "Creator awake" : "Creator resting")
+        DisplayRepresentation(title: resting == true ? "Creator resting" : "Creator awake")
     }
 
     @MainActor func perform() async throws -> some IntentResult {
