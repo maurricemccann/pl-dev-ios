@@ -458,25 +458,33 @@ enum PLVision {
     }
 }
 
-// MARK: - Focus filter: a Focus can pause the house's notices
+// MARK: - Focus filter: what PL DEV does while a Focus is on
 
-/// Added in Settings > Focus > Focus Filters. While the Focus is on, notices are held (or only the PC and stack alerts get through).
-/// When the Focus ends the system runs this again with nothing set, which clears the hold.
+/// iOS allows one Focus filter per app (the 12-02 build failed with two), so this one holds both: the Creator Signal (his
+/// bedtime way: on Sleep the site goes dark and the PL shift closes) and the notice hold. Settings > Focus > Sleep >
+/// Focus Filters > PL DEV. iOS runs it when the Focus starts with his settings, and again when it ends with nothing set.
 struct PLDevFocusFilter: SetFocusFilterIntent {
-    static let title: LocalizedStringResource = "Quiet the House"
-    static let description: IntentDescription? = "Holds PL DEV\u{2019}s notices while this Focus is on."
+    static let title: LocalizedStringResource = "PL DEV"
+    static let description: IntentDescription? = "Sets the site dark while this Focus is on, and can hold PL DEV\u{2019}s notices."
 
+    // No defaults on purpose: the run when the Focus ends has everything reset, so nil must mean awake and notices as usual.
+    @Parameter(title: "Creator resting (site dark)") var resting: Bool?
     @Parameter(title: "Hold every notice") var pause: Bool?
     @Parameter(title: "Still let the PC and stack alerts through") var criticalOnly: Bool?
 
     var displayRepresentation: DisplayRepresentation {
-        pause == true ? DisplayRepresentation(title: "Notices held", subtitle: criticalOnly == true ? "PC and stack alerts still come" : "None come") : DisplayRepresentation(title: "Notices as usual")
+        let a = resting == true ? "Creator resting" : "Site as usual"
+        let b = pause == true ? (criticalOnly == true ? "notices held, PC alerts come" : "notices held") : "notices as usual"
+        return DisplayRepresentation(title: "\(a)", subtitle: "\(b)")
     }
 
-    func perform() async throws -> some IntentResult {
+    @MainActor func perform() async throws -> some IntentResult {
         let d = UserDefaults.standard
         d.set(pause ?? false, forKey: "pldev.focus.pause")
         d.set(criticalOnly ?? false, forKey: "pldev.focus.critical")
+        // Only the Focus that set resting sets awake again, so a Focus without it never flips the site.
+        if resting == true { try await setCreator("asleep"); d.set(true, forKey: "pldev.focus.rested") }
+        else if d.bool(forKey: "pldev.focus.rested") { try await setCreator("awake"); d.set(false, forKey: "pldev.focus.rested") }
         return .result()
     }
 }
