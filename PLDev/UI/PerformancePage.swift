@@ -665,7 +665,10 @@ struct PerformancePage: View {
     /// it says he cannot do is left out; one it could not judge is shown and marked so.
     private var suggestionsCard: some View {
         card("Suggestions you can do") {
-            let leads = data?.suggestions?.leads ?? []
+            // One button per lead (his 12-02 5:52 AM): a lead Duet already made a row on the Duet card is shown there only.
+            let onCard = Set(DuetModel.shared.feed.rows.map(\.id))
+            let all = data?.suggestions?.leads ?? []
+            let leads = all.filter { !onCard.contains("LEAD-\($0.id)") }
             let shown = leads.filter { judged[$0.id]?.can != false }
             if leads.isEmpty {
                 Text(data == nil ? "Not read yet." : "The scouts have nothing open.").font(Font.pl(.callout)).foregroundStyle(.secondary)
@@ -683,9 +686,11 @@ struct PerformancePage: View {
                             .font(Font.pl(.caption2)).foregroundStyle(.secondary)
                     }
                     if let d = l.deadline, !d.isEmpty { Text("Deadline \(d)").font(Font.pl(.caption2)).foregroundStyle(PLTone.warn) }
+                    SendToDuet(id: "LEAD-\(l.id)", model: model)
                 }
                 .padding(.vertical, 3)
             }
+            if all.count > leads.count { Text("\(all.count - leads.count) more on your Duet card above.").font(Font.pl(.caption2)).foregroundStyle(.secondary) }
             let hidden = leads.count - shown.count
             if hidden > 0 { Text("\(hidden) left out: not doable on your terms.").font(Font.pl(.caption2)).foregroundStyle(.secondary) }
         }

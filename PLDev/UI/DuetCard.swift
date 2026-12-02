@@ -124,3 +124,51 @@ struct DuetRowView: View {
         .frame(minHeight: PLMetric.touch)
     }
 }
+
+/// Send to Duet on a Suggestions lead (his 12-02 5:52 AM): one DO tap as LEAD-<id>, kept on the phone so the button shows once.
+/// A lead Duet already made a row is hidden from Suggestions by the caller, so there is never a second button for it.
+struct SendToDuet: View {
+    let id: String
+    let model: AppModel
+    @State private var sent = UserDefaults.standard.stringArray(forKey: "pldev.duet.sentLeads")?.contains(id) ?? false
+    @State private var undoable = false
+    @State private var note: String?
+
+    var body: some View {
+        HStack {
+            if sent {
+                Text("Sent to Duet").plFont(.footnote).foregroundStyle(.secondary)
+                if undoable { Button("Undo") { Task { await undo() } }.buttonStyle(.bordered) }
+            } else {
+                Button("Send to Duet") { Task { await send() } }.buttonStyle(.bordered)
+            }
+            if let n = note { Text(n).plFont(.caption2).foregroundStyle(.secondary) }
+        }
+        .frame(minHeight: PLMetric.touch)
+    }
+
+    private func mark(_ on: Bool) {
+        let d = UserDefaults.standard
+        var s = Set(d.stringArray(forKey: "pldev.duet.sentLeads") ?? [])
+        if on { s.insert(id) } else { s.remove(id) }
+        d.set(Array(s), forKey: "pldev.duet.sentLeads")
+        sent = on
+    }
+
+    private func send() async {
+        do {
+            try await Console.post("api/pldev/duet/tap", ["id": id, "word": "DO"], model: model)
+            mark(true); note = nil; undoable = true
+            try? await Task.sleep(for: .seconds(10)); undoable = false
+        } catch {
+            if error.localizedDescription.contains("already tapped") { mark(true) } else { note = "Not sent: \(error.localizedDescription)" }
+        }
+    }
+
+    private func undo() async {
+        do {
+            try await Console.post("api/pldev/duet/tap", ["id": id, "undo": true], model: model)
+            mark(false); undoable = false; note = nil
+        } catch { note = "Not undone: \(error.localizedDescription)" }
+    }
+}
