@@ -82,7 +82,7 @@ struct DuetCard: View {
                                 tap: { w in Task { await state.tap(r, w, model: model) } },
                                 undo: { Task { await state.undo(r, model: model) } })
                 }
-                Text("A tap reaches Duet within minutes. Sending a draft stays in Duet's own chat.").plFont(.footnote).foregroundStyle(.secondary)
+                Text("A tap reaches Duet's doc within 10 minutes; Duet acts on it at its next run, or now if you say CHECK TAPS in Duet. Sending a draft stays in Duet's own chat.").plFont(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
