@@ -97,6 +97,7 @@ struct PerformancePage: View {
             if part == .action {
                 tonightCard
                 attentionCard
+                DuetCard(model: model)
                 suggestionsCard
                 tasksCard
             } else {
@@ -132,6 +133,7 @@ struct PerformancePage: View {
             data = try JSONDecoder().decode(Performance.self, from: try await http.send(RequestPlan(origin: "cron", path: "api/widget/performance"), timeout: 30))
             failed = false
             await loadBoard()
+            if part == .action { await DuetModel.shared.load(model: model) }
             if part == .action { runway = try? await Console.get("run/moderation-runway", ApprovalsModel.Runway.self, model: model) }
             await loadClaude()
             await judge()

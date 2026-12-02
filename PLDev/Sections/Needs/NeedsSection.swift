@@ -18,6 +18,7 @@ import UserNotifications
     static func refresh(model: AppModel) async -> SectionRefresh {
         await state.loadMessages(model: model)
         await state.loadAhead(model: model)
+        await DuetModel.shared.load(model: model)   // Duet's card lives on Today; the notice is raised from here too
         state.scheduleNotices()
         let n = state.support.count + state.unread.count
         return SectionRefresh(badge: n > 0 ? n : nil, notify: [])
@@ -39,62 +40,6 @@ import UserNotifications
     var problem: String?
     /// Drafts, and the approve and hold calls, are the Approvals room's own.
     let approvals = ApprovalsModel()
-
-    // Duet's tap rows (S361·c3a9 lane duet-card). The words are a closed set, never SEND, money, ads or pins.
-    struct DuetRow: Decodable, Identifiable {
-        let id: String, what: String, words: [String]
-        var tapped: Tapped?
-        struct Tapped: Decodable { let word: String }
-    }
-    struct DuetFeed: Decodable { var pulse: [String] = []; var rows: [DuetRow] = []; var updated: String = "" }
-    static let duetWords: Set<String> = ["APPROVE", "SKIP", "LATER", "DONE", "HOLD", "DO", "DROP"]
-    var duet = DuetFeed()
-    var duetNote: String?
-    /// The row he just tapped, open for undo for 10 seconds.
-    var undoRow: String?
-
-    func loadDuet(model: AppModel) async {
-        do {
-            var feed = try await Console.get("api/pldev/duet", DuetFeed.self, model: model)
-            feed.rows = feed.rows.map { var r = $0; r = DuetRow(id: r.id, what: r.what, words: r.words.filter { Self.duetWords.contains($0) }, tapped: r.tapped); return r }
-            let d = UserDefaults.standard
-            if !feed.updated.isEmpty, feed.updated != d.string(forKey: "pldev.duet.seen") {
-                d.set(feed.updated, forKey: "pldev.duet.seen")
-                await noticeDuet(feed)
-            }
-            duet = feed; duetNote = nil
-        } catch { duetNote = "Duet did not answer, so this may be old. \(plainSentence(error))" }
-    }
-
-    /// One local notice when the feed changes, at most 5 a day (his attention is the budget).
-    private func noticeDuet(_ feed: DuetFeed) async {
-        let d = UserDefaults.standard, key = "pldev.duet.notices", today = Self.day(0)
-        guard d.bool(forKey: "pldev.notify"), !feed.rows.isEmpty else { return }
-        let seen = d.string(forKey: key + ".day") == today ? d.integer(forKey: key) : 0
-        guard seen < 5 else { return }
-        d.set(today, forKey: key + ".day"); d.set(seen + 1, forKey: key)
-        let open = feed.rows.filter { $0.tapped == nil }.count
-        guard open > 0 else { return }
-        _ = await NotificationHub.shared.post(id: "needs.duet", title: "Duet", body: "\(open) waiting on a tap.", category: nil, link: nil)
-    }
-
-    func tapDuet(_ row: DuetRow, _ word: String, model: AppModel) async {
-        do {
-            try await Console.post("api/pldev/duet/tap", ["id": row.id, "word": word], model: model)
-            duetNote = nil
-            await loadDuet(model: model)
-            undoRow = row.id
-            Task { try? await Task.sleep(for: .seconds(10)); if undoRow == row.id { undoRow = nil } }
-        } catch { duetNote = "Not sent: \(error.localizedDescription) The row stays." }
-    }
-
-    func undoDuet(_ row: DuetRow, model: AppModel) async {
-        do {
-            try await Console.post("api/pldev/duet/tap", ["id": row.id, "undo": true], model: model)
-            undoRow = nil; duetNote = nil
-            await loadDuet(model: model)
-        } catch { duetNote = "Not undone: \(error.localizedDescription)" }
-    }
 
     func loadMessages(model: AppModel) async {
         if let rows = try? await Console.q("contact", [SupportView.Message].self, model: model) { support = rows.filter { $0.status != "resolved" } }
@@ -178,7 +123,6 @@ import UserNotifications
         await approvals.load(model: model)
         await loadMessages(model: model)
         await loadAhead(model: model)
-        await loadDuet(model: model)
         let day = try? await Console.get("api/day-plan", HouseModel.Plan.self, model: model)
         if let day { plan = (day.tasks ?? []).filter { $0.status != "done" && $0.status != "skipped" } }
         // an empty screen must not read as "nothing waits" when nothing answered
@@ -206,7 +150,6 @@ struct NeedsView: View {
             if let p = state.problem { Text(p).plFont(.footnote).foregroundStyle(.secondary) }
             if !state.loaded { ProgressView("Looking everywhere") }
             else if nothing && state.problem == nil { Text("Nothing is waiting on you.").plFont(.callout) }
-            duetCard
             eyes
             pagesToCheck
             toLook
@@ -224,7 +167,7 @@ struct NeedsView: View {
 
     private var nothing: Bool {
         state.approvals.drafts.isEmpty && state.approvals.reports.isEmpty && state.support.isEmpty && state.unread.isEmpty
-            && (state.board?.rows.isEmpty ?? true) && state.plan.isEmpty && state.ahead.isEmpty && state.look.isEmpty && state.pages.isEmpty && state.duet.rows.isEmpty
+            && (state.board?.rows.isEmpty ?? true) && state.plan.isEmpty && state.ahead.isEmpty && state.look.isEmpty && state.pages.isEmpty
     }
 
     @ViewBuilder private var pagesToCheck: some View {
@@ -235,20 +178,6 @@ struct NeedsView: View {
                         .frame(minHeight: PLMetric.touch)
                 }
             } header: { Text("Pages to check") } footer: { Text("Each opens in Safari. Tell me what you see.") }
-        }
-    }
-
-    @ViewBuilder private var duetCard: some View {
-        if !state.duet.rows.isEmpty || !state.duet.pulse.isEmpty || state.duetNote != nil {
-            Section {
-                ForEach(state.duet.pulse, id: \.self) { Text($0).plFont(.footnote) }
-                if let n = state.duetNote { Text(n).plFont(.footnote).foregroundStyle(.secondary) }
-                ForEach(state.duet.rows) { r in
-                    DuetRowView(row: r, undoable: state.undoRow == r.id,
-                                tap: { w in Task { await state.tapDuet(r, w, model: model) } },
-                                undo: { Task { await state.undoDuet(r, model: model) } })
-                }
-            } header: { Text("Duet") } footer: { Text("A tap reaches Duet within minutes. Sending a draft stays in Duet's own chat.") }
         }
     }
 
@@ -363,42 +292,6 @@ struct NeedsView: View {
                 if !text.isEmpty { Text(text).plFont(.footnote).foregroundStyle(.secondary).lineLimit(lines) }
             }
         }
-    }
-}
-
-/// One Duet row: its words as buttons, or what he tapped with a 10 second undo. Kept apart so the compiler checks it alone.
-private struct DuetRowView: View {
-    let row: NeedsModel.DuetRow
-    let undoable: Bool
-    let tap: (String) -> Void
-    let undo: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(row.what).plFont(.callout)
-            if let t = row.tapped { sent(t.word) } else { words }
-        }
-    }
-
-    private func sent(_ word: String) -> some View {
-        HStack {
-            Text("\(word.capitalized) sent").plFont(.footnote).foregroundStyle(.secondary)
-            if undoable { Button("Undo", action: undo).buttonStyle(.bordered) }
-        }
-        .frame(minHeight: PLMetric.touch)
-    }
-
-    private var words: some View {
-        HStack {
-            ForEach(row.words, id: \.self) { w in
-                if w == "APPROVE" || w == "DO" {
-                    Button(w.capitalized) { tap(w) }.buttonStyle(.borderedProminent)
-                } else {
-                    Button(w.capitalized) { tap(w) }.buttonStyle(.bordered)
-                }
-            }
-        }
-        .frame(minHeight: PLMetric.touch)
     }
 }
 
