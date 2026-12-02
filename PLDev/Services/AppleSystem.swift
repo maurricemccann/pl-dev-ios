@@ -484,7 +484,7 @@ struct PLDevFocusFilter: SetFocusFilterIntent {
         d.set(criticalOnly ?? false, forKey: "pldev.focus.critical")
         await AppModel.shared.restoreIfNeeded()
         // 12-02: Sleep off left the site dark with nothing logged; every run is logged now, so the next test is measured.
-        _ = await AppModel.shared.debug.sendNow("focus", "filter ran: resting \(resting.map { "($0)" } ?? "nil"), rested flag \(d.bool(forKey: "pldev.focus.rested"))")
+        _ = await AppModel.shared.debug.sendNow("focus", "filter ran: resting \((resting == nil ? "nil" : String(resting!))), rested flag \(d.bool(forKey: "pldev.focus.rested"))")
         try await Self.apply(resting == true)
         return .result()
     }
