@@ -514,6 +514,8 @@ struct ProgTerminalPane: View {
                 }
                 Spacer()
                 if term.state == .connected {
+                    Button { term.view.resignFirstResponder() } label: { Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down") }
+                        .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Hide keyboard")
                     // his own clipboard, on his tap (the computer still cannot read it by itself)
                     Button { if let t = UIPasteboard.general.string { term.type(t) } } label: { Label("Paste", systemImage: "doc.on.clipboard") }
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Paste")
