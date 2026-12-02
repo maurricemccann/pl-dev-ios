@@ -136,7 +136,7 @@ struct PerformancePage: View {
             if part == .action { await DuetModel.shared.load(model: model) }
             if part == .action { runway = try? await Console.get("run/moderation-runway", ApprovalsModel.Runway.self, model: model) }
             await loadClaude()
-            await judge()
+            Task { await judge() }   // on-device checks can take a minute: never hold the pull-to-refresh spinner on them (his 12-02 6:08 AM "got stuck")
         } catch {
             failed = data == nil
         }
