@@ -62,7 +62,7 @@ struct ProgAskSheet: View {
             Text(Self.rich(t.text))
                 .font(Font.pl(.body)).textSelection(.enabled)
                 .padding(12)
-                .background(t.you ? Color.accentColor.opacity(0.18) : Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+                .background(t.you ? Color.accentColor.opacity(0.18) : Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12 * PLStyle.radius))
             if !t.via.isEmpty { Text(t.via).font(Font.pl(.caption)).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: t.you ? .trailing : .leading)
@@ -73,7 +73,7 @@ struct ProgAskSheet: View {
             TextField("Your question", text: $q, axis: .vertical)
                 .lineLimit(1...4).focused($typing)
                 .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+                .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12 * PLStyle.radius))
                 .submitLabel(.send).onSubmit { Task { await send() } }
             Button { Task { await send() } } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)) }
                 .frame(minWidth: 44, minHeight: 44)

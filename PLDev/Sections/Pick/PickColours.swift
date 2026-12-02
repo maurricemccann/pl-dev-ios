@@ -21,7 +21,7 @@ struct PickHexSheet: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.system(.title3, design: .monospaced))
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 14 * PLStyle.radius, style: .continuous)
                     .fill(hex.flatMap { Color(hex: $0) } ?? Color.secondary.opacity(0.15))
                     .frame(height: 120)
                     .overlay { if hex == nil { Text("Six hex digits").font(Font.pl(.footnote)).foregroundStyle(.secondary) } }

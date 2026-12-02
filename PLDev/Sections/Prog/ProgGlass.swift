@@ -10,7 +10,7 @@ struct ProgGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduce
     func body(content: Content) -> some View {
         if on {
-            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: 22 * PLStyle.radius, style: .continuous)
             content
                 .padding(.top, 12)
                 .background { if !reduce { Engraving(key: palette.keyColor) } }

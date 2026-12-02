@@ -144,8 +144,8 @@ struct BinderView: View {
             ForEach(shelves, id: \.name) { shelf in bay(name: shelf.name, reason: shelf.reason, cards: shelf.cards) }
         }
         .padding(10)
-        .background(caseGround, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(gold.opacity(0.28), lineWidth: 1))
+        .background(caseGround, in: RoundedRectangle(cornerRadius: 14 * PLStyle.radius))
+        .overlay(RoundedRectangle(cornerRadius: 14 * PLStyle.radius).strokeBorder(gold.opacity(0.28), lineWidth: 1))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(gold.opacity(0.12), lineWidth: 1).padding(5))
         .shadow(color: .black.opacity(0.7), radius: 18, y: 14)
         .padding(.horizontal, 10)
