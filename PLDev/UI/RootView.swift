@@ -63,6 +63,7 @@ struct RootView: View {
             if phase == .active {
                 Poller.shared.start()   // does nothing until a config is loaded
                 Task { await unlockIfDue() }
+                Task { await PLDevFocusFilter.reconcile() }   // a Focus change iOS did not deliver catches up here
             }
         }
     }

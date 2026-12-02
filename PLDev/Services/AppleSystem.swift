@@ -482,10 +482,25 @@ struct PLDevFocusFilter: SetFocusFilterIntent {
         let d = UserDefaults.standard
         d.set(pause ?? false, forKey: "pldev.focus.pause")
         d.set(criticalOnly ?? false, forKey: "pldev.focus.critical")
-        // Only the Focus that set resting sets awake again, so a Focus without it never flips the site.
-        if resting == true { try await setCreator("asleep"); d.set(true, forKey: "pldev.focus.rested") }
-        else if d.bool(forKey: "pldev.focus.rested") { try await setCreator("awake"); d.set(false, forKey: "pldev.focus.rested") }
+        await AppModel.shared.restoreIfNeeded()
+        // 12-02: Sleep off left the site dark with nothing logged; every run is logged now, so the next test is measured.
+        _ = await AppModel.shared.debug.sendNow("focus", "filter ran: resting \(resting.map { "($0)" } ?? "nil"), rested flag \(d.bool(forKey: "pldev.focus.rested"))")
+        try await Self.apply(resting == true)
         return .result()
+    }
+
+    /// Only the Focus that set resting sets awake again, so a Focus without it (or the manual switches) is never flipped.
+    @MainActor static func apply(_ restingNow: Bool) async throws {
+        let d = UserDefaults.standard
+        if restingNow && !d.bool(forKey: "pldev.focus.rested") { try await setCreator("asleep"); d.set(true, forKey: "pldev.focus.rested") }
+        else if !restingNow && d.bool(forKey: "pldev.focus.rested") { try await setCreator("awake"); d.set(false, forKey: "pldev.focus.rested") }
+    }
+
+    /// Backup for a missed run: on each open, read the filter iOS holds now and catch the site up.
+    @MainActor static func reconcile() async {
+        guard let f = try? await PLDevFocusFilter.current else { return }
+        do { try await apply(f.resting == true) }
+        catch { _ = await AppModel.shared.debug.sendNow("focus", "catch-up failed: \(error.localizedDescription)") }
     }
 }
 
