@@ -24,7 +24,8 @@ import UserNotifications
 
 /// Every Jarvis room by name, so a link (pldev://section/jarvis/<room>) can land on it.
 enum JarvisRoom: String, CaseIterable, Identifiable {
-    case standing, inbox, approvals, ask, tasks
+    // every room the PC's Jarvis window has (his ask 12-03: "the pl dev Jarvis app should have all the same controls and buttons as the pc version")
+    case today, approvals, ask, board, buttons, notes, standing, inbox, tasks
     var id: String { rawValue }
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 }
@@ -63,13 +64,19 @@ enum JarvisRoom: String, CaseIterable, Identifiable {
 }
 
 struct JarvisHome: View {
-    @MainActor static var start: JarvisRoom = .standing
+    @MainActor static var start: JarvisRoom = .today
     let model: AppModel
     @State private var room: JarvisRoom = JarvisHome.start
+    @State private var mindTab: MindTab = .buttons   // ControlButtons asks for .board after a start; that moves the room
+    @State private var waiting: Int?
 
     var body: some View {
         Group {
             switch room {
+            case .today: MindToday(model: model)
+            case .board: ControlBoard(model: model)
+            case .buttons: ControlButtons(model: model, tab: $mindTab)
+            case .notes: MindSearch(model: model)
             case .standing: JarvisStanding(model: model)
             case .inbox: JarvisInbox(model: model)
             case .approvals: JarvisApprovals(model: model)
@@ -78,9 +85,38 @@ struct JarvisHome: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            Picker("Room", selection: $room) { ForEach(JarvisRoom.allCases) { Text($0.title).tag($0) } }
-                .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 6).background(.bar)
+            VStack(alignment: .leading, spacing: 4) {
+                // nine rooms do not fit a segmented control: one scrolling row, 44 pt each, what waits counted on Approvals
+                ScrollViewReader { bar in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(JarvisRoom.allCases) { r in
+                                SwiftUI.Button { room = r } label: {
+                                    Text(r == .approvals && (waiting ?? 0) > 0 ? "Approvals · \(waiting!)" : r.title)
+                                        .font(Font.pl(.subheadline)).padding(.horizontal, 14).frame(minHeight: 44)
+                                        .background(Capsule().fill(room == r ? Color.primary.opacity(0.14) : .clear))
+                                }.buttonStyle(.plain).id(r)
+                            }
+                        }.padding(.horizontal)
+                    }
+                    .onChange(of: room) { _, r in withAnimation { bar.scrollTo(r, anchor: .center) } }
+                }
+                // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
+                if room == .today {
+                    Text(greeting + (waiting.map { $0 == 0 ? " Nothing waits for you." : " \($0) \($0 == 1 ? "thing waits" : "things wait") for you." } ?? ""))   // nil only before the first read; Control.waiting reads a dead PC as empty
+                        .font(Font.pl(.caption)).foregroundStyle(.secondary).padding(.horizontal).padding(.bottom, 4)
+                }
+            }.padding(.top, 6).background(.bar)
         }
+        .onChange(of: mindTab) { _, t in if t == .board { room = .board; mindTab = .buttons } }
+        .task {   // the count on Approvals and the greeting line, every 30 s while Jarvis is open
+            while !Task.isCancelled {
+                let items = await Control.waiting(model: model)
+                waiting = items.count
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .navigationDestination(for: Mind.Meta.self) { MindNoteView(model: model, path: $0.path) }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .navigationTitle("Jarvis")
         .navigationBarTitleDisplayMode(.inline)
@@ -88,6 +124,13 @@ struct JarvisHome: View {
 }
 
 // MARK: Standing: the score, its four parts, the one thing to do next, and the week under the map
+
+extension JarvisHome {
+    var greeting: String {
+        let h = Calendar.current.component(.hour, from: .now)
+        return h < 5 ? "Still up." : h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening."
+    }
+}
 
 struct JarvisStanding: View {
     let model: AppModel
@@ -102,7 +145,6 @@ struct JarvisStanding: View {
                         Image(systemName: "gauge.with.dots.needle.67percent").font(Font.pl(.title))
                     }
                 }.listRowBackground(OSRowBackground())
-                MindBringBack(model: model)   // one older note back, where he looks first (his "see no difference", 12-03)
                 if let next = b.next?.text, !next.isEmpty {
                     Section("Do next") { Text(next).font(Font.pl(.body)) }
                 }
