@@ -21,6 +21,11 @@ import TipKit
     var online: Bool?
     var brains: [(key: String, label: String)] = []
     var brain = "conductor"
+    // the price before a paid brain (Jarvis LNX: "Shall I ask Claude? It costs a few cents."; his pick 12-03):
+    // the first Sonnet question each launch waits for his yes; Haiku brains and the Conductor go straight through
+    static let paidBrains: Set<String> = ["worker"]
+    var pendingPaid: String?
+    var paidOK = false
     var tagline = "Here. What do you need?"
     var messages: [Msg] = []
     var busy = false
@@ -73,6 +78,7 @@ import TipKit
     func send(_ text: String) {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy else { return }
+        if Self.paidBrains.contains(brain) && !paidOK { pendingPaid = q; return }
         let history = messages.map { ["role": $0.you ? "user" : "assistant", "content": $0.text] }
         messages.append(Msg(you: true, text: q)); messages.append(Msg(you: false, text: ""))
         busy = true; started = Date()
@@ -248,6 +254,7 @@ struct JarvisView: View {
                     .onChange(of: j.messages.last?.text) { proxy.scrollTo("end") }
                     .onChange(of: j.messages.count) { withAnimation { proxy.scrollTo("end") } }
                 }
+                if j.online == true && (j.messages.isEmpty || j.busy || j.recording || j.voiceOn) { orb.padding(.vertical, 6) }
                 promptBox
             }
         }
@@ -257,7 +264,42 @@ struct JarvisView: View {
         .navigationTitle("Jarvis").navigationBarTitleDisplayMode(.inline).toolbarColorScheme(.dark, for: .navigationBar)
         .task { await j.boot() }
         .sheet(isPresented: Binding(get: { j.report != nil }, set: { if !$0 { j.report = nil } })) { reportSheet }
+        .confirmationDialog("Ask Sonnet?", isPresented: Binding(get: { j.pendingPaid != nil }, set: { if !$0 { j.pendingPaid = nil } }), titleVisibility: .visible) {
+            Button("Ask Sonnet") { if let q = j.pendingPaid { j.pendingPaid = nil; j.paidOK = true; j.send(q) } }
+            Button("Not now", role: .cancel) { if let q = j.pendingPaid { input = q }; j.pendingPaid = nil }
+        } message: { Text("Sonnet costs more than the Haiku brains: a few cents a question, from the Console credit. A yes covers the rest of this launch.") }
         .sensoryFeedback(PLHaptic.success, trigger: j.messages.count)
+    }
+
+    // MARK: the orb (Jarvis LNX's state orb, 12-03): listening, thinking, speaking, ready. Big on an empty room,
+    // small while a turn runs. Speaking follows the real voice level; Reduce Motion keeps the size still.
+
+    private var orb: some View {
+        let big = j.messages.isEmpty
+        let d: CGFloat = big ? 120 : 34
+        let state = j.recording ? "listening" : j.busy ? "thinking" : j.voiceOn ? "speaking" : "ready"
+        return TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !(j.recording || j.busy || j.voiceOn))) { t in
+            let ph = t.date.timeIntervalSinceReferenceDate
+            let v: Double = j.voiceOn ? j.level() : j.busy ? 0.3 + 0.2 * sin(ph * 2.5) : j.recording ? 0.45 + 0.35 * abs(sin(ph * 5)) : 0.15
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().stroke(accent.opacity(0.25 + 0.4 * v), lineWidth: 1).frame(width: d * 1.3, height: d * 1.3)
+                    Circle().fill(RadialGradient(colors: [accent.opacity(0.55 + 0.45 * v), accent.opacity(0.12), .clear], center: .center, startRadius: 1, endRadius: d / 2))
+                        .frame(width: d, height: d)
+                        .scaleEffect(reduceMotion ? 1 : 1 + 0.18 * v)
+                        .shadow(color: accent.opacity(0.7 * v), radius: 16 * v)
+                }
+                .frame(width: d * 1.3, height: d * 1.3)
+                if !big { Text(state).font(Font.pl(size: 10, design: .monospaced)).textCase(.uppercase).tracking(1.5).foregroundStyle(dim) }
+            }
+            .overlay(alignment: .bottom) { if big { Text(state).font(Font.pl(size: 11, design: .monospaced)).textCase(.uppercase).tracking(2).foregroundStyle(dim).offset(y: 24) } }
+            .padding(.bottom, big ? 24 : 0)
+            .frame(maxWidth: .infinity)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if j.voiceOn { j.stopVoice() } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Jarvis is " + state + (j.voiceOn ? ". Tap to stop." : ""))
     }
 
     // MARK: chrome
