@@ -132,22 +132,25 @@ enum HouseRoom: String, CaseIterable, Identifiable, Hashable {
 
 struct HouseStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "What's Waiting in PLOS"
-    static let description: IntentDescription? = "Says how many drafts wait for you and how far today's shift has come."
+    static let description: IntentDescription? = "Says what waits for your tap (Control Room cards and Claude's approvals), how many drafts wait, and how far today's shift has come."
     static let supportedModes: IntentModes = .background
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let model = try await readyModel()
         async let stats = try? Console.q("draftstats", HouseModel.DraftStats.self, model: model)
         async let plan = try? Console.get("api/day-plan", HouseModel.Plan.self, model: model)
-        let (s, p) = await (stats, plan)
+        async let waits = Control.waiting(model: model)
+        let (s, p, w) = await (stats, plan, waits)
         ShiftLive.publish(drafts: s?.pending, plan: p)
         let tasks = p?.tasks ?? []
         let left = tasks.filter { $0.status != "done" && $0.status != "skipped" }
-        var line = "\(s?.pending ?? 0) drafts are waiting."
+        // what waits for his tap comes first: it is the only line here that can block a job (his pick 12-03)
+        var line = w.isEmpty ? "Nothing waits for your tap. " : (w.count == 1 ? "One thing waits for your tap: " : "\(w.count) things wait for your tap. First: ") + (w.first.map { $0.words + ". " } ?? "")
+        line += "\(s?.pending ?? 0) drafts are waiting."
         if tasks.isEmpty { line += " Today's shift plan is not written yet." }
         else if left.isEmpty { line += " The shift is done: all \(tasks.count) tasks." }
         else { line += " \(left.count) of \(tasks.count) shift tasks left. Next: \(left[0].title ?? "")." }
-        let card = AppleCard(title: "The house", rows: [("Drafts waiting", "\(s?.pending ?? 0)"), ("Queued to post", "\(s?.queued ?? 0)"), ("Held", "\(s?.held ?? 0)"),
+        let card = AppleCard(title: "The house", rows: [("Waits for your tap", "\(w.count)"), ("Drafts waiting", "\(s?.pending ?? 0)"), ("Queued to post", "\(s?.queued ?? 0)"), ("Held", "\(s?.held ?? 0)"),
                                                        ("Shift tasks left", tasks.isEmpty ? "no plan" : "\(left.count) of \(tasks.count)")])
         return .result(dialog: "\(line)", view: card)
     }

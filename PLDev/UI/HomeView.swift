@@ -369,6 +369,7 @@ struct HomeView: View {
     private func follow(_ link: DeepLink?) {
         guard let link else { return }
         model.route = nil
+        if case .section(let id, let path, _) = link, id == "mind", let tab = path.first { UserDefaults.standard.set(tab, forKey: "pldev.mind.open") }
         showProbes = false
         showInbox = false
         switch link {

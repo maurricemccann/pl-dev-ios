@@ -251,13 +251,17 @@ struct ClaudeAsks: View {
         }
     }
 
+    static func send(_ id: String, allow: Bool, model: AppModel) async -> Bool {
+        guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty else { return false }
+        let body = try? JSONSerialization.data(withJSONObject: ["request_id": id, "decision": allow ? "allow" : "deny"])
+        return (try? await http.send(RequestPlan(origin: "call", method: "POST", path: "rc/api/sessions/call/permission", headers: ["content-type": "application/json"], body: body),
+                                     idempotent: false, extraHeaders: ["X-Call-Key": key], timeout: 15)) != nil
+    }
+
     private func answer(_ a: Ask, allow: Bool) {
-        guard let http = model.http, let key else { return }
         busy = true
         Task {
-            let body = try? JSONSerialization.data(withJSONObject: ["request_id": a.id, "decision": allow ? "allow" : "deny"])
-            let sent = (try? await http.send(RequestPlan(origin: "call", method: "POST", path: "rc/api/sessions/call/permission", headers: ["content-type": "application/json"], body: body),
-                                              idempotent: false, extraHeaders: ["X-Call-Key": key], timeout: 15)) != nil
+            let sent = await Self.send(a.id, allow: allow, model: model)
             note = sent ? (allow ? "Approved: " : "Denied: ") + a.tool : "The PC did not answer: check the Claude window."
             await load(); busy = false
         }
@@ -265,23 +269,37 @@ struct ClaudeAsks: View {
 }
 
 extension Control {
-    /// Everything that waits for his tap, oldest-known first, in words.
-    static func waiting(model: AppModel) async -> [String] {
+    struct Waiting { let id: String; let kind: String; let words: String }   // kind: "run" or "ask"
+
+    /// Everything that waits for his tap, Control Room cards first, in words.
+    static func waiting(model: AppModel) async -> [Waiting] {
         async let runs = try? Control.get("api/pldev/runs", Control.Runs.self, model: model).runs
         async let asks = ClaudeAsks.fetch(model: model)
-        let cards = ((await runs) ?? []).filter { $0.state == "needs_you" }.map { $0.label + ": " + ($0.proof ?? "waits for you") }
-        return cards + ((await asks) ?? []).map { "Claude wants " + $0.tool + ($0.what.isEmpty ? "" : ": " + $0.what) }
+        let cards = ((await runs) ?? []).filter { $0.state == "needs_you" }.map { Waiting(id: $0.id, kind: "run", words: $0.label + ": " + ($0.proof ?? "waits for you")) }
+        return cards + ((await asks) ?? []).map { Waiting(id: $0.id, kind: "ask", words: "Claude wants " + $0.tool + ($0.what.isEmpty ? "" : ": " + $0.what)) }
+    }
+
+    /// His Lock Screen tap on one card: approve or cancel a Control Room card, allow or deny Claude's. Nil = done; else the problem.
+    static func answer(_ id: String, kind: String, allow: Bool, model: AppModel) async -> String? {
+        let problem: String?
+        if kind == "run" {
+            problem = allow ? await approve(id, model: model) : await cancel(id, model: model)
+        } else {
+            problem = await ClaudeAsks.send(id, allow: allow, model: model) ? nil : "The PC did not answer: check the Claude window."
+        }
+        await syncLive(await waiting(model: model))   // the card moves on to the next thing, or leaves
+        return problem
     }
 
     /// The Lock Screen card: started when something waits, updated as the count moves, ended when nothing waits.
     /// shortcut: starts only while PL DEV is open (no push-to-start on this account); pl-cron's phone push covers the closed app.
-    nonisolated static func syncLive(_ items: [String]) async {
+    nonisolated static func syncLive(_ items: [Waiting]) async {
         let running = Activity<WaitingAttributes>.activities.first
         guard let first = items.first else {
             for a in Activity<WaitingAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
             return
         }
-        let state = WaitingAttributes.ContentState(count: items.count, first: String(first.prefix(120)))
+        let state = WaitingAttributes.ContentState(count: items.count, first: String(first.words.prefix(120)), id: first.id, kind: first.kind)
         if let running { await running.update(ActivityContent(state: state, staleDate: Date.now.addingTimeInterval(1800))); return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         _ = try? Activity.request(attributes: WaitingAttributes(), content: ActivityContent(state: state, staleDate: Date.now.addingTimeInterval(1800)))

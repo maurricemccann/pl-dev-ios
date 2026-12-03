@@ -35,6 +35,7 @@ struct PLDevControls: WidgetBundle {
         CanvasControl()
         HouseControl()
         GlyphBotControl()
+        BoardControl()
     }
 }
 

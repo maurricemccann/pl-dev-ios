@@ -31,6 +31,17 @@ struct OpenSectionIntent: AppIntent {
     }
 }
 
+/// Opens the Second Mind on its Board: what waits for him and what ran (his pick 12-03, Control Center).
+struct OpenBoardIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open the Board"
+    static let supportedModes: IntentModes = .foreground
+
+    @MainActor func perform() async throws -> some IntentResult {
+        try await IntentBridge.whenReady { IntentBridge.open?(.section(id: "mind", path: ["board"], query: [:])) }
+        return .result()
+    }
+}
+
 /// Opens the capture section. Until that section exists the app lands on Home with the inbox chip.
 struct OpenCaptureIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Capture"

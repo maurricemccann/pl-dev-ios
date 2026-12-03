@@ -72,6 +72,10 @@ struct MindHome: View {
                 .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 6).background(.bar)
         }
         .sensoryFeedback(PLHaptic.select, trigger: tab)
+        .onAppear {   // one-shot: a link or control asked for a tab
+            if let t = UserDefaults.standard.string(forKey: "pldev.mind.open"), let want = MindTab.allCases.first(where: { $0.rawValue.lowercased() == t }) { tab = want }
+            UserDefaults.standard.removeObject(forKey: "pldev.mind.open")
+        }
         .task {   // what waits for him, on the Board label and the app icon (Apple's badge); every 30 s while the Mind is open
             while !Task.isCancelled {
                 let items = await Control.waiting(model: model)

@@ -30,6 +30,15 @@ struct HouseControl: ControlWidget {
     }
 }
 
+struct BoardControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.psychedluxuries.dev.control.board") {
+            ControlWidgetButton(action: OpenBoardIntent()) { Label("Board", systemImage: "hand.raised") }
+        }
+        .displayName("The Board").description("Opens what waits for your tap and what ran.")
+    }
+}
+
 struct GlyphBotControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.psychedluxuries.dev.control.glyphbot") {

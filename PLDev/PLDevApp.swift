@@ -11,6 +11,7 @@ struct PLDevApp: App {
         AppleActionQueue.onAdd = { Task { @MainActor in await AppleWatch.drain(model: AppModel.shared) } }   // a widget button run in the app's own process is sent at once
         NotificationHub.shared.start()     // the delegate and the sections' categories must exist before launch ends
         IntentBridge.open = { link in AppModel.shared.open(link) }   // intents and controls route through the same door as links
+        WaitingBridge.answer = { id, kind, allow in await Control.answer(id, kind: kind, allow: allow, model: AppModel.shared) }   // the Lock Screen's Approve / Deny
         _ = AppModel.shared                // starts reading the saved config back, also on a background launch
         HomePresence.shared.start()        // home or away: iOS relaunches the app here for an arrival or a departure
         if UserDefaults.standard.bool(forKey: "pldev.resetTips") {   // Settings asked for the tips again
