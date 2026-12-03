@@ -6,8 +6,8 @@ import SwiftUI
 @MainActor enum Control {
     struct Button: Decodable, Identifiable, Hashable {
         let id: String; let label: String; let group: String; let place: String
-        let makes: String; let reader: String; let input: String?; let asks: Bool?
-        enum CodingKeys: String, CodingKey { case id, label, group, place = "where", makes, reader, input, asks }
+        let makes: String; let reader: String; let input: String?; let asks: Bool?; let cost: String?
+        enum CodingKeys: String, CodingKey { case id, label, group, place = "where", makes, reader, input, asks, cost }
     }
     struct Buttons: Decodable { let buttons: [Button] }
     struct Run: Decodable, Identifiable, Hashable {
@@ -16,7 +16,29 @@ import SwiftUI
     }
     struct Runs: Decodable { let runs: [Run] }
     struct One: Decodable { let run: Run }
-    struct Started: Decodable { let ok: Bool; let id: String?; let error: String? }
+    struct Started: Decodable { let ok: Bool; let id: String?; let error: String?; let state: String? }
+
+    /// Stop a card. The console says "cancelled" only once nothing of it is left running.
+    static func cancel(_ id: String, model: AppModel) async -> String? {
+        guard let http = model.http else { return "The console is not in your config yet." }
+        do {
+            let body = try JSONSerialization.data(withJSONObject: ["id": id])
+            let d = try await http.send(RequestPlan(origin: "console", method: "POST", path: "api/pldev/runs/cancel", headers: ["content-type": "application/json"], body: body), idempotent: false, timeout: 20)
+            let r = try JSONDecoder().decode(Started.self, from: d)
+            return r.ok ? nil : (r.error ?? "The console refused it.")
+        } catch { return "Could not reach the console: \(error.localizedDescription)" }
+    }
+
+    /// "Started 12 min ago", and for a card finished over a day ago, "Stale: from Dec 2" (every card says its age; MAPS idea, his pick 12-03).
+    static func age(_ r: Run) -> String {
+        let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        guard let made = try? iso.parse(r.created) else { return "" }
+        let ended = r.finished.flatMap { try? iso.parse($0) }
+        let rel = RelativeDateTimeFormatter(); rel.unitsStyle = .short
+        if let ended, Date().timeIntervalSince(ended) > 86_400 { return "Stale: from " + ended.formatted(date: .abbreviated, time: .shortened) }
+        if let ended { return "Finished " + rel.localizedString(for: ended, relativeTo: Date()) }
+        return "Started " + rel.localizedString(for: made, relativeTo: Date())
+    }
 
     static func get<T: Decodable>(_ path: String, _ type: T.Type, query: [String: String] = [:], model: AppModel) async throws -> T {
         guard let http = model.http else { throw PlainError(message: "The console is not in your config yet.") }
@@ -44,6 +66,8 @@ import SwiftUI
         case "running": return ("Running", "gearshape.2")
         case "done": return ("Done", "checkmark.circle")
         case "needs_you": return ("Needs you", "hand.raised")
+        case "cancelling": return ("Stopping: its current step is finishing", "stop.circle")
+        case "cancelled": return ("Cancelled", "xmark.circle")
         default: return ("Failed", "exclamationmark.triangle")
         }
     }
@@ -56,6 +80,7 @@ struct ControlButtons: View {
     @State private var error: String?
     @State private var asking: Control.Button?
     @State private var note: String?
+    @State private var confirming: Control.Button?
 
     var body: some View {
         List {
@@ -68,7 +93,7 @@ struct ControlButtons: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(b.label).font(.body)
                                 Text("Makes \(b.makes). Read by \(b.reader).").font(.footnote).foregroundStyle(.secondary)
-                                Text(b.place == "pc" ? "Runs on the PC" : "Runs on the server").font(.caption2).foregroundStyle(.tertiary)
+                                Text((b.place == "pc" ? "Runs on the PC" : "Runs on the server") + (b.cost.map { ". Costs \($0)" } ?? ". Free")).font(.caption2).foregroundStyle(.tertiary)
                             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }
@@ -79,6 +104,10 @@ struct ControlButtons: View {
         .refreshable { await load() }
         .task { await load() }
         .sheet(item: $asking) { b in ControlAsk(button: b) { text in await fire(b, text) } }
+        .confirmationDialog(confirming.map { "\($0.label) costs \($0.cost ?? "")" } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+            if let b = confirming { SwiftUI.Button("Start") { Task { await fire(b, nil) } } }
+            SwiftUI.Button("Cancel", role: .cancel) { confirming = nil }
+        }
         .sensoryFeedback(PLHaptic.select, trigger: note)
     }
 
@@ -90,7 +119,7 @@ struct ControlButtons: View {
     }
 
     private func tap(_ b: Control.Button) {
-        if b.input != nil { asking = b } else { Task { await fire(b, nil) } }
+        if b.input != nil { asking = b } else if b.cost != nil { confirming = b } else { Task { await fire(b, nil) } }
     }
 
     private func fire(_ b: Control.Button, _ text: String?) async {
@@ -114,7 +143,7 @@ struct ControlAsk: View {
                 Section(button.input ?? "Text") {
                     TextField(button.input ?? "", text: $text, axis: .vertical).lineLimit(3...10)
                 }
-                Section { Text("Makes \(button.makes).").font(.footnote).foregroundStyle(.secondary) }
+                Section { Text("Makes \(button.makes)." + (button.cost.map { " Costs \($0), paid from the Console credit." } ?? "")).font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(button.label).navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -146,6 +175,7 @@ struct ControlBoard: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(r.label)
                                 Label(w + (r.proof.map { ". " + $0 } ?? ""), systemImage: s).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                                Text(Control.age(r)).font(.caption2).foregroundStyle(.tertiary)
                             }.frame(minHeight: 44, alignment: .leading)
                         }
                     }
@@ -160,14 +190,14 @@ struct ControlBoard: View {
         .refreshable { await load() }
         .task {   // while anything is moving, look again every 5 seconds
             await load()
-            while !Task.isCancelled, runs.contains(where: { ["queued", "running"].contains($0.state) }) {
+            while !Task.isCancelled, runs.contains(where: { ["queued", "running", "cancelling"].contains($0.state) }) {
                 try? await Task.sleep(for: .seconds(5)); await load()
             }
         }
     }
 
     private var lanes: [(String, [Control.Run])] {
-        let order = [("Needs you", ["needs_you"]), ("Running", ["queued", "running"]), ("Done", ["done"]), ("Failed", ["failed"])]
+        let order = [("Needs you", ["needs_you"]), ("Running", ["queued", "running", "cancelling"]), ("Done", ["done"]), ("Failed", ["failed"]), ("Cancelled", ["cancelled"])]
         return order.compactMap { name, states in
             let items = runs.filter { states.contains($0.state) }
             return items.isEmpty ? nil : (name, items)
@@ -187,6 +217,7 @@ struct ControlRunView: View {
     let id: String
     @State private var run: Control.Run?
     @State private var error: String?
+    @State private var stopping = false
 
     var body: some View {
         ScrollView {
@@ -194,7 +225,15 @@ struct ControlRunView: View {
                 if let r = run {
                     let (w, s) = Control.words(r.state, where: r.where_)
                     Label(w, systemImage: s).font(.headline)
-                    Text(r.where_ == "pc" ? "Ran on the PC" : "Ran on the server").font(.footnote).foregroundStyle(.secondary)
+                    Text((r.where_ == "pc" ? "Ran on the PC" : "Ran on the server") + ". " + Control.age(r)).font(.footnote).foregroundStyle(.secondary)
+                    if ["queued", "running", "needs_you"].contains(r.state) {
+                        SwiftUI.Button(role: .destructive) {
+                            stopping = true
+                            Task { if let e = await Control.cancel(r.id, model: model) { error = e }; await load(); stopping = false }
+                        } label: { Label("Cancel this job", systemImage: "stop.circle").frame(minHeight: 44) }
+                        .buttonStyle(.bordered).disabled(stopping)
+                    }
+                    if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary) }
                     if let p = r.proof, !p.isEmpty { Text(p).font(.subheadline) }
                     if let o = r.output, !o.isEmpty {
                         Divider()
