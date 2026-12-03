@@ -31,6 +31,7 @@ import SwiftUI
     var flows: [Flow] = []
     var note: String?
     var report: (title: String, text: String)?
+    var voiceOn = false   // true while the board's voice is playing: the title star follows it (NuOrb idea, his pick 12-03)
 
     private let dictation = CaptureDictation()
     private var player: AVAudioPlayer?
@@ -130,7 +131,21 @@ import SwiftUI
                                                        body: try JSONSerialization.data(withJSONObject: ["text": String(text.prefix(1500))])), idempotent: false, timeout: 30, cache: false) else { return }
         try? PLAudio.speaking()
         player = try? AVAudioPlayer(data: d)
+        player?.isMeteringEnabled = true
         player?.play()
+        guard let length = player?.duration else { return }
+        voiceOn = true
+        Task { [weak self] in   // its own task: the chat is free to take the next message while the voice plays
+            try? await Task.sleep(for: .seconds(length + 0.3))
+            if self?.player?.isPlaying != true { self?.voiceOn = false }
+        }
+    }
+
+    /// The loudness of the audio really playing now, 0 to 1 (the player's own meter, read at the playback position).
+    func level() -> Double {
+        guard let p = player, p.isPlaying else { return 0 }
+        p.updateMeters()
+        return min(1, max(0, (Double(p.averagePower(forChannel: 0)) + 45) / 45))   // -45 dB and below reads as silence
     }
 
     func open(report f: String, title: String) async {
@@ -148,6 +163,7 @@ struct JarvisView: View {
     @State private var stripOpen = false
     @State private var flowsOpen = false
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let accent = Color(hex: 0xd97757), amber = Color(hex: 0xc8923f), dim = Color(hex: 0x8a8167), ink = Color(hex: 0xe8e2d4)
     private let star = ["\u{273B}", "\u{2722}", "\u{2733}", "\u{2217}", "\u{2738}", "\u{273A}"]
@@ -189,7 +205,18 @@ struct JarvisView: View {
 
     private var titleBar: some View {
         HStack {
-            Text("\u{273B}").font(Font.pl(size: 14, design: .monospaced)).foregroundStyle(accent)
+            // the star speaks: while the voice plays it swells and glows with the real loudness; at rest it is still.
+            // Reduce motion: brightness only, no size change. Paused whenever no voice is playing.
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !j.voiceOn)) { _ in
+                let v = j.voiceOn ? j.level() : 0
+                Text("\u{273B}").font(Font.pl(size: 14, design: .monospaced))
+                    .foregroundStyle(accent.opacity(0.55 + 0.45 * (j.voiceOn ? max(v, 0.2) : 1)))
+                    .scaleEffect(reduceMotion ? 1 : 1 + 0.7 * v)
+                    .shadow(color: accent.opacity(0.8 * v), radius: 10 * v)
+                    .animation(reduceMotion ? nil : .spring(response: 0.12, dampingFraction: 0.6), value: v)
+            }
+            .frame(width: 28, height: 28)
+            .accessibilityLabel(j.voiceOn ? "Jarvis is speaking" : "Jarvis")
             Spacer()
             HStack(spacing: 5) {
                 Circle().fill(j.online == true ? amber : dim).frame(width: 6, height: 6)
