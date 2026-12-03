@@ -395,7 +395,7 @@ struct NotionView: View {
                             Text(r.name).frame(maxWidth: .infinity, alignment: .leading)
                             if let m = r.meta, !m.isEmpty { PLChip(word: m, tint: tone(m, in: all)) }
                         }
-                            .swipeActions { if let id = r.pageId { Button("Advance") { Task { await advance(id, reload) } }.tint(.blue) } }
+                            .swipeActions { if let id = r.pageId, r.meta != all.last { Button("Advance") { Task { await advance(id, reload) } }.tint(.blue) } }
                     }
                 } header: { Text("In the pipeline") } footer: { Text("Swipe to move a piece to its next stage.") }.listRowBackground(OSRowBackground())
                 Section("Content calendar") {
