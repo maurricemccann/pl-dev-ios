@@ -17,9 +17,9 @@ import SwiftUI
     struct Runs: Decodable { let runs: [Run] }
     /// Every scheduled routine, from its real run record (the routine list, his pick 12-03).
     struct Routines: Decodable {
-        struct Job: Decodable, Hashable { let job: String; let runs: Int; let last: String; let result: String? }
-        struct Timed: Decodable, Hashable { let name: String; let next: String; let last: String; let result: String }
-        struct Flow: Decodable, Hashable { let name: String; let last: String; let next: String }
+        struct Job: Decodable, Hashable { let job: String; let runs: Int; let last: String; let result: String?; let source: String?; let button: String? }
+        struct Timed: Decodable, Hashable { let name: String; let next: String; let last: String; let result: String; let runs: String? }
+        struct Flow: Decodable, Hashable { let name: String; let last: String; let next: String; let saved: String? }
         struct PC: Decodable { let at: String; let tasks: [Timed]; let flows: [Flow] }
         let server: [Job]; let pc: PC?
     }
@@ -54,10 +54,12 @@ import SwiftUI
         return try JSONDecoder().decode(T.self, from: d)
     }
 
-    static func start(_ b: Button, input: String?, model: AppModel) async -> String? {
+    static func start(_ b: Button, input: String?, model: AppModel) async -> String? { await start(id: b.id, input: input, model: model) }
+
+    static func start(id: String, input: String?, model: AppModel) async -> String? {
         guard let http = model.http else { return "The console is not in your config yet." }
         do {
-            var obj: [String: String] = ["button": b.id]
+            var obj: [String: String] = ["button": id]
             if let input { obj["input"] = input }
             let body = try JSONSerialization.data(withJSONObject: obj)
             // not idempotent: a retry would start the job twice
@@ -231,6 +233,9 @@ struct ControlRunView: View {
     @State private var run: Control.Run?
     @State private var error: String?
     @State private var stopping = false
+    @State private var button: Control.Button?
+    @State private var again = false
+    @State private var startedNew = false
 
     var body: some View {
         ScrollView {
@@ -245,6 +250,16 @@ struct ControlRunView: View {
                             Task { if let e = await Control.cancel(r.id, model: model) { error = e }; await load(); stopping = false }
                         } label: { Label("Cancel this job", systemImage: "stop.circle").frame(minHeight: 44) }
                         .buttonStyle(.bordered).disabled(stopping)
+                    }
+                    if ["done", "failed", "cancelled"].contains(r.state), let b = button, b.input == nil {
+                        SwiftUI.Button { if b.cost != nil { again = true } else { runAgain(b) } } label: {
+                            Label(startedNew ? "Started: see the Board" : "Run again" + (b.cost.map { ", costs " + $0 } ?? ""), systemImage: "arrow.clockwise").frame(minHeight: 44)
+                        }
+                        .buttonStyle(.bordered).disabled(startedNew)
+                        .confirmationDialog("\(b.label) costs \(b.cost ?? "")", isPresented: $again, titleVisibility: .visible) {
+                            SwiftUI.Button("Start") { runAgain(b) }
+                            SwiftUI.Button("Cancel", role: .cancel) {}
+                        }
                     }
                     if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary) }
                     if let p = r.proof, !p.isEmpty { Text(p).font(.subheadline) }
@@ -267,8 +282,17 @@ struct ControlRunView: View {
     }
 
     private func load() async {
-        do { run = try await Control.get("api/pldev/runs", Control.One.self, query: ["id": id], model: model).run }
+        do {
+            run = try await Control.get("api/pldev/runs", Control.One.self, query: ["id": id], model: model).run
+            if button == nil, let r = run {
+                button = (try? await Control.get("api/pldev/runs/buttons", Control.Buttons.self, model: model))?.buttons.first { $0.id == r.button }
+            }
+        }
         catch { self.error = "This card could not be read. Pull to try again." }
+    }
+
+    private func runAgain(_ b: Control.Button) {
+        Task { if let e = await Control.start(id: b.id, input: nil, model: model) { error = e } else { startedNew = true } }
     }
 }
 
@@ -286,25 +310,29 @@ struct ControlRoutinesView: View {
                 let failing = (r.pc?.tasks ?? []).filter { $0.result.hasPrefix("failed") }
                 if !failing.isEmpty {
                     Section("Needs a look") {
-                        ForEach(failing, id: \.self) { t in row(t.name, "Last run \(t.last): \(t.result)", "exclamationmark.triangle") }
+                        ForEach(failing, id: \.self) { t in link(t.name, "Last run \(t.last): \(t.result)", "exclamationmark.triangle", source: t.runs, next: "Its command is above: run it on the PC to see the error, or tell a session the task's name.") }
                     }
                 }
                 Section("On the PC" + (r.pc.map { ", as of " + Self.time($0.at) } ?? "")) {
                     if let pc = r.pc {
-                        ForEach(pc.tasks, id: \.self) { t in row(t.name, "Last \(t.last): \(t.result). Next \(t.next)", t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle") }
-                        ForEach(pc.flows, id: \.self) { f in row(f.name, "Board flow. Last \(f.last). Next in \(f.next)", "gearshape") }
+                        ForEach(pc.tasks, id: \.self) { t in link(t.name, "Last \(t.last): \(t.result). Next \(t.next)", t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle", source: t.runs, next: nil) }
+                        ForEach(pc.flows, id: \.self) { f in link(f.name, "Board flow. Last \(f.last). Next in \(f.next)", "gearshape", source: f.saved.map { "Last made: " + $0 } ?? "A board flow in jarvis-os (it has not saved a file yet)", next: nil) }
                     } else {
                         Text("The PC has not posted its list yet. It does every 30 minutes while the board runs.").foregroundStyle(.secondary)
                     }
                 }
                 Section("On the server, last 7 days") {
-                    ForEach(r.server, id: \.self) { j in row(j.job, "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack") }
+                    ForEach(r.server, id: \.self) { j in link(j.job, "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack", source: j.source, next: nil, button: j.button) }
                 }
             } else if error == nil { Section { ProgressView("Reading the routines") } }
         }
         .navigationTitle("Routines").navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
+    }
+
+    private func link(_ name: String, _ detail: String, _ symbol: String, source: String?, next: String?, button: String? = nil) -> some View {
+        NavigationLink { ControlRoutineDetail(model: model, name: name, detail: detail, source: source, next: next, button: button) } label: { row(name, detail, symbol) }
     }
 
     private func row(_ name: String, _ detail: String, _ symbol: String) -> some View {
@@ -323,5 +351,49 @@ struct ControlRoutinesView: View {
     private func load() async {
         do { r = try await Control.get("api/pldev/runs/routines", Control.Routines.self, model: model); error = nil }
         catch { self.error = "The routines could not be read: the console did not answer. Pull to try again." }
+    }
+}
+
+/// One routine, opened: its last result in full, where it comes from, and what to do next (his rule 12-03).
+struct ControlRoutineDetail: View {
+    let model: AppModel
+    let name: String, detail: String
+    let source: String?, next: String?, button: String?
+    @State private var note: String?
+    @State private var busy = false
+    @State private var cost: String?
+    @State private var ask = false
+
+    var body: some View {
+        List {
+            Section("Last run") { Text(detail).textSelection(.enabled) }
+            Section("Where it comes from") {
+                Text(source ?? "Not recorded: the PC has not posted this yet. It does every 30 minutes.").font(.footnote.monospaced()).textSelection(.enabled)
+            }
+            Section("Next step") {
+                if let button {
+                    SwiftUI.Button { if cost != nil { ask = true } else { start(button) } } label: {
+                        Label("Run it now" + (cost.map { ", costs " + $0 } ?? ""), systemImage: "play.circle").frame(minHeight: 44)
+                    }
+                    .disabled(busy || note != nil)
+                    .confirmationDialog("\(name) costs \(cost ?? "")", isPresented: $ask, titleVisibility: .visible) {
+                        SwiftUI.Button("Start") { start(button) }
+                        SwiftUI.Button("Cancel", role: .cancel) {}
+                    }
+                } else {
+                    Text(next ?? "Nothing to do: it runs on its own schedule. To run it now, ask a session by its name.").foregroundStyle(.secondary)
+                }
+                if let note { Text(note).font(.footnote) }
+            }
+        }
+        .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+        .task {   // the price comes from the button itself, so a paid run always asks first
+            if let button { cost = (try? await Control.get("api/pldev/runs/buttons", Control.Buttons.self, model: model))?.buttons.first { $0.id == button }?.cost }
+        }
+    }
+
+    private func start(_ id: String) {
+        busy = true
+        Task { note = await Control.start(id: id, input: nil, model: model) ?? "Started: it is on the Board."; busy = false }
     }
 }
