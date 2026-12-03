@@ -102,6 +102,7 @@ struct JarvisStanding: View {
                         Image(systemName: "gauge.with.dots.needle.67percent").font(Font.pl(.title))
                     }
                 }.listRowBackground(OSRowBackground())
+                MindBringBack(model: model)   // one older note back, where he looks first (his "see no difference", 12-03)
                 if let next = b.next?.text, !next.isEmpty {
                     Section("Do next") { Text(next).font(Font.pl(.body)) }
                 }
@@ -154,7 +155,11 @@ struct JarvisApprovals: View {
     var body: some View {
         Loaded(load: { try await Jarvis.get("api/approvals", Jarvis.Approvals.self, model: model).pending }) { items, reload in
             List {
-                if items.isEmpty { ContentUnavailableView("Nothing waiting", systemImage: "checkmark.seal", description: Text("When the board needs your yes, it waits here.")) }
+                // everything that waits for his tap, in one place (his ask 12-03: "approvals is not working"): Claude's
+                // allow/deny cards from the PC, the Control Room's cards, then the board's own approvals
+                ClaudeAsks(model: model)
+                ControlWaiting(model: model)
+                if items.isEmpty { Section("The board") { Text("Nothing from the board waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) } }
                 ResultLine(text: result)
                 ForEach(items) { a in
                     VStack(alignment: .leading, spacing: 3) {
@@ -183,6 +188,42 @@ struct JarvisApprovals: View {
             }
             .sensoryFeedback(PLHaptic.commit, trigger: tick)
         }
+    }
+}
+
+/// The Control Room cards that wait for his tap (a paid or publishing job), with Approve and Cancel.
+struct ControlWaiting: View {
+    let model: AppModel
+    @State private var cards: [Control.Waiting] = []
+    @State private var note: String?
+    @State private var busy = false
+    var body: some View {
+        Section("Control Room") {
+            if cards.isEmpty { Text(note ?? "No job waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) }
+            ForEach(cards, id: \.id) { c in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(c.words).font(Font.pl(.headline))
+                    HStack {
+                        SwiftUI.Button { tap(c, true) } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent)
+                        SwiftUI.Button { tap(c, false) } label: { Label("Cancel", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.bordered)
+                    }.disabled(busy)
+                }.padding(.vertical, 4)
+            }
+            if !cards.isEmpty, let note { Text(note).font(Font.pl(.caption)).foregroundStyle(.secondary) }
+        }
+        .task { while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(15)) } }
+        .sensoryFeedback(.success, trigger: note)
+    }
+    private func load() async {
+        do { cards = try await Control.get("api/pldev/runs", Control.Runs.self, model: model).runs.filter { $0.state == "needs_you" }
+                .map { Control.Waiting(id: $0.id, kind: "run", words: $0.label + ": " + ($0.proof ?? "waits for you")) }
+             if cards.isEmpty { note = nil } }
+        catch { note = "The Control Room could not be read: the console did not answer." }
+    }
+    private func tap(_ c: Control.Waiting, _ allow: Bool) {
+        busy = true
+        Task { let problem = await Control.answer(c.id, kind: "run", allow: allow, model: model)
+               note = problem ?? (allow ? "Approved." : "Cancelled."); busy = false; await load() }
     }
 }
 

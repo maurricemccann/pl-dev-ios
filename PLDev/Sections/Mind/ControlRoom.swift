@@ -214,8 +214,9 @@ struct ClaudeAsks: View {
 
     var body: some View {
         Group {
-            if !asks.isEmpty || note != nil {
-                Section("Claude asks: approve or deny") {
+            Section("Claude asks: approve or deny") {
+                if asks.isEmpty && note == nil { Text("Claude is not asking for anything.").font(.footnote).foregroundStyle(.secondary) }
+                Group {
                     if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
                     ForEach(asks) { a in
                         VStack(alignment: .leading, spacing: 6) {
@@ -240,7 +241,12 @@ struct ClaudeAsks: View {
 
     private var key: String? { model.config?.key("call").flatMap { $0.isEmpty ? nil : $0 } }
 
-    private func load() async { if let a = await Self.fetch(model: model) { asks = a } }
+    private func load() async {
+        // never silent (his "approvals is not working", 12-03): when the PC cannot be read, say so and how to fix it
+        if key == nil || model.config?.origins["call"] == nil { note = "Claude's approvals need the call address and key in your config."; return }
+        if let a = await Self.fetch(model: model) { asks = a; if note?.hasPrefix("Claude's approvals could not") == true { note = nil } }
+        else { note = "Claude's approvals could not be read from the PC: is the PC awake and on Tailscale?" }
+    }
 
     /// The open allow/deny cards; nil when the PC call server cannot be read (the list keeps what it had).
     static func fetch(model: AppModel) async -> [Ask]? {
