@@ -5,7 +5,7 @@ import UserNotifications
 
 /// First-run setup, cloned from how the AI apps onboard (his ask 12-03, "look at how other AI companies do their setups
 /// and clone it"): a welcome with one honest line (ChatGPT, Claude), connect (their sign-in; ours is the config file),
-/// "what should I call you" (Claude), voice (ChatGPT's voice pick; ours is his one voice, so only on or off), permissions
+/// "what should I call you" (Claude), voice (ChatGPT's voice pick; Jarvis has one board voice, never his, so only on or off), permissions
 /// explained before iOS asks (mic; notifications, which Gemini Live needs to run in the background), connected services
 /// checked live (Gemini's Connected apps), then start. Every step has Back and Skip; nothing here sends or spends.
 struct SetupFlow: View {
@@ -83,7 +83,7 @@ struct SetupFlow: View {
     }
 
     private var voiceStep: some View {
-        card("waveform", "Speak replies aloud?", "Jarvis speaks in one voice only: yours, from Voicebox on the PC. If that voice is not running, Jarvis stays silent rather than use another.") {
+        card("waveform", "Speak replies aloud?", "Jarvis reads its replies in the board's own voice, made on your PC. It never speaks in your voice; that one is kept for what speaks as you.") {
             Toggle("Speak Jarvis's replies", isOn: $speak).frame(minHeight: 44).padding(.horizontal, 16).glassEffect(.regular, in: Capsule())
             next("Continue") { step = .permissions }
         }
