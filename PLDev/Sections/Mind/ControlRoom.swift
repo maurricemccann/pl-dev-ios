@@ -18,9 +18,9 @@ import SwiftUI
     /// Every scheduled routine, from its real run record (the routine list, his pick 12-03).
     struct Routines: Decodable {
         struct Job: Decodable, Hashable { let job: String; let runs: Int; let last: String; let result: String? }
-        struct Task: Decodable, Hashable { let name: String; let next: String; let last: String; let result: String }
+        struct Timed: Decodable, Hashable { let name: String; let next: String; let last: String; let result: String }
         struct Flow: Decodable, Hashable { let name: String; let last: String; let next: String }
-        struct PC: Decodable { let at: String; let tasks: [Task]; let flows: [Flow] }
+        struct PC: Decodable { let at: String; let tasks: [Timed]; let flows: [Flow] }
         let server: [Job]; let pc: PC?
     }
     struct One: Decodable { let run: Run }
