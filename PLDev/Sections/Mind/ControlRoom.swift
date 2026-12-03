@@ -196,6 +196,69 @@ struct ControlAsk: View {
     }
 }
 
+/// Claude Code's open approve/deny cards, the same ones Psyclaupse shows, read from the PC call server with no call
+/// running (his ask 12-03). Questions stay in the call app and the Claude window; only allow/deny cards come here.
+struct ClaudeAsks: View {
+    let model: AppModel
+    struct Ask: Identifiable { let id: String; let tool: String; let what: String; let detail: String? }
+    @State private var asks: [Ask] = []
+    @State private var note: String?
+    @State private var busy = false
+
+    var body: some View {
+        Group {
+            if !asks.isEmpty || note != nil {
+                Section("Claude asks: approve or deny") {
+                    if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                    ForEach(asks) { a in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(a.tool).font(.headline)
+                            Text(a.what).font(.subheadline)
+                            if let d = a.detail { Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled) }
+                            Text("A yes covers this one action only.").font(.caption2).foregroundStyle(.tertiary)
+                            HStack {
+                                SwiftUI.Button { answer(a, allow: true) } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }
+                                    .buttonStyle(.borderedProminent)
+                                SwiftUI.Button(role: .destructive) { answer(a, allow: false) } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }
+                                    .buttonStyle(.bordered)
+                            }.disabled(busy)
+                        }.padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .task { while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(5)) } }
+    }
+
+    private var key: String? { model.config?.key("call").flatMap { $0.isEmpty ? nil : $0 } }
+
+    private func load() async {
+        guard let http = model.http, let key, model.config?.origins["call"] != nil,
+              let d = try? await http.send(RequestPlan(origin: "call", path: "rc/api/sessions/call/events", query: ["limit": "200"]), extraHeaders: ["X-Call-Key": key], timeout: 10, cache: false),
+              let events = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["events"] as? [[String: Any]] else { return }
+        let done = Set(events.filter { $0["type"] as? String == "permission_answered" }.compactMap { $0["requestId"] as? String })
+        asks = events.compactMap { e in
+            guard e["isBlockingControl"] as? Bool == true, let id = e["requestId"] as? String, !done.contains(id), !id.hasPrefix("q-"),
+                  let p = e["permissionRequest"] as? [String: Any] else { return nil }
+            let input = p["input"] as? [String: Any] ?? [:]
+            let detail = (input["command"] as? String) ?? (input["file_path"] as? String) ?? (input["url"] as? String)
+            return Ask(id: id, tool: p["tool_name"] as? String ?? "A tool", what: p["description"] as? String ?? "", detail: detail)
+        }
+    }
+
+    private func answer(_ a: Ask, allow: Bool) {
+        guard let http = model.http, let key else { return }
+        busy = true
+        Task {
+            let body = try? JSONSerialization.data(withJSONObject: ["request_id": a.id, "decision": allow ? "allow" : "deny"])
+            let sent = (try? await http.send(RequestPlan(origin: "call", method: "POST", path: "rc/api/sessions/call/permission", headers: ["content-type": "application/json"], body: body),
+                                              idempotent: false, extraHeaders: ["X-Call-Key": key], timeout: 15)) != nil
+            note = sent ? (allow ? "Approved: " : "Denied: ") + a.tool : "The PC did not answer: check the Claude window."
+            await load(); busy = false
+        }
+    }
+}
+
 struct ControlBoard: View {
     let model: AppModel
     @State private var runs: [Control.Run] = []
@@ -205,6 +268,7 @@ struct ControlBoard: View {
     var body: some View {
         List {
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) } }
+            ClaudeAsks(model: model)
             ForEach(lanes, id: \.0) { lane in
                 Section(lane.0) {
                     ForEach(lane.1) { r in
