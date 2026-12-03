@@ -7,23 +7,51 @@ import SwiftUI
     struct Button: Decodable, Identifiable, Hashable {
         let id: String; let label: String; let group: String; let place: String
         let makes: String; let reader: String; let input: String?; let asks: Bool?; let cost: String?
-        enum CodingKeys: String, CodingKey { case id, label, group, place = "where", makes, reader, input, asks, cost }
+        let touches: String?; let wont: String?
+        enum CodingKeys: String, CodingKey { case id, label, group, place = "where", makes, reader, input, asks, cost, touches, wont }
     }
     struct Buttons: Decodable { let buttons: [Button] }
     struct Run: Decodable, Identifiable, Hashable {
         let id: String; let button: String; let label: String; let state: String; let where_: String
         let created: String; let finished: String?; let proof: String?; let output: String?
+        let args: String?
+        /// the question he typed, if any (args is the stored JSON)
+        var input: String? { args.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }?["input"] as? String }
     }
     struct Runs: Decodable { let runs: [Run] }
     /// Every scheduled routine, from its real run record (the routine list, his pick 12-03).
     struct Routines: Decodable {
-        struct Job: Decodable, Hashable { let job: String; let runs: Int; let last: String; let result: String?; let source: String?; let button: String? }
-        struct Timed: Decodable, Hashable { let name: String; let next: String; let last: String; let result: String; let runs: String? }
-        struct Flow: Decodable, Hashable { let name: String; let last: String; let next: String; let saved: String? }
+        struct Job: Decodable, Hashable { let job: String; let runs: Int; let last: String; let result: String?; let source: String?; let button: String?; let purpose: String?; let wont: String? }
+        struct Timed: Decodable, Hashable { let name: String; let next: String; let last: String; let result: String; let runs: String?; let purpose: String? }
+        struct Flow: Decodable, Hashable { let name: String; let last: String; let next: String; let saved: String?; let purpose: String?; let wont: String? }
+        struct Beat: Decodable { let pc_loop: String?; let pc_list: String?; let mind_sync: String?; let server: String? }
         struct PC: Decodable { let at: String; let tasks: [Timed]; let flows: [Flow] }
-        let server: [Job]; let pc: PC?
+        let server: [Job]; let pc: PC?; let heartbeat: Beat?
     }
     struct One: Decodable { let run: Run }
+
+    /// The approve card's words: where it runs, what it touches, what it will not do, the price, and that a yes covers
+    /// this one action only (NuOrb's card, his pick 12-03).
+    static func scope(_ b: Button, question: String? = nil) -> String {
+        var l = [(b.place == "pc" ? "Runs on the PC" : "Runs on the server") + "."]
+        if let t = b.touches { l.append("Touches: " + t + ".") }
+        if let w = b.wont { l.append("Will not: " + w + ".") }
+        if let q = question, !q.isEmpty { l.append("Question: " + q) }
+        l.append(b.cost.map { "Costs " + $0 + ", from the Console credit." } ?? "Free.")
+        l.append("A yes covers this one action only.")
+        return l.joined(separator: "\n")
+    }
+
+    /// His tap on a card that waits for him: this one card runs, nothing else.
+    static func approve(_ id: String, model: AppModel) async -> String? {
+        guard let http = model.http else { return "The console is not in your config yet." }
+        do {
+            let body = try JSONSerialization.data(withJSONObject: ["id": id])
+            let d = try await http.send(RequestPlan(origin: "console", method: "POST", path: "api/pldev/runs/approve", headers: ["content-type": "application/json"], body: body), idempotent: false, timeout: 20)
+            let r = try JSONDecoder().decode(Started.self, from: d)
+            return r.ok ? nil : (r.error ?? "The console refused it.")
+        } catch { return "Could not reach the console: \(error.localizedDescription)" }
+    }
     struct Started: Decodable { let ok: Bool; let id: String?; let error: String?; let state: String? }
 
     /// Stop a card. The console says "cancelled" only once nothing of it is left running.
@@ -117,7 +145,7 @@ struct ControlButtons: View {
         .confirmationDialog(confirming.map { "\($0.label) costs \($0.cost ?? "")" } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
             if let b = confirming { SwiftUI.Button("Start") { Task { await fire(b, nil) } } }
             SwiftUI.Button("Cancel", role: .cancel) { confirming = nil }
-        }
+        } message: { if let b = confirming { Text(Control.scope(b)) } }
         .sensoryFeedback(PLHaptic.select, trigger: note)
     }
 
@@ -153,7 +181,7 @@ struct ControlAsk: View {
                 Section(button.input ?? "Text") {
                     TextField(button.input ?? "", text: $text, axis: .vertical).lineLimit(3...10)
                 }
-                Section { Text("Makes \(button.makes)." + (button.cost.map { " Costs \($0), paid from the Console credit." } ?? "")).font(.footnote).foregroundStyle(.secondary) }
+                Section("Before you send") { Text("Makes \(button.makes).\n" + Control.scope(button)).font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(button.label).navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -251,6 +279,19 @@ struct ControlRunView: View {
                         } label: { Label("Cancel this job", systemImage: "stop.circle").frame(minHeight: 44) }
                         .buttonStyle(.bordered).disabled(stopping)
                     }
+                    if r.state == "needs_you" {
+                        GroupBox {
+                            VStack(alignment: .leading, spacing: 8) {
+                                if let p = r.proof, !p.isEmpty { Text(p).font(.subheadline) }
+                                if let b = button { Text(Control.scope(b, question: r.input)).font(.footnote).foregroundStyle(.secondary) }
+                                SwiftUI.Button {
+                                    stopping = true
+                                    Task { if let e = await Control.approve(r.id, model: model) { error = e }; await load(); stopping = false }
+                                } label: { Label("Approve this one action", systemImage: "checkmark.seal").frame(maxWidth: .infinity, minHeight: 44) }
+                                .buttonStyle(.borderedProminent).disabled(stopping)
+                            }
+                        } label: { Label("Waits for you", systemImage: "hand.raised") }
+                    }
                     if ["done", "failed", "cancelled"].contains(r.state), let b = button, b.input == nil {
                         SwiftUI.Button { if b.cost != nil { again = true } else { runAgain(b) } } label: {
                             Label(startedNew ? "Started: see the Board" : "Run again" + (b.cost.map { ", costs " + $0 } ?? ""), systemImage: "arrow.clockwise").frame(minHeight: 44)
@@ -259,7 +300,7 @@ struct ControlRunView: View {
                         .confirmationDialog("\(b.label) costs \(b.cost ?? "")", isPresented: $again, titleVisibility: .visible) {
                             SwiftUI.Button("Start") { runAgain(b) }
                             SwiftUI.Button("Cancel", role: .cancel) {}
-                        }
+                        } message: { Text(Control.scope(b)) }
                     }
                     if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary) }
                     if let p = r.proof, !p.isEmpty { Text(p).font(.subheadline) }
@@ -307,22 +348,31 @@ struct ControlRoutinesView: View {
         List {
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) } }
             if let r {
+                if let h = r.heartbeat {
+                    Section("Heartbeat: when each loop last proved it was alive") {
+                        beat("The PC's job loop", h.pc_loop, stale: 120)
+                        beat("The PC's routine list", h.pc_list, stale: 3600)
+                        beat("Second Mind sync", h.mind_sync, stale: 3600)
+                        beat("Server jobs", h.server, stale: 1800)
+                        Text("Ran today: \(ranToday(r)) of \(r.server.count + (r.pc?.tasks.count ?? 0)) routines").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 let failing = (r.pc?.tasks ?? []).filter { $0.result.hasPrefix("failed") }
                 if !failing.isEmpty {
                     Section("Needs a look") {
-                        ForEach(failing, id: \.self) { t in link(t.name, "Last run \(t.last): \(t.result)", "exclamationmark.triangle", source: t.runs, next: "Its command is above: run it on the PC to see the error, or tell a session the task's name.") }
+                        ForEach(failing, id: \.self) { t in link(t.name, "Last run \(t.last): \(t.result)", "exclamationmark.triangle", source: t.runs, next: "Its command is above: run it on the PC to see the error, or tell a session the task's name.", purpose: t.purpose) }
                     }
                 }
                 Section("On the PC" + (r.pc.map { ", as of " + Self.time($0.at) } ?? "")) {
                     if let pc = r.pc {
-                        ForEach(pc.tasks, id: \.self) { t in link(t.name, "Last \(t.last): \(t.result). Next \(t.next)", t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle", source: t.runs, next: nil) }
-                        ForEach(pc.flows, id: \.self) { f in link(f.name, "Board flow. Last \(f.last). Next in \(f.next)", "gearshape", source: f.saved.map { "Last made: " + $0 } ?? "A board flow in jarvis-os (it has not saved a file yet)", next: nil) }
+                        ForEach(pc.tasks, id: \.self) { t in link(t.name, "Last \(t.last): \(t.result). Next \(t.next)", t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle", source: t.runs, next: nil, purpose: t.purpose) }
+                        ForEach(pc.flows, id: \.self) { f in link(f.name, "Board flow. Last \(f.last). Next in \(f.next)", "gearshape", source: f.saved.map { "Last made: " + $0 } ?? "A board flow in jarvis-os (it has not saved a file yet)", next: nil, purpose: f.purpose, wont: f.wont) }
                     } else {
                         Text("The PC has not posted its list yet. It does every 30 minutes while the board runs.").foregroundStyle(.secondary)
                     }
                 }
                 Section("On the server, last 7 days") {
-                    ForEach(r.server, id: \.self) { j in link(j.job, "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack", source: j.source, next: nil, button: j.button) }
+                    ForEach(r.server, id: \.self) { j in link(j.job, "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack", source: j.source, next: nil, button: j.button, purpose: j.purpose, wont: j.wont) }
                 }
             } else if error == nil { Section { ProgressView("Reading the routines") } }
         }
@@ -331,8 +381,31 @@ struct ControlRoutinesView: View {
         .task { await load() }
     }
 
-    private func link(_ name: String, _ detail: String, _ symbol: String, source: String?, next: String?, button: String? = nil) -> some View {
-        NavigationLink { ControlRoutineDetail(model: model, name: name, detail: detail, source: source, next: next, button: button) } label: { row(name, detail, symbol) }
+    private func link(_ name: String, _ detail: String, _ symbol: String, source: String?, next: String?, button: String? = nil, purpose: String? = nil, wont: String? = nil) -> some View {
+        NavigationLink { ControlRoutineDetail(model: model, name: name, detail: detail, source: source, next: next, button: button, purpose: purpose, wont: wont) } label: { row(name, detail, symbol) }
+    }
+
+    /// One loop's last proof of life; past its expected gap it says "late" in words (never colour alone).
+    private func beat(_ name: String, _ iso: String?, stale: Double) -> some View {
+        let d = iso.flatMap { (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0)) ?? (try? Date.ISO8601FormatStyle().parse($0)) ?? Self.local($0) }
+        let late = d.map { Date().timeIntervalSince($0) > stale } ?? true
+        let rel = RelativeDateTimeFormatter(); rel.unitsStyle = .short
+        return Label(name + ": " + (d.map { rel.localizedString(for: $0, relativeTo: Date()) + (late ? ", late" : "") } ?? "never seen"),
+                     systemImage: late ? "exclamationmark.triangle" : "heart.fill").font(.footnote)
+    }
+
+    /// The PC writes local time with no zone ("2026-12-03T07:38:22").
+    static func local(_ s: String) -> Date? {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"; f.timeZone = TimeZone(identifier: "America/Los_Angeles"); return f.date(from: s)
+    }
+
+    private func ranToday(_ r: Control.Routines) -> Int {
+        let cal = Calendar.current
+        let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let server = r.server.filter { (try? iso.parse($0.last)).map { cal.isDateInToday($0) } ?? false }.count
+        let pcf = DateFormatter(); pcf.dateFormat = "M/d/yyyy h:mm:ss a"; pcf.locale = Locale(identifier: "en_US_POSIX")
+        let pc = (r.pc?.tasks ?? []).filter { pcf.date(from: $0.last).map { cal.isDateInToday($0) } ?? false }.count
+        return server + pc
     }
 
     private func row(_ name: String, _ detail: String, _ symbol: String) -> some View {
@@ -359,6 +432,7 @@ struct ControlRoutineDetail: View {
     let model: AppModel
     let name: String, detail: String
     let source: String?, next: String?, button: String?
+    var purpose: String? = nil, wont: String? = nil
     @State private var note: String?
     @State private var busy = false
     @State private var cost: String?
@@ -366,6 +440,10 @@ struct ControlRoutineDetail: View {
 
     var body: some View {
         List {
+            Section("What it is for") {
+                Text(purpose ?? "Not written yet. Its source below says where to look.").foregroundStyle(purpose == nil ? .secondary : .primary)
+                if let wont { Label("Will not: " + wont, systemImage: "hand.raised").font(.footnote) }
+            }
             Section("Last run") { Text(detail).textSelection(.enabled) }
             Section("Where it comes from") {
                 Text(source ?? "Not recorded: the PC has not posted this yet. It does every 30 minutes.").font(.footnote.monospaced()).textSelection(.enabled)

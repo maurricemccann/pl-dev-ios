@@ -69,6 +69,7 @@ import SwiftUI
         let history = messages.map { ["role": $0.you ? "user" : "assistant", "content": $0.text] }
         messages.append(Msg(you: true, text: q)); messages.append(Msg(you: false, text: ""))
         busy = true; started = Date()
+        stopVoice()
         task = Task {
             defer { busy = false }
             do {
@@ -79,15 +80,22 @@ import SwiftUI
                     let r = o["result"] as? [String: Any]
                     let reply = "\u{2192} \((o["label"] as? String) ?? "V.A.U.L.T.") \u{00B7} \((o["why"] as? String) ?? "")\n\n\((r?["text"] as? String) ?? "")"
                     messages[messages.count - 1].text = reply
-                    await say((r?["text"] as? String) ?? "")
+                    var spoken = 0
+                    speakReady((r?["text"] as? String) ?? "", &spoken, final: true)
                 } else {
-                    var acc = ""
-                    for try await ch in try await stream(q, history) { acc.append(ch); messages[messages.count - 1].text = acc }
-                    await say(acc)
+                    var acc = "", spoken = 0
+                    for try await ch in try await stream(q, history) {
+                        acc.append(ch); messages[messages.count - 1].text = acc
+                        if ".!?\n".contains(ch) { speakReady(acc, &spoken, final: false) }   // speak each sentence as it lands
+                    }
+                    speakReady(acc, &spoken, final: true)
                 }
                 await refresh()
             } catch is CancellationError {
                 if messages.last?.text.isEmpty == true { messages.removeLast() }
+            } catch let e as URLError where e.code == .timedOut {
+                // the desk answered the door but its brain sent nothing for two minutes: say that, not "asleep"
+                messages[messages.count - 1].text += (messages[messages.count - 1].text.isEmpty ? "" : "\n\n") + "Nothing came for two minutes, so I stopped. The desk is up; its brain did not answer. Try again, or pick another brain."
             } catch {
                 online = false
                 messages[messages.count - 1].text = "The desk is asleep: your machine is off, or this phone is off Tailscale."
@@ -95,7 +103,7 @@ import SwiftUI
         }
     }
 
-    func stop() { task?.cancel() }
+    func stop() { task?.cancel(); stopVoice() }
 
     private func stream(_ q: String, _ history: [[String: String]]) async throws -> AsyncCharacterSequence<URLSession.AsyncBytes> {
         guard let cfg = model.config else { throw Console.Problem.notSetUp }
@@ -125,20 +133,57 @@ import SwiftUI
         if let why { note = why } else { recording = true }
     }
 
-    private func say(_ text: String) async {
-        guard speak, !text.isEmpty, let http = model.http else { return }
-        guard let d = try? await http.send(RequestPlan(origin: "board", method: "POST", path: "api/tts", headers: ["content-type": "application/json"],
-                                                       body: try JSONSerialization.data(withJSONObject: ["text": String(text.prefix(1500))])), idempotent: false, timeout: 30, cache: false) else { return }
-        try? PLAudio.speaking()
-        player = try? AVAudioPlayer(data: d)
-        player?.isMeteringEnabled = true
-        player?.play()
-        guard let length = player?.duration else { return }
-        voiceOn = true
-        Task { [weak self] in   // its own task: the chat is free to take the next message while the voice plays
-            try? await Task.sleep(for: .seconds(length + 0.3))
-            if self?.player?.isPlaying != true { self?.voiceOn = false }
+    private var voiceGen = 0
+    private var voiceLine: [Task<Data?, Never>] = []
+    private var voicePump: Task<Void, Never>?
+
+    /// Hand every finished sentence since `spoken` to the voice (one at a time, in order); the rest waits for more text.
+    /// A sentence ends at . ! ? or a line break once it is at least 18 characters, so "e.g." and "12.3" do not cut it.
+    private func speakReady(_ full: String, _ spoken: inout Int, final: Bool) {
+        guard speak else { spoken = full.count; return }
+        let rest = String(full.dropFirst(spoken))
+        var cut = 0, i = 0
+        for ch in rest {
+            i += 1
+            if ".!?\n".contains(ch), i - cut >= 18 {
+                let piece = String(rest.dropFirst(cut).prefix(i - cut))
+                enqueueVoice(piece); cut = i
+            }
         }
+        if final, cut < rest.count { enqueueVoice(String(rest.dropFirst(cut))) ; cut = rest.count }
+        spoken += cut
+    }
+
+    private func enqueueVoice(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let http = model.http else { return }
+        // fetch now, so the next sentence is ready while this one plays
+        voiceLine.append(Task { try? await http.send(RequestPlan(origin: "board", method: "POST", path: "api/tts", headers: ["content-type": "application/json"],
+                                                               body: try JSONSerialization.data(withJSONObject: ["text": String(t.prefix(1500))])), idempotent: false, timeout: 30, cache: false) })
+        guard voicePump == nil else { return }
+        let gen = voiceGen
+        voicePump = Task { [weak self] in
+            while let self, gen == self.voiceGen, !self.voiceLine.isEmpty {
+                let next = self.voiceLine.removeFirst()
+                guard let d = await next.value, gen == self.voiceGen else { continue }
+                try? PLAudio.speaking()
+                self.player = try? AVAudioPlayer(data: d)
+                self.player?.isMeteringEnabled = true
+                self.player?.play()
+                self.voiceOn = true
+                try? await Task.sleep(for: .seconds((self.player?.duration ?? 0) + 0.15))
+            }
+            self?.voiceOn = false
+            self?.voicePump = nil
+        }
+    }
+
+    /// Stop talking now: the playing sentence and every queued one (a tap on the star, Stop, or a new message).
+    func stopVoice() {
+        voiceGen += 1
+        voiceLine.forEach { $0.cancel() }; voiceLine = []
+        voicePump?.cancel(); voicePump = nil
+        player?.stop(); voiceOn = false
     }
 
     /// The loudness of the audio really playing now, 0 to 1 (the player's own meter, read at the playback position).
@@ -215,8 +260,11 @@ struct JarvisView: View {
                     .shadow(color: accent.opacity(0.8 * v), radius: 10 * v)
                     .animation(reduceMotion ? nil : .spring(response: 0.12, dampingFraction: 0.6), value: v)
             }
-            .frame(width: 28, height: 28)
-            .accessibilityLabel(j.voiceOn ? "Jarvis is speaking" : "Jarvis")
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .onTapGesture { if j.voiceOn { j.stopVoice() } }
+            .accessibilityLabel(j.voiceOn ? "Jarvis is speaking. Tap to stop." : "Jarvis")
+            .accessibilityAddTraits(j.voiceOn ? .isButton : [])
             Spacer()
             HStack(spacing: 5) {
                 Circle().fill(j.online == true ? amber : dim).frame(width: 6, height: 6)
@@ -243,11 +291,28 @@ struct JarvisView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) { Text("\u{273B}").foregroundStyle(accent); Text("Jarvis \u{2014} local fleet terminal") }
             Text(j.tagline).font(Font.pl(size: 12, design: .monospaced)).foregroundStyle(dim)
+            // what is ready, in words and a dot (never colour alone): the desk, the voice, the mic (NuOrb/video 2 pills, his pick 12-03)
+            HStack(spacing: 6) {
+                pill("desk", j.online == true ? "present" : j.online == nil ? "waking" : "asleep", j.online == true)
+                pill("voice", j.voiceOn ? "speaking" : j.speak ? "on" : "off", j.speak)
+                pill("mic", j.recording ? "listening" : "ready", true)
+            }
             (Text("brain: ").foregroundStyle(dim) + Text(j.brains.first { $0.key == j.brain }?.label ?? "\u{25C6} Conductor").foregroundStyle(amber)).font(Font.pl(size: 11, design: .monospaced))
         }
         .padding(12)
         .background(accent.opacity(0.05), in: RoundedRectangle(cornerRadius: 10 * PLStyle.radius, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 10 * PLStyle.radius, style: .continuous).strokeBorder(accent.opacity(0.33), lineWidth: 1) }
+    }
+
+    private func pill(_ name: String, _ state: String, _ good: Bool) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(good ? amber : dim).frame(width: 5, height: 5)
+            Text(name + " " + state).font(Font.pl(size: 11, design: .monospaced)).textCase(.uppercase).tracking(1)
+        }
+        .foregroundStyle(good ? amber : dim)
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .overlay { Capsule().strokeBorder((good ? amber : dim).opacity(0.4), lineWidth: 1) }
+        .accessibilityElement(children: .combine)
     }
 
     private func fold(_ title: String, _ open: Binding<Bool>, @ViewBuilder _ content: () -> some View) -> some View {
