@@ -15,6 +15,14 @@ import SwiftUI
         let created: String; let finished: String?; let proof: String?; let output: String?
     }
     struct Runs: Decodable { let runs: [Run] }
+    /// Every scheduled routine, from its real run record (the routine list, his pick 12-03).
+    struct Routines: Decodable {
+        struct Job: Decodable, Hashable { let job: String; let runs: Int; let last: String; let result: String? }
+        struct Task: Decodable, Hashable { let name: String; let next: String; let last: String; let result: String }
+        struct Flow: Decodable, Hashable { let name: String; let last: String; let next: String }
+        struct PC: Decodable { let at: String; let tasks: [Task]; let flows: [Flow] }
+        let server: [Job]; let pc: PC?
+    }
     struct One: Decodable { let run: Run }
     struct Started: Decodable { let ok: Bool; let id: String?; let error: String?; let state: String? }
 
@@ -181,6 +189,11 @@ struct ControlBoard: View {
                     }
                 }
             }
+            Section {
+                NavigationLink { ControlRoutinesView(model: model) } label: {
+                    Label("Scheduled routines: every timed job, with its last run", systemImage: "calendar.badge.clock").frame(minHeight: 44)
+                }
+            }
             if loaded && runs.isEmpty && error == nil {
                 Section { Text("Nothing has run in the last seven days. Start one from Buttons.").foregroundStyle(.secondary) }
             }
@@ -256,5 +269,59 @@ struct ControlRunView: View {
     private func load() async {
         do { run = try await Control.get("api/pldev/runs", Control.One.self, query: ["id": id], model: model).run }
         catch { self.error = "This card could not be read. Pull to try again." }
+    }
+}
+
+/// Every timed job in the house, from its real run record: the server's jobs from their own log (last 7 days),
+/// the PC's scheduled tasks and board flows as the PC last posted them (every 30 minutes).
+struct ControlRoutinesView: View {
+    let model: AppModel
+    @State private var r: Control.Routines?
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) } }
+            if let r {
+                let failing = (r.pc?.tasks ?? []).filter { $0.result.hasPrefix("failed") }
+                if !failing.isEmpty {
+                    Section("Needs a look") {
+                        ForEach(failing, id: \.self) { t in row(t.name, "Last run \(t.last): \(t.result)", "exclamationmark.triangle") }
+                    }
+                }
+                Section("On the PC" + (r.pc.map { ", as of " + Self.time($0.at) } ?? "")) {
+                    if let pc = r.pc {
+                        ForEach(pc.tasks, id: \.self) { t in row(t.name, "Last \(t.last): \(t.result). Next \(t.next)", t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle") }
+                        ForEach(pc.flows, id: \.self) { f in row(f.name, "Board flow. Last \(f.last). Next in \(f.next)", "gearshape") }
+                    } else {
+                        Text("The PC has not posted its list yet. It does every 30 minutes while the board runs.").foregroundStyle(.secondary)
+                    }
+                }
+                Section("On the server, last 7 days") {
+                    ForEach(r.server, id: \.self) { j in row(j.job, "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack") }
+                }
+            } else if error == nil { Section { ProgressView("Reading the routines") } }
+        }
+        .navigationTitle("Routines").navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task { await load() }
+    }
+
+    private func row(_ name: String, _ detail: String, _ symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name)
+            Label(detail, systemImage: symbol).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+        }.frame(minHeight: 44, alignment: .leading)
+    }
+
+    static func time(_ iso: String) -> String {
+        let f = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        if let d = (try? f.parse(iso)) ?? (try? Date.ISO8601FormatStyle().parse(iso)) { return d.formatted(date: .abbreviated, time: .shortened) }
+        return iso   // the PC's local time has no zone: shown as written
+    }
+
+    private func load() async {
+        do { r = try await Control.get("api/pldev/runs/routines", Control.Routines.self, model: model); error = nil }
+        catch { self.error = "The routines could not be read: the console did not answer. Pull to try again." }
     }
 }
