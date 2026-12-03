@@ -282,14 +282,7 @@ struct JarvisView: View {
             let ph = t.date.timeIntervalSinceReferenceDate
             let v: Double = j.voiceOn ? j.level() : j.busy ? 0.3 + 0.2 * sin(ph * 2.5) : j.recording ? 0.45 + 0.35 * abs(sin(ph * 5)) : 0.15
             HStack(spacing: 10) {
-                ZStack {
-                    Circle().stroke(accent.opacity(0.25 + 0.4 * v), lineWidth: 1).frame(width: d * 1.3, height: d * 1.3)
-                    Circle().fill(RadialGradient(colors: [accent.opacity(0.55 + 0.45 * v), accent.opacity(0.12), .clear], center: .center, startRadius: 1, endRadius: d / 2))
-                        .frame(width: d, height: d)
-                        .scaleEffect(reduceMotion ? 1 : 1 + 0.18 * v)
-                        .shadow(color: accent.opacity(0.7 * v), radius: 16 * v)
-                }
-                .frame(width: d * 1.3, height: d * 1.3)
+                ArcReactor(level: v, phase: ph, size: d * 1.3, reduceMotion: reduceMotion)
                 if !big { Text(state).font(Font.pl(size: 10, design: .monospaced)).textCase(.uppercase).tracking(1.5).foregroundStyle(dim) }
             }
             .overlay(alignment: .bottom) { if big { Text(state).font(Font.pl(size: 11, design: .monospaced)).textCase(.uppercase).tracking(2).foregroundStyle(dim).offset(y: 24) } }

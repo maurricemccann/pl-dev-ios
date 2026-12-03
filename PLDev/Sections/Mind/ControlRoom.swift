@@ -331,7 +331,7 @@ struct ControlBoard: View {
             ForEach(lanes, id: \.0) { lane in
                 Section(lane.0) {
                     ForEach(lane.1) { r in
-                        NavigationLink(value: r) {
+                        NavigationLink { ControlRunView(model: model, id: r.id) } label: {   // not a value link: see MindRow (12-03)
                             let (w, s) = Control.words(r.state, where: r.where_)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(r.label)
@@ -352,7 +352,6 @@ struct ControlBoard: View {
             }
             if !loaded { Section { ProgressView("Reading the board") } }
         }
-        .navigationDestination(for: Control.Run.self) { ControlRunView(model: model, id: $0.id) }
         .refreshable { await load() }
         .task {   // while anything is moving, look again every 5 seconds
             await load()

@@ -123,10 +123,14 @@ struct JarvisHome: View {
                 .onChange(of: room) { _, r in if barAt != r { withAnimation(.snappy) { barAt = r } } }
                 // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
                 if room == .today {
+                    HStack(spacing: 12) {   // Jarvis's face on Today (his pick 12-03), still at rest; it moves in Ask
+                        ArcReactor(level: pcUp == false ? 0 : 0.2, phase: 0, size: 44)
+                        CircuitTrace()
+                    }.padding(.horizontal)
                     // the PC answering is read from the meters; a dead PC is said as that, never as "nothing waits" (his pick 12-03)
                     Text(greeting + (pcUp == false ? " The PC is not answering: asleep, or Tailscale is off."
                                      : waiting.map { $0 == 0 ? " Nothing waits for you." : " \($0) \($0 == 1 ? "thing waits" : "things wait") for you." } ?? ""))
-                        .font(Font.pl(.caption)).foregroundStyle(pcUp == false ? PLTone.bad : .secondary).padding(.horizontal)
+                        .font(Font.pl(.caption, design: .monospaced)).foregroundStyle(pcUp == false ? PLTone.bad : .secondary).padding(.horizontal)
                     JarvisMeters(model: model, pcUp: $pcUp).padding(.horizontal).padding(.bottom, 4)
                 }
             }.padding(.top, 6)
@@ -139,7 +143,6 @@ struct JarvisHome: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
-        .navigationDestination(for: Mind.Meta.self) { MindNoteView(model: model, path: $0.path) }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .navigationTitle("Jarvis")
         .navigationBarTitleDisplayMode(.inline)

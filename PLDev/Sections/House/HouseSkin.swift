@@ -18,6 +18,7 @@ enum PLOS {
     static let warn = Color(hex: 0xb07d2a)
     static let danger = Color(hex: 0xc0392b)
     static let philosophy = Color(hex: 0x9b72cf)
+    static let reactor = Color(hex: 0x3ec8ff)   // Jarvis's arc reactor (his pick 12-03); the PC board's --reactor is the same
     static var radius: CGFloat { 18 * PLStyle.radius }
     /// pl-os ModerationPanel PLATFORM_COLORS: every draft wears its platform's colour.
     static func platform(_ p: String?) -> Color {

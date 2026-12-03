@@ -85,7 +85,6 @@ struct MindHome: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
-        .navigationDestination(for: Mind.Meta.self) { MindNoteView(model: model, path: $0.path) }
         .navigationTitle("The Second Mind")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -107,7 +106,8 @@ struct MindSourceLine: View {
 struct MindRow: View {
     let m: Mind.Meta
     var body: some View {
-        NavigationLink(value: m) {
+        // a destination, not a value: the home stack's path is [String], so a value link highlighted and opened nothing (12-03)
+        NavigationLink { MindNoteView(model: AppModel.shared, path: m.path) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(m.title).font(.body.weight(.medium)).lineLimit(2)
                 if let s = m.snippet ?? m.line, !s.isEmpty { Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
@@ -128,6 +128,15 @@ struct MindToday: View {
         UserDefaults.standard.set(ISO8601DateFormatter().string(from: Date()), forKey: key)
         return prev
     }()
+    /// Commits newest first, each keeping only the notes no newer commit already lists; commits left empty are dropped.
+    static func firstSeen(_ commits: [Mind.Commit]) -> [(Mind.Commit, [Mind.Meta])] {
+        var seen = Set<String>()
+        return commits.compactMap { c in
+            let fresh = (c.notes ?? []).filter { seen.insert($0.path).inserted }
+            return fresh.isEmpty ? nil : (c, fresh)
+        }
+    }
+
     var body: some View {
         Loaded(load: {
             // what changed since he last looked (his pick 12-03): he sleeps by day, so "midnight" cut his night in half
@@ -140,9 +149,10 @@ struct MindToday: View {
                 if t.commits.isEmpty {
                     ContentUnavailableView(MindToday.since == nil ? "Nothing new yet today" : "Nothing new since you last looked", systemImage: "moon.stars", description: Text("The mind changes when a session commits to the vault."))
                 }
-                ForEach(t.commits) { c in
+                // each note once, under its newest change (his 12-03: NEXT SESSION showed once per commit that touched it)
+                ForEach(MindToday.firstSeen(t.commits), id: \.0.id) { c, notes in
                     Section {
-                        ForEach(c.notes ?? []) { MindRow(m: $0) }
+                        ForEach(notes) { MindRow(m: $0) }
                     } header: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.line).textCase(nil).font(.subheadline).foregroundStyle(.primary)
