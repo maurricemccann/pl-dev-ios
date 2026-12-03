@@ -69,7 +69,8 @@ struct JarvisHome: View {
     @State private var room: JarvisRoom = JarvisHome.start
     @State private var mindTab: MindTab = .buttons   // ControlButtons asks for .board after a start; that moves the room
     @State private var waiting: Int?
-    @State private var barAt: JarvisRoom?   // the tab row's scroll position, bound to the room so it stays on his pick
+    @State private var barAt: JarvisRoom?
+    @State private var pcUp: Bool?          // set by the meters' read of the PC; false = asleep or off Tailscale   // the tab row's scroll position, bound to the room so it stays on his pick
     @Namespace private var glass
 
     var body: some View {
@@ -121,8 +122,11 @@ struct JarvisHome: View {
                 .onChange(of: room) { _, r in if barAt != r { withAnimation(.snappy) { barAt = r } } }
                 // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
                 if room == .today {
-                    Text(greeting + (waiting.map { $0 == 0 ? " Nothing waits for you." : " \($0) \($0 == 1 ? "thing waits" : "things wait") for you." } ?? ""))   // nil only before the first read; Control.waiting reads a dead PC as empty
-                        .font(Font.pl(.caption)).foregroundStyle(.secondary).padding(.horizontal).padding(.bottom, 4)
+                    // the PC answering is read from the meters; a dead PC is said as that, never as "nothing waits" (his pick 12-03)
+                    Text(greeting + (pcUp == false ? " The PC is not answering: asleep, or Tailscale is off."
+                                     : waiting.map { $0 == 0 ? " Nothing waits for you." : " \($0) \($0 == 1 ? "thing waits" : "things wait") for you." } ?? ""))
+                        .font(Font.pl(.caption)).foregroundStyle(pcUp == false ? PLTone.bad : .secondary).padding(.horizontal)
+                    JarvisMeters(model: model, pcUp: $pcUp).padding(.horizontal).padding(.bottom, 4)
                 }
             }.padding(.top, 6)
         }
@@ -158,6 +162,72 @@ extension JarvisHome {
         let part = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
         return part + (name.isEmpty ? "." : ", \(name).")
     }
+}
+
+/// What the house is spending, the Phonebox way (video "7 Free AI Tools", 12-03): plan week and 5-hour use with where the
+/// week is heading, the Console credit with how long it lasts at this week's rate, and the live Claude sessions. All read
+/// from PL Call's `pcstats` (the PC's own records, nothing estimated but the two forecasts, which say they are forecasts).
+/// Tapping opens Performance, where every number has its source.
+struct JarvisMeters: View {
+    let model: AppModel
+    @Binding var pcUp: Bool?
+    private struct Reply: Decodable { let claude: PerformancePage.ClaudeUse?; let sessions: Int? }
+    @State private var r: Reply?
+
+    var body: some View {
+        NavigationLink { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                if let r {
+                    if let w = r.claude?.week, let pct = w.pct { line("Plan week \(Int(pct))%", pace(pct, w.resets)) }
+                    if let f = r.claude?.five, let pct = f.pct { line("5-hour \(Int(pct))%", nil) }
+                    if let c = r.claude?.console, let left = c.credit_left { line(String(format: "Console $%.2f left", left), lasts(left, c.spent_7d, c.expires)) }
+                    if let n = r.sessions { line("\(n) Claude \(n == 1 ? "session" : "sessions") live", nil) }
+                } else if pcUp == false {
+                    Text("Usage is read from the PC; it will show when the PC answers.").foregroundStyle(.secondary)
+                } else { ProgressView().controlSize(.small) }
+            }
+            .font(Font.pl(.caption, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Performance")
+        .task { while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(60)) } }
+    }
+
+    private func line(_ a: String, _ b: String?) -> some View {
+        HStack(spacing: 6) { Text(a); if let b { Text("· " + b).foregroundStyle(.secondary) } }.lineLimit(1).minimumScaleFactor(0.8)
+    }
+
+    private func load() async {
+        guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty, model.config?.origins["call"] != nil else { pcUp = false; return }
+        do {
+            let d = try await http.send(RequestPlan(origin: "call", path: "pcstats"), extraHeaders: ["X-Call-Key": key], timeout: 12, cache: false)
+            r = try JSONDecoder().decode(Reply.self, from: d); pcUp = true
+        } catch { pcUp = false }
+    }
+
+    /// Where the week lands at this pace: used so far over the share of the week gone (forecast, said as one).
+    private func pace(_ pct: Double, _ resets: String?) -> String? {
+        guard let resets, let end = ISO8601DateFormatter.withFractions.date(from: resets) ?? ISO8601DateFormatter().date(from: resets) else { return nil }
+        let gone = 1 - end.timeIntervalSinceNow / (7 * 86400)
+        guard gone > 0.05, gone <= 1 else { return nil }
+        return "on pace for \(Int(min(pct / gone, 999)))% by reset"
+    }
+
+    /// How long the credit lasts at this week's spend, or that it outlasts its expiry.
+    private func lasts(_ left: Double, _ spent7: Double?, _ expires: String?) -> String? {
+        let exp = expires.flatMap { ISO8601DateFormatter().date(from: $0) }
+        guard let spent7, spent7 > 0 else { return exp.map { "expires " + $0.formatted(.dateTime.month(.abbreviated).day()) } }
+        let days = left / (spent7 / 7)
+        if let exp, Date.now.addingTimeInterval(days * 86400) > exp { return "outlasts its \(exp.formatted(.dateTime.month(.abbreviated).day())) expiry at this rate" }
+        return "about \(Int(days)) days at this week's rate"
+    }
+}
+
+private extension ISO8601DateFormatter {
+    static let withFractions: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 }
 
 struct JarvisStanding: View {
