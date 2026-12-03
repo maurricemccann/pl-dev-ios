@@ -69,6 +69,8 @@ struct JarvisHome: View {
     @State private var room: JarvisRoom = JarvisHome.start
     @State private var mindTab: MindTab = .buttons   // ControlButtons asks for .board after a start; that moves the room
     @State private var waiting: Int?
+    @State private var barAt: JarvisRoom?   // the tab row's scroll position, bound to the room so it stays on his pick
+    @Namespace private var glass
 
     var body: some View {
         Group {
@@ -87,26 +89,42 @@ struct JarvisHome: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 // nine rooms do not fit a segmented control: one scrolling row, 44 pt each, what waits counted on Approvals
-                ScrollViewReader { bar in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
+                // Liquid Glass (his ask 12-03): one glass strip, the chosen room a tinted glass capsule that morphs between tabs.
+                // The row's position is bound to the room (scrollPosition), so it stays on the tab he chose after any redraw;
+                // the old scrollTo-on-change lost it whenever the room's content rebuilt the bar.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 4) {
                             ForEach(JarvisRoom.allCases) { r in
-                                SwiftUI.Button { room = r } label: {
+                                SwiftUI.Button { withAnimation(.snappy) { room = r; barAt = r } } label: {
                                     Text(r == .approvals && (waiting ?? 0) > 0 ? "Approvals · \(waiting!)" : r.title)
-                                        .font(Font.pl(.subheadline)).padding(.horizontal, 14).frame(minHeight: 44)
-                                        .background(Capsule().fill(room == r ? Color.primary.opacity(0.14) : .clear))
-                                }.buttonStyle(.plain).id(r)
+                                        .font(Font.pl(.subheadline, weight: room == r ? .semibold : .regular))
+                                        .foregroundStyle(room == r ? .primary : .secondary)
+                                        .padding(.horizontal, 14).frame(minHeight: 44)
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .glassEffect(room == r ? .regular.tint(PLOS.gold.opacity(0.25)).interactive() : .identity, in: Capsule())
+                                .glassEffectID(r == room ? "on" : r.rawValue, in: glass)
+                                .accessibilityAddTraits(room == r ? .isSelected : [])
+                                .id(r)
                             }
-                        }.padding(.horizontal)
+                        }
+                        .padding(4)
+                        .scrollTargetLayout()
                     }
-                    .onChange(of: room) { _, r in withAnimation { bar.scrollTo(r, anchor: .center) } }
+                    .glassEffect(.regular, in: Capsule())
+                    .padding(.horizontal)
                 }
+                .scrollPosition(id: $barAt, anchor: .center)
+                .onAppear { barAt = room }
+                .onChange(of: room) { _, r in if barAt != r { withAnimation(.snappy) { barAt = r } } }
                 // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
                 if room == .today {
                     Text(greeting + (waiting.map { $0 == 0 ? " Nothing waits for you." : " \($0) \($0 == 1 ? "thing waits" : "things wait") for you." } ?? ""))   // nil only before the first read; Control.waiting reads a dead PC as empty
                         .font(Font.pl(.caption)).foregroundStyle(.secondary).padding(.horizontal).padding(.bottom, 4)
                 }
-            }.padding(.top, 6).background(.bar)
+            }.padding(.top, 6)
         }
         .onChange(of: mindTab) { _, t in if t == .board { room = .board; mindTab = .buttons } }
         .task {   // the count on Approvals and the greeting line, every 30 s while Jarvis is open
