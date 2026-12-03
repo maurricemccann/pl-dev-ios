@@ -7,6 +7,12 @@ import Charts
 struct HomeDashboard: View {
     let model: AppModel
     @State private var pc: PCStats?
+    @State private var remote: BackendTemplate?
+    /// his Remote Desktop tile from Services (its own saved sign-in), or a fresh one if he removed it
+    private static var remoteDesktop: BackendTemplate? {
+        BackendStore.shared.tiles.first { $0.allowedHosts.contains { $0.hasSuffix("remotedesktop.google.com") } && $0.isReady }
+            ?? BackendTemplates.template(for: "https://remotedesktop.google.com/access", title: "Remote Desktop")
+    }
     @State private var pcFailed = false
     @State private var house: HouseGlanceNumbers?
 
@@ -39,7 +45,13 @@ struct HomeDashboard: View {
     var body: some View {
         VStack(spacing: 14) {
             if part == .machine {
+                // a tap on the PC card opens Chrome Remote Desktop in PL DEV's web view (his ask 12-03)
                 pcCard
+                    .contentShape(Rectangle())
+                    .onTapGesture { remote = Self.remoteDesktop }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens Remote Desktop to this PC")
+                    .fullScreenCover(item: $remote) { BackendWebScreen(template: $0) }
                 cyberdeckCard
             } else {
                 nowLine
