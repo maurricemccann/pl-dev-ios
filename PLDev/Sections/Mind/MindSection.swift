@@ -122,14 +122,23 @@ struct MindRow: View {
 
 struct MindToday: View {
     let model: AppModel
+    /// The last look before this launch, read once, so a pull to refresh does not empty the list.
+    static let since: String? = {
+        let key = "pldev.mind.lastLook", prev = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.set(ISO8601DateFormatter().string(from: Date()), forKey: key)
+        return prev
+    }()
     var body: some View {
-        Loaded(load: { try await Mind.get("today", Mind.Today.self, model: model) }) { pair, _ in
+        Loaded(load: {
+            // what changed since he last looked (his pick 12-03): he sleeps by day, so "midnight" cut his night in half
+            try await Mind.get("today", Mind.Today.self, query: MindToday.since.map { ["since": $0] } ?? [:], model: model)
+        }) { pair, _ in
             let (t, src) = pair
             List {
                 Section { MindSourceLine(source: src) }
                 MindBringBack(model: model)
                 if t.commits.isEmpty {
-                    ContentUnavailableView("Nothing new yet today", systemImage: "moon.stars", description: Text("The mind changes when a session commits to the vault."))
+                    ContentUnavailableView(MindToday.since == nil ? "Nothing new yet today" : "Nothing new since you last looked", systemImage: "moon.stars", description: Text("The mind changes when a session commits to the vault."))
                 }
                 ForEach(t.commits) { c in
                     Section {

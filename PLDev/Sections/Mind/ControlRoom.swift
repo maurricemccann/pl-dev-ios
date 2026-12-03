@@ -8,8 +8,13 @@ import ActivityKit
     struct Button: Decodable, Identifiable, Hashable {
         let id: String; let label: String; let group: String; let place: String
         let makes: String; let reader: String; let input: String?; let asks: Bool?; let cost: String?
-        let touches: String?; let wont: String?
-        enum CodingKeys: String, CodingKey { case id, label, group, place = "where", makes, reader, input, asks, cost, touches, wont }
+        let touches: String?; let wont: String?; let last: String?
+        enum CodingKeys: String, CodingKey { case id, label, group, place = "where", makes, reader, input, asks, cost, touches, wont, last }
+        /// Started in the last 30 days. A quiet button fades (evaporation, his pick 12-03); it still works.
+        var quiet: Bool {
+            guard let last, let d = ISO8601DateFormatter().date(from: last) else { return true }
+            return Date().timeIntervalSince(d) > 30 * 86400
+        }
     }
     struct Buttons: Decodable { let buttons: [Button] }
     struct Run: Decodable, Identifiable, Hashable {
@@ -132,8 +137,9 @@ struct ControlButtons: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(b.label).font(.body)
                                 Text("Makes \(b.makes). Read by \(b.reader).").font(.footnote).foregroundStyle(.secondary)
-                                Text((b.place == "pc" ? "Runs on the PC" : "Runs on the server") + (b.cost.map { ". Costs \($0)" } ?? ". Free")).font(.caption2).foregroundStyle(.tertiary)
+                                Text((b.place == "pc" ? "Runs on the PC" : "Runs on the server") + (b.cost.map { ". Costs \($0)" } ?? ". Free") + (b.quiet ? ". Not used in 30 days" : "")).font(.caption2).foregroundStyle(.tertiary)
                             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                            .opacity(b.quiet ? 0.55 : 1)
                         }.buttonStyle(.plain)
                     }
                 }
