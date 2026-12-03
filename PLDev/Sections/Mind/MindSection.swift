@@ -48,7 +48,7 @@ import UserNotifications
 }
 
 enum MindTab: String, CaseIterable, Identifiable {
-    case today = "Today", rooms = "Rooms", search = "Search"
+    case today = "Today", rooms = "Rooms", search = "Search", buttons = "Buttons", board = "Board"
     var id: String { rawValue }
 }
 
@@ -62,6 +62,8 @@ struct MindHome: View {
             case .today: MindToday(model: model)
             case .rooms: MindRooms(model: model)
             case .search: MindSearch(model: model)
+            case .buttons: ControlButtons(model: model, tab: $tab)
+            case .board: ControlBoard(model: model)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
