@@ -127,6 +127,7 @@ struct MindToday: View {
             let (t, src) = pair
             List {
                 Section { MindSourceLine(source: src) }
+                MindBringBack(model: model)
                 if t.commits.isEmpty {
                     ContentUnavailableView("Nothing new yet today", systemImage: "moon.stars", description: Text("The mind changes when a session commits to the vault."))
                 }
@@ -141,6 +142,35 @@ struct MindToday: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// One older note of his, back in front of him today (his pick 12-03; Risko & Gilbert 2016: what is stored outside
+/// is remembered less, so the mind brings it back). PC only: when the PC is off the card stays away, never a guess.
+struct MindBringBack: View {
+    let model: AppModel
+    struct Back: Decodable { let day: String; let note: Note? }
+    struct Note: Decodable { let path: String; let title: String; let room: String; let excerpt: String }
+    @State private var back: Note?
+
+    var body: some View {
+        Group {
+            if let n = back {
+                Section("From your mind, a while back") {
+                    NavigationLink { MindNoteView(model: model, path: n.path) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(n.title).font(.headline)
+                            Text(n.excerpt).font(.subheadline).foregroundStyle(.secondary).lineLimit(5)
+                            Text(n.room + " · not opened in 30 days").font(.caption2).foregroundStyle(.tertiary)
+                        }.padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+        .task {
+            guard let http = model.http, let d = try? await http.send(RequestPlan(origin: "board", path: "api/mind/bringback"), timeout: 4, cache: false) else { return }
+            back = (try? JSONDecoder().decode(Back.self, from: d))?.note
         }
     }
 }
