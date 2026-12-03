@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 import UserNotifications
 
 /// Jarvis: the PC board (jarvis-os, the V.A.U.L.T.) in his pocket, over the "board" address in his config (his ask 12-02, S361:
@@ -8,12 +7,12 @@ import UserNotifications
 /// on his own network by his ruling; the address arrives from the config, never from this public repo.
 @MainActor enum JarvisSection: PLSection {
     static let manifest = SectionManifest(id: "jarvis", title: "Jarvis", symbol: "waveform.circle", needsKeys: [], needsOrigins: ["board"])
-    static func makeRoot(model: AppModel) -> AnyView { AnyView(JarvisView(model: model)) }
+    static func makeRoot(model: AppModel) -> AnyView { AnyView(JarvisHome(model: model)) }
     static func probes(model: AppModel) -> [ProbeModel.Item] { [] }
     static func settingsRows(model: AppModel) -> AnyView? { nil }
     static func notificationCategories() -> Set<UNNotificationCategory> { [] }   // the board already pushes through pl-cron
     static func handle(link: DeepLink, model: AppModel) -> Bool {
-        if case .section(_, let path, _) = link, let first = path.first, let room = JarvisRoom(rawValue: first) { JarvisView.start = room }
+        if case .section(_, let path, _) = link, let first = path.first, let room = JarvisRoom(rawValue: first) { JarvisHome.start = room }
         return true
     }
     static func refresh(model: AppModel) async -> SectionRefresh {
@@ -63,10 +62,10 @@ enum JarvisRoom: String, CaseIterable, Identifiable {
     }
 }
 
-struct JarvisView: View {
+struct JarvisHome: View {
     @MainActor static var start: JarvisRoom = .standing
     let model: AppModel
-    @State private var room: JarvisRoom = JarvisView.start
+    @State private var room: JarvisRoom = JarvisHome.start
 
     var body: some View {
         Group {
@@ -74,7 +73,7 @@ struct JarvisView: View {
             case .standing: JarvisStanding(model: model)
             case .inbox: JarvisInbox(model: model)
             case .approvals: JarvisApprovals(model: model)
-            case .ask: JarvisAsk(model: model)
+            case .ask: JarvisView(model: model)   // the House room's chat (conductor, brains, voice), never a second one
             case .tasks: JarvisTasks(model: model)
             }
         }
@@ -184,82 +183,6 @@ struct JarvisApprovals: View {
             }
             .sensoryFeedback(PLHaptic.commit, trigger: tick)
         }
-    }
-}
-
-// MARK: Ask: typed, or held to talk (the PC's whisper hears it); the answer can be heard back in the board's voice
-
-struct JarvisAsk: View {
-    let model: AppModel
-    @State private var prompt = ""
-    @State private var turns: [(String, String)] = []
-    @State private var busy = false
-    @State private var note: String?
-    @State private var recorder = PracticeRecorder()
-    @State private var player: AVAudioPlayer?
-
-    var body: some View {
-        List {
-            if turns.isEmpty { ContentUnavailableView("Ask the board", systemImage: "waveform", description: Text("It answers from the vault and the live Standing. Hold the mic to talk.")) }
-            ForEach(Array(turns.enumerated()), id: \.offset) { _, t in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(t.0).font(Font.pl(.subheadline)).foregroundStyle(.secondary)
-                    Text(t.1).font(Font.pl(.body)).plReading().textSelection(.enabled)
-                }
-                .contextMenu { Button("Hear it", systemImage: "speaker.wave.2") { Task { await speak(t.1) } } }
-            }
-            if busy { PLLoader().frame(maxWidth: .infinity) }
-            ResultLine(text: note)
-        }
-        .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 10) {
-                TextField("Ask Jarvis", text: $prompt, axis: .vertical).lineLimit(1...4).onSubmit { Task { await ask() } }
-                Image(systemName: recorder.recordingKey == nil ? "mic" : "mic.fill")
-                    .font(.title2).frame(width: 44, height: 44).contentShape(Rectangle())
-                    .foregroundStyle(recorder.recordingKey == nil ? Color.secondary : PLOS.danger)
-                    .accessibilityLabel("Hold to talk")
-                    .onLongPressGesture(minimumDuration: 0.2, maximumDistance: 60, perform: {}, onPressingChanged: { down in
-                        Task { if down { note = await recorder.start("jarvis") } else { await hear() } }
-                    })
-                Button { Task { await ask() } } label: { Image(systemName: "arrow.up.circle.fill").font(.title2) }
-                    .frame(width: 44, height: 44).disabled(prompt.trimmingCharacters(in: .whitespaces).isEmpty || busy)
-                    .accessibilityLabel("Send")
-            }
-            .padding(.horizontal).padding(.vertical, 8).background(.bar)
-        }
-        .sensoryFeedback(PLHaptic.success, trigger: turns.count)
-    }
-
-    private func hear() async {
-        guard let audio = recorder.stop() else { note = "Nothing was recorded."; return }
-        busy = true; defer { busy = false }
-        struct Heard: Decodable { let text: String?; let error: String? }
-        do {
-            let plan = RequestPlan(origin: "board", method: "POST", path: "api/stt", headers: ["Content-Type": "audio/mp4"], body: audio)
-            let h = try JSONDecoder().decode(Heard.self, from: try await Jarvis.raw(plan, model: model, timeout: 120))
-            recorder.discard()
-            guard let t = h.text, !t.isEmpty else { note = "Not heard. \(h.error ?? "The PC could not make out the words.")"; return }
-            prompt = t; await ask()
-        } catch { note = "Not heard. \(plainSentence(error))" }   // the take is kept, so holding again retries it
-    }
-
-    private func ask() async {
-        let q = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, !busy else { return }
-        busy = true; note = nil; defer { busy = false }
-        do {
-            let a = try await Jarvis.post("api/ask", ["prompt": q], Jarvis.Answer.self, model: model, timeout: 90)
-            if let t = a.text, !t.isEmpty { turns.append((q, t)); prompt = "" } else { note = "No answer. \(a.error ?? "The board said nothing.")" }
-        } catch { note = "No answer. \(plainSentence(error))" }
-    }
-
-    private func speak(_ text: String) async {
-        do {
-            let plan = RequestPlan(origin: "board", method: "POST", path: "api/tts", headers: ["Content-Type": "application/json"],
-                                   body: try JSONSerialization.data(withJSONObject: ["text": text]))
-            let wav = try await Jarvis.raw(plan, model: model, timeout: 90)
-            try PLAudio.speaking(); player = try AVAudioPlayer(data: wav); player?.play()
-        } catch { note = "Not played. \(plainSentence(error))" }
     }
 }
 
