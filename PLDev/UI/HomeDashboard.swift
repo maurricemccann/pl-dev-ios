@@ -296,6 +296,7 @@ struct HomeDashboard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(ThemeFeed.text("home.card.pc", "The PC")).plHand(20)
+                Image(systemName: "display").font(Font.pl(.caption)).foregroundStyle(.secondary).accessibilityHidden(true)   // shows the card opens Remote Desktop
                 Spacer()
                 if let at = pc?.thermal?.last?.date {
                     // the PC logs every 5 minutes: a reading over 10 minutes old is late, over 30 means the logger has stopped

@@ -219,7 +219,7 @@ struct ClaudeAsks: View {
                             HStack {
                                 SwiftUI.Button { answer(a, allow: true) } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }
                                     .buttonStyle(.borderedProminent)
-                                SwiftUI.Button(role: .destructive) { answer(a, allow: false) } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }
+                                SwiftUI.Button { answer(a, allow: false) } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }
                                     .buttonStyle(.bordered)
                             }.disabled(busy)
                         }.padding(.vertical, 4)
@@ -228,6 +228,7 @@ struct ClaudeAsks: View {
             }
         }
         .task { while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(5)) } }
+        .sensoryFeedback(.success, trigger: note)
     }
 
     private var key: String? { model.config?.key("call").flatMap { $0.isEmpty ? nil : $0 } }
@@ -289,7 +290,7 @@ struct ControlBoard: View {
                 }
             }
             if loaded && runs.isEmpty && error == nil {
-                Section { Text("Nothing has run in the last seven days. Start one from Buttons.").foregroundStyle(.secondary) }
+                Section { ContentUnavailableView("Nothing has run this week", systemImage: "tray", description: Text("Start one from Buttons.")) }
             }
             if !loaded { Section { ProgressView("Reading the board") } }
         }
@@ -328,6 +329,7 @@ struct ControlRunView: View {
     @State private var button: Control.Button?
     @State private var again = false
     @State private var startedNew = false
+    @State private var approved = 0   // bumps on a good Approve: the success haptic
 
     var body: some View {
         ScrollView {
@@ -350,7 +352,7 @@ struct ControlRunView: View {
                                 if let b = button { Text(Control.scope(b, question: r.input)).font(.footnote).foregroundStyle(.secondary) }
                                 SwiftUI.Button {
                                     stopping = true
-                                    Task { if let e = await Control.approve(r.id, model: model) { error = e }; await load(); stopping = false }
+                                    Task { if let e = await Control.approve(r.id, model: model) { error = e } else { approved += 1 }; await load(); stopping = false }
                                 } label: { Label("Approve this one action", systemImage: "checkmark.seal").frame(maxWidth: .infinity, minHeight: 44) }
                                 .buttonStyle(.borderedProminent).disabled(stopping)
                             }
@@ -383,6 +385,7 @@ struct ControlRunView: View {
         }
         .navigationTitle(run?.label ?? "Run").navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
+        .sensoryFeedback(.success, trigger: approved)
         .task { await load() }
     }
 
@@ -453,9 +456,9 @@ struct ControlRoutinesView: View {
     private func beat(_ name: String, _ iso: String?, stale: Double) -> some View {
         let d = iso.flatMap { (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0)) ?? (try? Date.ISO8601FormatStyle().parse($0)) ?? Self.local($0) }
         let late = d.map { Date().timeIntervalSince($0) > stale } ?? true
-        let rel = RelativeDateTimeFormatter(); rel.unitsStyle = .short
-        return Label(name + ": " + (d.map { rel.localizedString(for: $0, relativeTo: Date()) + (late ? ", late" : "") } ?? "never seen"),
-                     systemImage: late ? "exclamationmark.triangle" : "heart.fill").font(.footnote)
+        return Label {   // Text's relative style keeps the age ticking on its own
+            if let d { Text(name + ": ") + Text(d, style: .relative) + Text(" ago" + (late ? ", late" : "")) } else { Text(name + ": never seen") }
+        } icon: { Image(systemName: late ? "exclamationmark.triangle" : "heart.fill") }.font(.footnote)
     }
 
     /// The PC writes local time with no zone ("2026-12-03T07:38:22").

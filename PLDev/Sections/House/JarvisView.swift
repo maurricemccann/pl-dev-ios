@@ -293,8 +293,13 @@ struct JarvisView: View {
             Text(j.tagline).font(Font.pl(size: 12, design: .monospaced)).foregroundStyle(dim)
             // what is ready, in words and a dot (never colour alone): the desk, the voice, the mic (NuOrb/video 2 pills, his pick 12-03)
             HStack(spacing: 6) {
-                pill("desk", j.online == true ? "present" : j.online == nil ? "waking" : "asleep", j.online == true)
-                pill("voice", j.voiceOn ? "speaking" : j.speak ? "on" : "off", j.speak)
+                pill("desk", j.online == true ? (j.busy ? "thinking" : "present") : j.online == nil ? "waking" : "asleep", j.online == true)
+                if j.voiceOn {   // the visible way to stop the voice (the star tap is a shortcut nobody can see)
+                    Button { j.stopVoice() } label: { pill("voice", "speaking · stop", true) }
+                        .buttonStyle(.plain).accessibilityHint("Stops the voice")
+                } else {
+                    pill("voice", j.speak ? "on" : "off", j.speak)
+                }
                 pill("mic", j.recording ? "listening" : "ready", true)
             }
             (Text("brain: ").foregroundStyle(dim) + Text(j.brains.first { $0.key == j.brain }?.label ?? "\u{25C6} Conductor").foregroundStyle(amber)).font(Font.pl(size: 11, design: .monospaced))
@@ -307,7 +312,7 @@ struct JarvisView: View {
     private func pill(_ name: String, _ state: String, _ good: Bool) -> some View {
         HStack(spacing: 4) {
             Circle().fill(good ? amber : dim).frame(width: 5, height: 5)
-            Text(name + " " + state).font(Font.pl(size: 11, design: .monospaced)).textCase(.uppercase).tracking(1)
+            Text(name + " " + state).font(Font.pl(.caption2, design: .monospaced)).textCase(.uppercase).tracking(1)
         }
         .foregroundStyle(good ? amber : dim)
         .padding(.horizontal, 7).padding(.vertical, 3)
