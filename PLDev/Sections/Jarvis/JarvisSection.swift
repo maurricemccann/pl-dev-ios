@@ -36,7 +36,8 @@ enum JarvisRoom: String, CaseIterable, Identifiable {
     struct Standing: Decodable { let total: Int; let verdict: String?; let quarters: [Quarter] }
     struct Brief: Decodable {
         struct Next: Decodable { let text: String? }
-        struct Inbox: Decodable { let open: Int?; let titles: [String]? }
+        struct Inbox: Decodable { let open: Int?; let titles: [String]?; let items: [Item]?
+            struct Item: Decodable, Hashable { let title: String; let body: String? } }
         let standing: Standing; let next: Next?; let inbox: Inbox?
     }
     struct Approval: Decodable, Identifiable { let id: String; let description: String; let text: String?; let accept_label: String?; let reject_label: String?; let created_at: String? }
@@ -274,9 +275,21 @@ struct JarvisInbox: View {
     var body: some View {
         Loaded(load: { try await Jarvis.get("api/brief", Jarvis.Brief.self, model: model).inbox }) { inbox, _ in
             List {
-                let titles = inbox?.titles ?? []
-                if titles.isEmpty { ContentUnavailableView("Nothing escalated", systemImage: "tray", description: Text("When the board needs a session's judgement, it lands here.")) }
-                ForEach(titles, id: \.self) { Text($0).font(Font.pl(.subheadline)) }
+                // each escalation opens its whole entry (his 12-03: titles cut short that led nowhere)
+                let items = inbox?.items ?? (inbox?.titles ?? []).map { .init(title: $0, body: nil) }
+                if items.isEmpty { ContentUnavailableView("Nothing escalated", systemImage: "tray", description: Text("When the board needs a session's judgement, it lands here. A session reads and clears it.")) }
+                ForEach(items, id: \.self) { it in
+                    NavigationLink {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(it.title).font(Font.pl(.headline))
+                                Text(LocalizedStringKey(it.body ?? "The board sent only the title. The whole entry is in for-claude.md on the PC."))
+                                    .font(Font.pl(.body)).textSelection(.enabled)
+                                Text("A session reads this at its next open and clears it.").font(Font.pl(.caption)).foregroundStyle(.secondary)
+                            }.padding()
+                        }.navigationTitle("Inbox")
+                    } label: { Text(it.title).font(Font.pl(.subheadline)).lineLimit(3) }
+                }
             }
         }
     }
