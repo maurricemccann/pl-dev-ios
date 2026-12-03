@@ -82,14 +82,10 @@ struct MindSourceLine: View {
         switch source {
         case .pc: Label("Live from the PC", systemImage: "desktopcomputer").font(.footnote).foregroundStyle(.secondary)
         case .cloud(let at):
-            Label(at.flatMap { ISO8601DateFormatter.mind.date(from: $0) }.map { "Cloud copy, " + $0.formatted(.relative(presentation: .named)) } ?? "Cloud copy (the PC is asleep)",
+            Label(at.flatMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0) }.map { "Cloud copy, " + $0.formatted(.relative(presentation: .named)) } ?? "Cloud copy (the PC is asleep)",
                   systemImage: "icloud").font(.footnote).foregroundStyle(.secondary)
         }
     }
-}
-
-extension ISO8601DateFormatter {
-    static let mind: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 }
 
 struct MindRow: View {
