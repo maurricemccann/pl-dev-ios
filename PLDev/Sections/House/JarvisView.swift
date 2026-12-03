@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import TipKit
 
 /// pl-os `/jarvis`: the local board, wearing the Claude Code terminal. Port of `components/JarvisRoom.tsx` + `lib/jarvis-api.ts`.
 /// The board is reached at the config's "board" origin (Tailscale, with its key from the config, exactly as pl-os's own proxy
@@ -31,6 +32,12 @@ import SwiftUI
     var flows: [Flow] = []
     var note: String?
     var report: (title: String, text: String)?
+    var trouble: [String] = UserDefaults.standard.stringArray(forKey: "pldev.jarvis.trouble") ?? []
+    func logTrouble(_ what: String) {
+        trouble.insert(Date.now.formatted(date: .abbreviated, time: .shortened) + "  " + what, at: 0)
+        trouble = Array(trouble.prefix(40))
+        UserDefaults.standard.set(trouble, forKey: "pldev.jarvis.trouble")
+    }
     var voiceOn = false   // true while the board's voice is playing: the title star follows it (NuOrb idea, his pick 12-03)
 
     private let dictation = CaptureDictation()
@@ -95,9 +102,11 @@ import SwiftUI
                 if messages.last?.text.isEmpty == true { messages.removeLast() }
             } catch let e as URLError where e.code == .timedOut {
                 // the desk answered the door but its brain sent nothing for two minutes: say that, not "asleep"
+                logTrouble("Desk: the brain sent nothing for two minutes (" + brain + ")")
                 messages[messages.count - 1].text += (messages[messages.count - 1].text.isEmpty ? "" : "\n\n") + "Nothing came for two minutes, so I stopped. The desk is up; its brain did not answer. Try again, or pick another brain."
             } catch {
                 online = false
+                logTrouble("Desk: no answer (" + error.localizedDescription + ")")
                 messages[messages.count - 1].text = "The desk is asleep: your machine is off, or this phone is off Tailscale."
             }
         }
@@ -130,7 +139,7 @@ import SwiftUI
                                             let t = self.heard; self.heard = ""
                                             self.send(t)
                                         } })
-        if let why { note = why } else { recording = true }
+        if let why { note = why; logTrouble("Mic: " + why) } else { recording = true }
     }
 
     private var voiceGen = 0
@@ -165,7 +174,10 @@ import SwiftUI
         voicePump = Task { [weak self] in
             while let self, gen == self.voiceGen, !self.voiceLine.isEmpty {
                 let next = self.voiceLine.removeFirst()
-                guard let d = await next.value, gen == self.voiceGen else { continue }
+                guard let d = await next.value, gen == self.voiceGen else {
+                    if gen == self.voiceGen { self.logTrouble("Voice: the board sent no audio for a sentence (its speech service may be down)") }
+                    continue
+                }
                 try? PLAudio.speaking()
                 self.player = try? AVAudioPlayer(data: d)
                 self.player?.isMeteringEnabled = true
@@ -207,6 +219,7 @@ struct JarvisView: View {
     @State private var input = ""
     @State private var stripOpen = false
     @State private var flowsOpen = false
+    @State private var troubleOpen = false
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -226,6 +239,7 @@ struct JarvisView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             welcome
                             if j.online == true { brainsBlock; flowsBlock }
+                            troubleBlock
                             ForEach(Array(j.messages.enumerated()), id: \.element.id) { i, m in turn(m, last: i == j.messages.count - 1).id(m.id) }
                             Color.clear.frame(height: 1).id("end")
                         }
@@ -264,6 +278,7 @@ struct JarvisView: View {
             .contentShape(Rectangle())
             .onTapGesture { if j.voiceOn { j.stopVoice() } }
             .accessibilityLabel(j.voiceOn ? "Jarvis is speaking. Tap to stop." : "Jarvis")
+            .popoverTip(j.voiceOn ? JarvisStarTip() as (any Tip) : nil)
             .accessibilityAddTraits(j.voiceOn ? .isButton : [])
             Spacer()
             HStack(spacing: 5) {
@@ -361,6 +376,18 @@ struct JarvisView: View {
         }
     }
 
+    /// What went wrong, kept in plain words (never replaced by the next error), newest first.
+    private var troubleBlock: some View {
+        Group {
+            if !j.trouble.isEmpty {
+                fold("what went wrong \u{00B7} \(j.trouble.count)", $troubleOpen) {
+                    ForEach(j.trouble, id: \.self) { Text($0).font(Font.pl(.caption2, design: .monospaced)).foregroundStyle(dim).textSelection(.enabled) }
+                    Button("clear") { j.trouble = []; UserDefaults.standard.removeObject(forKey: "pldev.jarvis.trouble") }.foregroundStyle(amber).frame(minHeight: 44)
+                }
+            }
+        }
+    }
+
     // MARK: turns
 
     @ViewBuilder private func turn(_ m: JarvisModel.Msg, last: Bool) -> some View {
@@ -428,9 +455,9 @@ struct JarvisView: View {
                 Text(">").foregroundStyle(accent)
                 TextField(j.recording ? (j.heard.isEmpty ? "Listening\u{2026}" : j.heard) : "Talk to the fleet\u{2026}", text: $input).focused($focused).disabled(j.busy).submitLabel(.send)
                     .onSubmit { let t = input; input = ""; j.send(t) }.tint(accent)
-                Button { Task { await j.toggleMic() } } label: { Image(systemName: j.recording ? "record.circle.fill" : "mic").frame(width: 44, height: 44) }
+                Button { Task { await j.toggleMic() } } label: { Image(systemName: j.recording ? "record.circle.fill" : "mic").symbolEffect(.pulse, isActive: j.recording).frame(width: 44, height: 44) }
                     .foregroundStyle(j.recording ? accent : dim).accessibilityLabel("Voice input")
-                Button { j.speak.toggle() } label: { Image(systemName: j.speak ? "speaker.wave.2.fill" : "speaker.slash").frame(width: 44, height: 44) }
+                Button { j.speak.toggle() } label: { Image(systemName: j.speak ? "speaker.wave.2.fill" : "speaker.slash").symbolEffect(.variableColor.iterative, isActive: j.voiceOn).frame(width: 44, height: 44) }
                     .foregroundStyle(j.speak ? amber : dim).opacity(j.speak ? 1 : 0.6).accessibilityLabel("Speak replies aloud")
                 if j.busy {
                     Button { j.stop() } label: { Image(systemName: "stop.circle").frame(width: 44, height: 44) }.foregroundStyle(accent).accessibilityLabel("Stop")
@@ -512,4 +539,11 @@ private struct JarvisFlowRows: Layout {
         var x = b.minX, y = b.minY, h: CGFloat = 0
         for s in subviews { let z = s.sizeThatFits(.unspecified); if x + z.width > b.maxX, x > b.minX { x = b.minX; y += h + 6; h = 0 }; s.place(at: CGPoint(x: x, y: y), proposal: .unspecified); x += z.width + 6; h = max(h, z.height) }
     }
+}
+
+/// Only for what cannot be seen (the house rule in CaptureTips): the speaking star is also a stop button.
+struct JarvisStarTip: Tip {
+    var title: Text { Text("Tap the star to stop") }
+    var message: Text? { Text("While Jarvis speaks, the star glows with the voice. Tap it, or the voice pill, to stop talking.") }
+    var image: Image? { Image(systemName: "star.fill") }
 }

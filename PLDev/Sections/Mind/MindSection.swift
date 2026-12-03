@@ -55,6 +55,7 @@ enum MindTab: String, CaseIterable, Identifiable {
 struct MindHome: View {
     let model: AppModel
     @State private var tab: MindTab = .today
+    @State private var waiting = 0
 
     var body: some View {
         Group {
@@ -67,10 +68,19 @@ struct MindHome: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            Picker("Show", selection: $tab) { ForEach(MindTab.allCases) { Text($0.rawValue).tag($0) } }
+            Picker("Show", selection: $tab) { ForEach(MindTab.allCases) { Text($0 == .board && waiting > 0 ? "Board · \(waiting)" : $0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 6).background(.bar)
         }
         .sensoryFeedback(PLHaptic.select, trigger: tab)
+        .task {   // what waits for him, on the Board label and the app icon (Apple's badge); every 30 s while the Mind is open
+            while !Task.isCancelled {
+                let items = await Control.waiting(model: model)
+                waiting = items.count
+                try? await UNUserNotificationCenter.current().setBadgeCount(waiting)
+                await Control.syncLive(items)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
         .navigationDestination(for: Mind.Meta.self) { MindNoteView(model: model, path: $0.path) }
         .navigationTitle("The Second Mind")
         .navigationBarTitleDisplayMode(.inline)

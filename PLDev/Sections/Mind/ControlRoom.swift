@@ -1,4 +1,5 @@
 import SwiftUI
+import ActivityKit
 
 /// The Control Room (his picks 12-03, S361): buttons that start known jobs, and one board of everything running.
 /// Every call goes to the console with the PL DEV key; the server runs its own jobs, the PC claims its cards.
@@ -233,12 +234,15 @@ struct ClaudeAsks: View {
 
     private var key: String? { model.config?.key("call").flatMap { $0.isEmpty ? nil : $0 } }
 
-    private func load() async {
-        guard let http = model.http, let key, model.config?.origins["call"] != nil,
+    private func load() async { if let a = await Self.fetch(model: model) { asks = a } }
+
+    /// The open allow/deny cards; nil when the PC call server cannot be read (the list keeps what it had).
+    static func fetch(model: AppModel) async -> [Ask]? {
+        guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty, model.config?.origins["call"] != nil,
               let d = try? await http.send(RequestPlan(origin: "call", path: "rc/api/sessions/call/events", query: ["limit": "200"]), extraHeaders: ["X-Call-Key": key], timeout: 10, cache: false),
-              let events = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["events"] as? [[String: Any]] else { return }
+              let events = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["events"] as? [[String: Any]] else { return nil }
         let done = Set(events.filter { $0["type"] as? String == "permission_answered" }.compactMap { $0["requestId"] as? String })
-        asks = events.compactMap { e in
+        return events.compactMap { e in
             guard e["isBlockingControl"] as? Bool == true, let id = e["requestId"] as? String, !done.contains(id), !id.hasPrefix("q-"),
                   let p = e["permissionRequest"] as? [String: Any] else { return nil }
             let input = p["input"] as? [String: Any] ?? [:]
@@ -257,6 +261,30 @@ struct ClaudeAsks: View {
             note = sent ? (allow ? "Approved: " : "Denied: ") + a.tool : "The PC did not answer: check the Claude window."
             await load(); busy = false
         }
+    }
+}
+
+extension Control {
+    /// Everything that waits for his tap, oldest-known first, in words.
+    static func waiting(model: AppModel) async -> [String] {
+        async let runs = try? Control.get("api/pldev/runs", Control.Runs.self, model: model).runs
+        async let asks = ClaudeAsks.fetch(model: model)
+        let cards = ((await runs) ?? []).filter { $0.state == "needs_you" }.map { $0.label + ": " + ($0.proof ?? "waits for you") }
+        return cards + ((await asks) ?? []).map { "Claude wants " + $0.tool + ($0.what.isEmpty ? "" : ": " + $0.what) }
+    }
+
+    /// The Lock Screen card: started when something waits, updated as the count moves, ended when nothing waits.
+    /// shortcut: starts only while PL DEV is open (no push-to-start on this account); pl-cron's phone push covers the closed app.
+    nonisolated static func syncLive(_ items: [String]) async {
+        let running = Activity<WaitingAttributes>.activities.first
+        guard let first = items.first else {
+            for a in Activity<WaitingAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            return
+        }
+        let state = WaitingAttributes.ContentState(count: items.count, first: String(first.prefix(120)))
+        if let running { await running.update(ActivityContent(state: state, staleDate: Date.now.addingTimeInterval(1800))); return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        _ = try? Activity.request(attributes: WaitingAttributes(), content: ActivityContent(state: state, staleDate: Date.now.addingTimeInterval(1800)))
     }
 }
 
@@ -424,6 +452,17 @@ struct ControlRoutinesView: View {
                         Text("Ran today: \(ranToday(r)) of \(r.server.count + (r.pc?.tasks.count ?? 0)) routines").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                let day = Self.today(r)
+                if !day.ran.isEmpty || !day.next.isEmpty {
+                    // the day around now (video 7's NOW marker): what ran before it, what comes after it
+                    Section("Today") {
+                        ForEach(day.ran, id: \.name) { e in Label { Text(e.name) + Text("  " + e.at.formatted(date: .omitted, time: .shortened)).foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark") }.font(.footnote) }
+                        Label { Text("Now  ") + Text(Date.now, style: .time) } icon: { Image(systemName: "arrowtriangle.right.fill") }
+                            .font(.footnote.weight(.semibold)).foregroundStyle(PLOS.gold).accessibilityLabel("Now")
+                        ForEach(day.next, id: \.name) { e in Label { Text(e.name) + Text("  " + e.at.formatted(date: .omitted, time: .shortened)).foregroundStyle(.secondary) } icon: { Image(systemName: "clock") }.font(.footnote) }
+                        if day.frequent > 0 { Text("Plus \(day.frequent) that run every few minutes, not listed.").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
                 let failing = (r.pc?.tasks ?? []).filter { $0.result.hasPrefix("failed") }
                 if !failing.isEmpty {
                     Section("Needs a look") {
@@ -432,14 +471,14 @@ struct ControlRoutinesView: View {
                 }
                 Section("On the PC" + (r.pc.map { ", as of " + Self.time($0.at) } ?? "")) {
                     if let pc = r.pc {
-                        ForEach(pc.tasks, id: \.self) { t in link(t.name, "Last \(t.last): \(t.result). Next \(t.next)", t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle", source: t.runs, next: nil, purpose: t.purpose) }
+                        ForEach(pc.tasks, id: \.self) { t in link(t.name, (t.next == "N/A" ? "MANUAL · runs at sign-in or by hand. " : "") + "Last \(t.last): \(t.result)" + (t.next == "N/A" ? "" : ". Next \(t.next)"), t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle", source: t.runs, next: nil, purpose: t.purpose) }
                         ForEach(pc.flows, id: \.self) { f in link(f.name, "Board flow. Last \(f.last). Next in \(f.next)", "gearshape", source: f.saved.map { "Last made: " + $0 } ?? "A board flow in jarvis-os (it has not saved a file yet)", next: nil, purpose: f.purpose, wont: f.wont) }
                     } else {
                         Text("The PC has not posted its list yet. It does every 30 minutes while the board runs.").foregroundStyle(.secondary)
                     }
                 }
                 Section("On the server, last 7 days") {
-                    ForEach(r.server, id: \.self) { j in link(j.job, "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack", source: j.source, next: nil, button: j.button, purpose: j.purpose, wont: j.wont) }
+                    ForEach(r.server, id: \.self) { j in link(j.job, (j.button != nil ? "Has a button · " : "") + "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack", source: j.source, next: nil, button: j.button, purpose: j.purpose, wont: j.wont) }
                 }
             } else if error == nil { Section { ProgressView("Reading the routines") } }
         }
@@ -459,6 +498,31 @@ struct ControlRoutinesView: View {
         return Label {   // Text's relative style keeps the age ticking on its own
             if let d { Text(name + ": ") + Text(d, style: .relative) + Text(" ago" + (late ? ", late" : "")) } else { Text(name + ": never seen") }
         } icon: { Image(systemName: late ? "exclamationmark.triangle" : "heart.fill") }.font(.footnote)
+    }
+
+    struct Mark { let name: String; let at: Date }
+
+    /// Today's PC tasks and board flows around now: up to 6 that ran (latest first under the line's top), up to 6 still to come.
+    /// Tasks that come round within the hour are counted, not listed. Server jobs carry no next time, so they are not here.
+    static func today(_ r: Control.Routines) -> (ran: [Mark], next: [Mark], frequent: Int) {
+        let cal = Calendar.current, now = Date.now
+        let f = DateFormatter(); f.dateFormat = "M/d/yyyy h:mm:ss a"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "America/Los_Angeles")
+        var ran: [Mark] = [], next: [Mark] = [], frequent = 0
+        for t in r.pc?.tasks ?? [] {
+            let l = f.date(from: t.last), n = f.date(from: t.next)
+            if let l, let n, n.timeIntervalSince(l) < 3300 { frequent += 1; continue }
+            if let l, cal.isDateInToday(l) { ran.append(Mark(name: t.name, at: l)) }
+            if let n, cal.isDateInToday(n), n > now { next.append(Mark(name: t.name, at: n)) }
+        }
+        let posted = r.pc.flatMap { local($0.at) } ?? now
+        for fl in r.pc?.flows ?? [] {   // "7h 15m" from when the PC posted its list
+            let parts = fl.next.split(separator: " ")
+            var secs = 0.0
+            for p in parts { if let v = Double(p.dropLast()) { secs += v * (p.hasSuffix("d") ? 86400 : p.hasSuffix("h") ? 3600 : p.hasSuffix("m") ? 60 : 0) } }
+            let at = posted.addingTimeInterval(secs)
+            if secs > 0, cal.isDateInToday(at), at > now { next.append(Mark(name: fl.name, at: at)) }
+        }
+        return (Array(ran.sorted { $0.at < $1.at }.suffix(6)), Array(next.sorted { $0.at < $1.at }.prefix(6)), frequent)
     }
 
     /// The PC writes local time with no zone ("2026-12-03T07:38:22").

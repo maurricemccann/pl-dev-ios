@@ -41,6 +41,7 @@ struct PLDevControls: WidgetBundle {
 struct PLDevLiveActivities: WidgetBundle {
     var body: some Widget {
         ShiftLiveActivity()
+        WaitingLiveActivity()
         RenderLiveActivity()
         RehearsalLiveActivity()
         BuddyLiveActivity()
