@@ -210,7 +210,8 @@ struct JarvisMeters: View {
 
     /// Where the week lands at this pace: used so far over the share of the week gone (forecast, said as one).
     private func pace(_ pct: Double, _ resets: String?) -> String? {
-        guard let resets, let end = ISO8601DateFormatter.withFractions.date(from: resets) ?? ISO8601DateFormatter().date(from: resets) else { return nil }
+        let frac = ISO8601DateFormatter(); frac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let resets, let end = frac.date(from: resets) ?? ISO8601DateFormatter().date(from: resets) else { return nil }
         let gone = 1 - end.timeIntervalSinceNow / (7 * 86400)
         guard gone > 0.05, gone <= 1 else { return nil }
         return "on pace for \(Int(min(pct / gone, 999)))% by reset"
@@ -224,10 +225,6 @@ struct JarvisMeters: View {
         if let exp, Date.now.addingTimeInterval(days * 86400) > exp { return "outlasts its \(exp.formatted(.dateTime.month(.abbreviated).day())) expiry at this rate" }
         return "about \(Int(days)) days at this week's rate"
     }
-}
-
-private extension ISO8601DateFormatter {
-    static let withFractions: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 }
 
 struct JarvisStanding: View {
