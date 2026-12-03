@@ -30,7 +30,7 @@ import TipKit
     var messages: [Msg] = []
     var busy = false
     var started = Date()
-    var speak = false
+    var speak = UserDefaults.standard.bool(forKey: "pldev.jarvis.speak") { didSet { UserDefaults.standard.set(speak, forKey: "pldev.jarvis.speak") } }   // set in setup, kept
     var recording = false
     var heard = ""
     var recent: [Turn] = []

@@ -12,6 +12,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @AppStorage("pldev.motion") private var motion = "full"
     @AppStorage("pldev.theme") private var theme = "system"
+    @AppStorage("pldev.setup.done") private var setupDone = false
 
     // explicit: a view with private state must not depend on the synthesized initializer staying internal
     init(model: AppModel) { self.model = model }
@@ -25,8 +26,8 @@ struct RootView: View {
             if model.restoring {
                 // the saved config is still being read back: show nothing rather than a "Load your config" flash
                 Color.clear
-            } else if !hasConfig {
-                ConfigGateView(model: model)
+            } else if !hasConfig || (unlocked && !setupDone) {
+                SetupFlow(model: model)   // first run, the AI apps' way: welcome, connect, name, voice, permissions, services, start
                     .transition(.opacity)
             } else if unlocked {
                 HomeView(model: model)
@@ -41,6 +42,7 @@ struct RootView: View {
         .appleActivity(model: model)   // Handoff and Siri suggestions: the screen he is on
         .animation(PLMotion.standard(reduce: reduce), value: unlocked)
         .animation(PLMotion.standard(reduce: reduce), value: hasConfig)
+        .animation(PLMotion.standard(reduce: reduce), value: setupDone)
         .environment(\.font, Font.pl(.body))   // text that names no font takes the theme's face
         .tint(PLTone.accent)
         .preferredColorScheme(PLAppearance.scheme(theme))

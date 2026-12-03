@@ -138,6 +138,14 @@ struct JarvisHome: View {
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .navigationTitle("Jarvis")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Set up again", systemImage: "arrow.counterclockwise") { UserDefaults.standard.set(false, forKey: "pldev.setup.done") }
+                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                .accessibilityLabel("Jarvis options")
+            }
+        }
     }
 }
 
@@ -146,7 +154,9 @@ struct JarvisHome: View {
 extension JarvisHome {
     var greeting: String {
         let h = Calendar.current.component(.hour, from: .now)
-        return h < 5 ? "Still up." : h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening."
+        let name = (UserDefaults.standard.string(forKey: "pldev.name") ?? "").trimmingCharacters(in: .whitespaces)
+        let part = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+        return part + (name.isEmpty ? "." : ", \(name).")
     }
 }
 
