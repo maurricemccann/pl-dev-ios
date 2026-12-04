@@ -938,9 +938,9 @@
    "sub": "C# major · 81 · the lean",
    "slides": [
     "ch13-cover",
-    "ch13-keys",
     "ch13-grid",
     "ch13-swing",
+    "ch13-keys",
     "ch13-bass",
     "ch13-playlist",
     "ch13-check"
@@ -949,17 +949,17 @@
    "refName": "finished beat 13",
    "color": "blue",
    "clips": {
-    "ch13-keys": [
-     "b13-s1",
-     "stage 1, the Rhodes over the organ"
-    ],
     "ch13-grid": [
-     "b13-s2",
-     "stage 2, dead on the grid"
+     "b13-s1",
+     "stage 1, the drums dead on the grid"
     ],
     "ch13-swing": [
+     "b13-s2",
+     "stage 2, the same drums swung"
+    ],
+    "ch13-keys": [
      "b13-s3",
-     "stage 3, swung"
+     "stage 3, plus the Rhodes and organ"
     ],
     "ch13-bass": [
      "b13-s4",
@@ -968,33 +968,34 @@
    },
    "form": [
     {
-     "name": "Rhodes and organ",
-     "bars": 4,
-     "parts": [
-      "Rhodes · Rhodes.wav + rhodes chords.mid",
-      "Organ · Organ.wav"
-     ]
-    },
-    {
      "name": "drums",
      "bars": 4,
      "parts": [
-      "Rhodes · Rhodes.wav + rhodes chords.mid",
-      "Organ · Organ.wav",
       "Kick · Kick.wav",
       "Snare + Tamb · Snare.wav + Tamb.wav",
       "Hats · Hat.wav"
      ]
     },
     {
-     "name": "all in",
-     "bars": 16,
+     "name": "band",
+     "bars": 4,
      "parts": [
-      "Rhodes · Rhodes.wav + rhodes chords.mid",
-      "Organ · Organ.wav",
       "Kick · Kick.wav",
       "Snare + Tamb · Snare.wav + Tamb.wav",
       "Hats · Hat.wav",
+      "Rhodes · Rhodes.wav + rhodes chords.mid",
+      "Organ · Organ.wav"
+     ]
+    },
+    {
+     "name": "all in",
+     "bars": 16,
+     "parts": [
+      "Kick · Kick.wav",
+      "Snare + Tamb · Snare.wav + Tamb.wav",
+      "Hats · Hat.wav",
+      "Rhodes · Rhodes.wav + rhodes chords.mid",
+      "Organ · Organ.wav",
       "Bass · Bass.wav + bass.mid",
       "Horns · Horns.wav"
      ]
@@ -8081,15 +8082,15 @@
     },
     {
      "head": "Load",
-     "text": "From the Beat 13 download: Rhodes.wav, Organ.wav, Horns.wav, Kick.wav, Snare.wav, Tamb.wav, Hat.wav, Bass.wav, rhodes chords.mid, drums.mid, bass.mid."
+     "text": "From the Beat 13 download: Kick.wav, Snare.wav, Tamb.wav, Hat.wav, drums.mid, Rhodes.wav, rhodes chords.mid, Organ.wav, Bass.wav, bass.mid, Horns.wav."
     },
     {
      "head": "Hear it first",
-     "text": "Play Finished beat 13. Then Stage 2 and Stage 3: the same hits, only the swing moved."
+     "text": "Play Finished beat 13. It opens cold on the drums: Stage 1 and Stage 2 are the same hits, only the swing moved."
     },
     {
      "head": "The lesson",
-     "text": "A small soul band under boom-bap drums: Rhodes, organ, horns, a Moog bass, an acoustic kit."
+     "text": "A small soul band under boom-bap drums: an acoustic kit, Rhodes, organ, a Moog bass, horns."
     },
     {
      "head": "",
@@ -8097,26 +8098,171 @@
     }
    ],
    "table": [],
-   "notes": "Beat 13 (S363, his ask 12-04, third pass: every instrument new to the course). Blue side: bright major at 81, a 4-bar loop, dry swung drums, a walking bass. Files: Music/PL Kits/_school/Beat 13 - Cs major 81/.",
+   "notes": "Beat 13 (S363, his ask 12-04; rebuilt to the variety rule: a cold open on the drums, a bright mix, no 808). Blue side: bright major at 81. Files: Music/PL Kits/_school/Beat 13 - Cs major 81/.",
    "fl": [
     "Put this beat's files where FL sees them: the sounds (.wav, .sf2) in My Samples, the .mid files in My MIDI. Then close FL completely and open it again, or they will not show.",
     "New song: Home > SONGS > New. Set the tempo to 81: tap TMP and drag the BPM dial (or +1 / -1)."
    ]
   },
   {
+   "id": "ch13-grid",
+   "eyebrow": "Step 1 · the grid",
+   "title": "Dead on time",
+   "chips": [],
+   "grids": [
+    {
+     "label": "KICK · Kick.wav",
+     "steps": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     "color": "#c9a84c"
+    },
+    {
+     "label": "KICK, 2nd bar",
+     "steps": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+     ],
+     "color": "#c9a84c"
+    },
+    {
+     "label": "SNARE + TAMB",
+     "steps": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ],
+     "color": "#c9a84c"
+    },
+    {
+     "label": "HAT · Hat.wav",
+     "steps": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true
+     ],
+     "color": "#c9a84c"
+    }
+   ],
+   "blocks": [
+    {
+     "head": "",
+     "text": "Start with the drums alone. Kick.wav on boxes 1, 8 and 11 (and 4 and 15 every second bar), a soft one on 16; Snare.wav and Tamb.wav together on 5 and 13; Hat.wav as lit below. Import drums.mid: the ghost kicks come in soft. Swing at zero."
+    },
+    {
+     "head": "",
+     "text": "Play Stage 1. Every hit is exactly on its box. Hear how stiff it is."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "Dry drums: leave them bare. One acoustic kit, one room.",
+   "fl": [
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Kick.wav.",
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Hat.wav.",
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Snare.wav.",
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Tamb.wav.",
+    "Tap the steps that are lit in the grid above. One square is one step; a bar is 16."
+   ]
+  },
+  {
+   "id": "ch13-swing",
+   "eyebrow": "Step 2 · the swing",
+   "title": "The lean",
+   "chips": [],
+   "grids": [],
+   "blocks": [
+    {
+     "head": "",
+     "text": "Same hits. In the Drum Sequencer tap Swing and raise the slider: the odd boxes hold and every even box lands a little late, about a quarter of a box."
+    },
+    {
+     "head": "",
+     "text": "Play Stage 2, then Stage 1 again. Nothing moved but the swing."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "Swing holds odd 16ths at the expense of even ones (the FL Mobile manual, Editors).",
+   "fl": [
+    "Swing: in the Drum Sequencer tap Swing; it opens a slider. Raise it until your loop leans like this page's stage."
+   ]
+  },
+  {
    "id": "ch13-keys",
-   "eyebrow": "Step 1 · the band",
+   "eyebrow": "Step 3 · the band",
    "title": "Four bars",
    "chips": [],
    "grids": [],
    "blocks": [
     {
      "head": "",
-     "text": "Rhodes.wav with rhodes chords.mid: one chord a bar, comped on 1, the and of 2, the and of 3: G flat major 7, D flat major 7 (the lift, then home), B flat minor 7, A flat (the turn back)."
+     "text": "From bar 5: Rhodes.wav with rhodes chords.mid, one chord a bar, comped on 1, the and of 2, the and of 3: G flat major 7, D flat major 7 (the lift, then home), B flat minor 7, A flat (the turn back)."
     },
     {
      "head": "",
-     "text": "Organ.wav underneath on all 24 bars: the same chords held, quiet. Play Stage 1."
+     "text": "Organ.wav underneath from bar 5: the same chords held, quiet. Play Stage 3."
     },
     {
      "head": "",
@@ -8391,151 +8537,6 @@
    ]
   },
   {
-   "id": "ch13-grid",
-   "eyebrow": "Step 2 · the grid",
-   "title": "Dead on time",
-   "chips": [],
-   "grids": [
-    {
-     "label": "KICK · Kick.wav",
-     "steps": [
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      false,
-      false,
-      true,
-      false,
-      false,
-      false,
-      false,
-      true
-     ],
-     "color": "#c9a84c"
-    },
-    {
-     "label": "KICK, 2nd bar",
-     "steps": [
-      true,
-      false,
-      false,
-      true,
-      false,
-      false,
-      false,
-      true,
-      false,
-      false,
-      true,
-      false,
-      false,
-      false,
-      true,
-      true
-     ],
-     "color": "#c9a84c"
-    },
-    {
-     "label": "SNARE + TAMB",
-     "steps": [
-      false,
-      false,
-      false,
-      false,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      false,
-      false,
-      false
-     ],
-     "color": "#c9a84c"
-    },
-    {
-     "label": "HAT · Hat.wav",
-     "steps": [
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true,
-      true,
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true,
-      true
-     ],
-     "color": "#c9a84c"
-    }
-   ],
-   "blocks": [
-    {
-     "head": "",
-     "text": "Kick.wav on boxes 1, 8 and 11 (and 4 and 15 every second bar), a soft one on 16; Snare.wav and Tamb.wav together on 5 and 13; Hat.wav as lit below. Import drums.mid: the ghost kicks come in soft. Swing at zero."
-    },
-    {
-     "head": "",
-     "text": "Play Stage 2. Every hit is exactly on its box. Hear how stiff it is."
-    },
-    {
-     "head": "",
-     "text": "Beat 13 · Swing · C# major · FL at 81"
-    }
-   ],
-   "table": [],
-   "notes": "Dry drums: leave them bare. One acoustic kit, one room.",
-   "fl": [
-    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Kick.wav.",
-    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Hat.wav.",
-    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Snare.wav.",
-    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Tamb.wav.",
-    "Tap the steps that are lit in the grid above. One square is one step; a bar is 16."
-   ]
-  },
-  {
-   "id": "ch13-swing",
-   "eyebrow": "Step 3 · the swing",
-   "title": "The lean",
-   "chips": [],
-   "grids": [],
-   "blocks": [
-    {
-     "head": "",
-     "text": "Same hits. In the Drum Sequencer tap Swing and raise the slider: the odd boxes hold and every even box lands a little late, about a quarter of a box."
-    },
-    {
-     "head": "",
-     "text": "Play Stage 3, then Stage 2 again. Nothing moved but the swing."
-    },
-    {
-     "head": "",
-     "text": "Beat 13 · Swing · C# major · FL at 81"
-    }
-   ],
-   "table": [],
-   "notes": "Swing holds odd 16ths at the expense of even ones (the FL Mobile manual, Editors).",
-   "fl": [
-    "Swing: in the Drum Sequencer tap Swing; it opens a slider. Raise it until your loop leans like this page's stage."
-   ]
-  },
-  {
    "id": "ch13-bass",
    "eyebrow": "Step 4 · the walk",
    "title": "All in",
@@ -8674,7 +8675,7 @@
    "blocks": [
     {
      "head": "",
-     "text": "Eyes closed: play Stage 2, then Stage 3. Mark which one moved your head before you look. Then stop tweaking and finish it today."
+     "text": "Eyes closed: play Stage 1, then Stage 2. Mark which one moved your head before you look. Then stop tweaking and finish it today."
     },
     {
      "head": "",
@@ -8977,11 +8978,11 @@
    "fl": [
     "In the Playlist each sound is its own track. Tap a clip > Copy, then long-tap the bar where it should start and paste.",
     "Repeat until every track matches the picture below:",
-    "Rhodes: bars 1-24",
-    "Organ: bars 1-24",
-    "Kick: bars 5-24",
-    "Snare + Tamb: bars 5-24",
-    "Hats: bars 5-24",
+    "Kick: bars 1-24",
+    "Snare + Tamb: bars 1-24",
+    "Hats: bars 1-24",
+    "Rhodes: bars 5-24",
+    "Organ: bars 5-24",
     "Bass: bars 9-24",
     "Horns: bars 9-24",
     "Play it from bar 1. The parts come in exactly where the gold starts."
