@@ -70,7 +70,6 @@ struct JarvisHome: View {
     @State private var room: JarvisRoom = JarvisHome.start
     @State private var mindTab: MindTab = .buttons   // ControlButtons asks for .board after a start; that moves the room
     @State private var waiting: Int?
-    @State private var barAt: JarvisRoom?
     @State private var pcUp: Bool?          // set by the meters' read of the PC; false = asleep or off Tailscale   // the tab row's scroll position, bound to the room so it stays on his pick
     @Namespace private var glass
 
@@ -92,13 +91,13 @@ struct JarvisHome: View {
             VStack(alignment: .leading, spacing: 4) {
                 // nine rooms do not fit a segmented control: one scrolling row, 44 pt each, what waits counted on Approvals
                 // Liquid Glass (his ask 12-03): one glass strip, the chosen room a tinted glass capsule that morphs between tabs.
-                // The row's position is bound to the room (scrollPosition), so it stays on the tab he chose after any redraw;
-                // the old scrollTo-on-change lost it whenever the room's content rebuilt the bar.
+                // The row scrolls to the chosen room by id when the room changes and again after it loads (see .task below).
+                ScrollViewReader { bar in
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 4) {
                             ForEach(JarvisRoom.allCases) { r in
-                                SwiftUI.Button { withAnimation(.snappy) { room = r; barAt = r } } label: {
+                                SwiftUI.Button { withAnimation(.snappy) { room = r } } label: {
                                     Text(r == .approvals && (waiting ?? 0) > 0 ? "Approvals · \(waiting!)" : r.title)
                                         .font(Font.pl(.subheadline, weight: room == r ? .semibold : .regular))
                                         .foregroundStyle(room == r ? .primary : .secondary)
@@ -118,9 +117,15 @@ struct JarvisHome: View {
                     .glassEffect(.regular, in: Capsule())
                     .padding(.horizontal)
                 }
-                .scrollPosition(id: $barAt, anchor: .center)
-                .onAppear { barAt = room }
-                .onChange(of: room) { _, r in if barAt != r { withAnimation(.snappy) { barAt = r } } }
+                // keep his tab in view (his 12-03, second report: on Standing the row sat back at Today). scrollPosition(id:) could
+                // not see the tabs through the glass container, so the bar scrolls to the tab by id, again once the room has loaded
+                .task(id: room) {
+                    for wait in [0, 350, 1200] {
+                        try? await Task.sleep(for: .milliseconds(wait))
+                        withAnimation(.snappy) { bar.scrollTo(room, anchor: .center) }
+                    }
+                }
+                }
                 // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
                 if room == .today {
                     HStack(spacing: 12) {   // Jarvis's face on Today (his pick 12-03), still at rest; it moves in Ask

@@ -46,12 +46,11 @@ struct HomeDashboard: View {
         VStack(spacing: 14) {
             if part == .machine {
                 // a tap on the PC card opens Chrome Remote Desktop in PL DEV's web view (his ask 12-03)
-                pcCard
-                    .contentShape(Rectangle())
-                    .onTapGesture { remote = Self.remoteDesktop }
-                    .accessibilityAddTraits(.isButton)
+                // a real button, not a tap gesture (his 12-03: the card did not open it while the Services tile did); the cover
+                // hangs on the dashboard below, so the card redrawing on the PC's minute poll cannot take it down
+                SwiftUI.Button { remote = Self.remoteDesktop } label: { pcCard.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
                     .accessibilityHint("Opens Remote Desktop to this PC")
-                    .fullScreenCover(item: $remote) { BackendWebScreen(template: $0) }
                 cyberdeckCard
             } else {
                 nowLine
@@ -64,6 +63,7 @@ struct HomeDashboard: View {
                 askBar
             }
         }
+        .fullScreenCover(item: $remote) { BackendWebScreen(template: $0) }
         .task { await load() }
         .task {   // the PC moves; read it again every minute while Home is on screen
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(ThemeFeed.pcPoll ?? 60)); await loadPC() }
