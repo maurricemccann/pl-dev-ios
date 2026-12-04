@@ -12,6 +12,8 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate, @unchec
     @MainActor static var actions: [String: @MainActor () async -> Void] = [:]
     /// Notification buttons that carry typed text (a reply): action id → what it does with the words.
     @MainActor static var textActions: [String: @MainActor (String) async -> Void] = [:]
+    /// Notification buttons that act on the notice's own item: action id → what it does, given the notice's id.
+    @MainActor static var itemActions: [String: @MainActor (String) async -> Void] = [:]
 
     /// Called from the app's init: the delegate and the categories must exist before launch ends.
     @MainActor func start() {
@@ -73,9 +75,11 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate, @unchec
         let link = response.notification.request.content.userInfo[Self.linkKey] as? String
         let action = response.actionIdentifier
         let typed = (response as? UNTextInputNotificationResponse)?.userText
+        let noticeID = response.notification.request.identifier
         Task { @MainActor in
             if let typed, let run = Self.textActions[action] { await run(typed); completionHandler(); return }   // a reply: send the words
             if let run = Self.actions[action] { await run(); completionHandler(); return }   // a button: act, do not open
+            if let run = Self.itemActions[action] { await run(noticeID); completionHandler(); return }   // a button on one item
             if let link, let url = URL(string: link), let target = DeepLink(url: url) {
                 AppModel.shared.open(target)
             }

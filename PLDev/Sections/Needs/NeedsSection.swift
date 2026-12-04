@@ -13,15 +13,34 @@ import UserNotifications
     static func makeRoot(model: AppModel) -> AnyView { AnyView(NeedsView(model: model, state: state)) }
     static func probes(model: AppModel) -> [ProbeModel.Item] { [] }
     static func settingsRows(model: AppModel) -> AnyView? { nil }
-    static func notificationCategories() -> Set<UNNotificationCategory> { [] }   // support and member mail already raise theirs (AppleWatch)
+    // support and member mail already raise theirs (AppleWatch). Action Buttons phase 2 (spec S361, his "Phase 2s now" 12-04):
+    // one notice per new draft or board task, and the two-days-ahead deadline notice, each with its own words.
+    // Approve and Done ask for Face ID first; Pinterest pins, ads, money and sends never get a button here.
+    static func notificationCategories() -> Set<UNNotificationCategory> {
+        NotificationHub.itemActions["needs.approve"] = { await state.noticeDraft($0, "approve") }
+        NotificationHub.itemActions["needs.hold"] = { await state.noticeDraft($0, "hold") }
+        NotificationHub.itemActions["needs.taskDone"] = { await state.noticeTask($0, done: true) }
+        NotificationHub.itemActions["needs.skip"] = { await state.noticeTask($0, done: false) }
+        NotificationHub.itemActions["needs.dueDone"] = { await state.noticeDue($0, snooze: false) }
+        NotificationHub.itemActions["needs.snooze"] = { await state.noticeDue($0, snooze: true) }
+        func act(_ id: String, _ title: String, _ icon: String, auth: Bool = false) -> UNNotificationAction {
+            UNNotificationAction(identifier: id, title: title, options: auth ? [.authenticationRequired] : [], icon: UNNotificationActionIcon(systemImageName: icon))
+        }
+        return [
+            UNNotificationCategory(identifier: "needs.draft", actions: [act("needs.approve", "Approve", "checkmark", auth: true), act("needs.hold", "Hold", "pause")], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "needs.task", actions: [act("needs.taskDone", "Done", "checkmark", auth: true), act("needs.skip", "Skip", "forward")], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "needs.deadline", actions: [act("needs.dueDone", "Done", "checkmark", auth: true), act("needs.snooze", "Snooze 1 day", "clock")], intentIdentifiers: []),
+        ]
+    }
     static func handle(link: DeepLink, model: AppModel) -> Bool { true }
     static func refresh(model: AppModel) async -> SectionRefresh {
         await state.loadMessages(model: model)
         await state.loadAhead(model: model)
         await DuetModel.shared.load(model: model)   // Duet's card lives on Today; the notice is raised from here too
         state.scheduleNotices()
+        let fresh = await state.newItemNotices(model: model)
         let n = state.support.count + state.unread.count
-        return SectionRefresh(badge: n > 0 ? n : nil, notify: [])
+        return SectionRefresh(badge: n > 0 ? n : nil, notify: fresh)
     }
 }
 
@@ -90,12 +109,13 @@ import UserNotifications
         guard d.bool(forKey: "pldev.notify") else { return }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = Self.pacific
-        func add(_ id: String, _ title: String, _ body: String, at when: Date) {
+        func add(_ id: String, _ title: String, _ body: String, at when: Date, category: String? = nil) {
             guard when > Date() else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
             content.sound = .default
+            if let category { content.categoryIdentifier = category }
             var parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: when)
             parts.timeZone = Self.pacific
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
@@ -105,7 +125,7 @@ import UserNotifications
             let p = item.date.split(separator: "-").compactMap { Int($0) }
             guard p.count == 3, let due = cal.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 16, minute: 20)),
                   let early = cal.date(byAdding: .day, value: -2, to: due), set.count < 20 else { continue }   // iOS keeps 64 in all
-            add("needs-due-\(item.id)", "Due in two days", item.title, at: early)
+            add("needs-due-\(item.id)", "Due in two days", item.title, at: early, category: "needs.deadline")
         }
         let waiting = approvals.drafts.count + approvals.reports.count + support.count + unread.count + (board?.rows.count ?? 0)
         if waiting > 0, let next = cal.nextDate(after: Date(), matching: DateComponents(hour: 16, minute: 30), matchingPolicy: .nextTime) {
@@ -195,6 +215,81 @@ import UserNotifications
                                     idempotent: false, extraHeaders: ["Authorization": "Bearer " + write])
             return nil
         } catch { return "Not sent. \(error.localizedDescription)" }
+    }
+
+    // Phase 2: one notice per item that is new since the last poll, five a day at most (his attention is the budget).
+    // The first poll on a phone only learns what is there, so an install never floods him.
+    private static let seenKey = "pldev.needs.seen", textKey = "pldev.needs.noticeText", dayKey = "pldev.needs.noticeDay"
+
+    func newItemNotices(model: AppModel) async -> [LocalNotice] {
+        struct D: Decodable { let drafts: [ApprovalsModel.Draft]? }
+        guard let pending = try? await Console.get("api/drafts/pending", D.self, model: model, query: ["limit": "40"]) else { return [] }
+        let drafts = (pending.drafts ?? []).filter { $0.platform?.lowercased() != "pinterest" }   // a Pin always waits for his tap on the row
+        var current: [(id: String, text: String, category: String)] = drafts.map {
+            ("needs.draft.\($0.id)", [$0.platform?.capitalized, $0.title].compactMap { $0 }.joined(separator: " · "), "needs.draft")
+        }
+        for r in board?.rows ?? [] where !r.call { current.append(("needs.task.\(Self.stableID(r.text))", r.text, "needs.task")) }
+        let d = UserDefaults.standard
+        let first = d.object(forKey: Self.seenKey) == nil
+        var seen = Set(d.stringArray(forKey: Self.seenKey) ?? [])
+        var texts = (d.dictionary(forKey: Self.textKey) as? [String: String]) ?? [:]
+        let live = Set(current.map(\.id))
+        texts = texts.filter { live.contains($0.key) }
+        let parts = (d.string(forKey: Self.dayKey) ?? "").split(separator: ":")
+        var used = parts.count == 2 && String(parts[0]) == Self.day(0) ? Int(parts[1]) ?? 0 : 0
+        var out: [LocalNotice] = []
+        for c in current where !seen.contains(c.id) {
+            seen.insert(c.id)
+            texts[c.id] = c.text
+            guard !first, used < 5 else { continue }
+            used += 1
+            out.append(LocalNotice(id: c.id, title: c.category == "needs.draft" ? "A draft to look at" : "Your hands", body: c.text,
+                                   category: c.category, link: .section(id: "needs", path: [], query: [:])))
+        }
+        d.set(Array(seen.intersection(live)), forKey: Self.seenKey)
+        d.set(texts, forKey: Self.textKey)
+        d.set("\(Self.day(0)):\(used)", forKey: Self.dayKey)
+        return out
+    }
+
+    /// The same row text gives the same id on every launch (Swift's hashValue changes per launch).
+    static func stableID(_ s: String) -> String {
+        var h: UInt64 = 1469598103934665603
+        for b in s.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return String(h, radix: 36)
+    }
+
+    private func confirm(_ title: String, _ body: String) async {
+        _ = await NotificationHub.shared.post(id: "needs.said", title: title, body: body, category: nil, link: nil)
+    }
+    private func noticeText(_ id: String) -> String { ((UserDefaults.standard.dictionary(forKey: Self.textKey) as? [String: String]) ?? [:])[id] ?? "" }
+
+    func noticeDraft(_ noticeID: String, _ action: String) async {
+        await AppModel.shared.restoreIfNeeded()
+        let id = String(noticeID.dropFirst("needs.draft.".count))
+        do {
+            try await Console.post("api/drafts/moderate", ["draft_id": id, "action": action], model: AppModel.shared)
+            approvals.drafts.removeAll { $0.id == id }
+            await confirm(action == "approve" ? "Approved" : "Held", noticeText(noticeID))
+        } catch { await confirm("Not saved", "Open Needs you and try again. \(error.localizedDescription)") }
+    }
+
+    func noticeTask(_ noticeID: String, done: Bool) async {
+        await AppModel.shared.restoreIfNeeded()
+        let text = noticeText(noticeID)
+        guard !text.isEmpty else { await confirm("Not saved", "That row has left the board. Open Needs you."); return }
+        if !done { settle(text, until: Self.tomorrow); await confirm("Skipped until tomorrow", text); return }
+        if let fail = await toClaude("Done from his phone (notice): " + text, model: AppModel.shared) { await confirm("Not sent", fail); return }
+        settle(text, until: "9999-12-31")
+        await confirm("Done, the PC hears at the next open", text)
+    }
+
+    func noticeDue(_ noticeID: String, snooze: Bool) async {
+        await AppModel.shared.restoreIfNeeded()
+        guard let id = Int(noticeID.dropFirst("needs-due-".count)) else { return }
+        let ok = await calendar.send(snooze ? ["action": "move", "id": id, "days": 1] : ["action": "done", "id": id], model: AppModel.shared)
+        scheduleNotices()
+        await confirm(ok ? (snooze ? "Snoozed a day" : "Done") : "Not saved", ok ? "" : "Open Needs you and try again.")
     }
 
     func snooze(_ item: CalendarItem, model: AppModel) async -> String? {

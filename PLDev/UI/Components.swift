@@ -223,8 +223,46 @@ struct LiveSkyTint: View {
     var body: some View {
         if on, let lat, let lon {
             TimelineView(.periodic(from: .now, by: 300)) { ctx in
-                let t = SunSky.tint(altitude: SunSky.altitude(lat: lat, lon: lon, at: ctx.date))
-                Color(red: t.r, green: t.g, blue: t.b).opacity(t.a).ignoresSafeArea().allowsHitTesting(false)
+                let sun = SunSky.altitude(lat: lat, lon: lon, at: ctx.date)
+                let t = SunSky.tint(altitude: sun)
+                ZStack {
+                    Color(red: t.r, green: t.g, blue: t.b).opacity(t.a)
+                    night(at: ctx.date, sun: sun)   // phase 2: the night's stars and the real moon
+                }
+                .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Stars by the night's date (the same all night, new the next), stronger as the sun sinks; the moon at its real height and
+    /// side of the sky with its real phase, while it is up. Nothing is drawn by day.
+    @ViewBuilder private func night(at date: Date, sun: Double) -> some View {
+        let strength = SunSky.starStrength(sunAltitude: sun)
+        if strength > 0, let lat, let lon {
+            let night = Calendar.current.dateComponents([.year, .month, .day], from: date.addingTimeInterval(-12 * 3600))   // one seed from dusk to dawn
+            let stars = SunSky.stars(seed: (night.year ?? 0) * 10000 + (night.month ?? 0) * 100 + (night.day ?? 0))
+            let moon = SunSky.moon(lat: lat, lon: lon, at: date)
+            Canvas { g, size in
+                for s in stars {
+                    let r = s.size / 2
+                    g.fill(Path(ellipseIn: CGRect(x: s.x * size.width - r, y: s.y * size.height - r, width: s.size, height: s.size)),
+                           with: .color(.white.opacity(0.55 * strength)))
+                }
+                guard moon.place.altitude > 0 else { return }
+                let d = 34.0
+                let c = CGPoint(x: size.width * (0.5 + 0.4 * sin(moon.place.hourAngle)), y: size.height * (0.08 + 0.5 * (1 - moon.place.altitude / 90)))
+                let disc = CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)
+                g.fill(Path(ellipseIn: disc), with: .color(.white.opacity(0.08 * strength)))   // the dark limb, just visible
+                // the lit part: a half disc on the sun's side, closed by a terminator curve whose bow follows the phase
+                let w = abs(1 - 2 * moon.lit) * d / 2
+                let lit = Path { p in
+                    let side: CGFloat = moon.waxing ? 1 : -1
+                    p.move(to: CGPoint(x: c.x, y: c.y - d / 2))
+                    p.addArc(center: c, radius: d / 2, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: side < 0)
+                    let bulge = (moon.lit > 0.5 ? -side : side) * w   // past half, the terminator bows away from the lit side
+                    p.addQuadCurve(to: CGPoint(x: c.x, y: c.y - d / 2), control: CGPoint(x: c.x + bulge * 2, y: c.y))
+                }
+                g.fill(lit, with: .color(Color(red: 0.96, green: 0.93, blue: 0.82).opacity(0.85 * strength)))
             }
         }
     }
