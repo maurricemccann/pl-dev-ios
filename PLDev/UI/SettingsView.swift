@@ -7,6 +7,7 @@ struct SettingsView: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("pldev.theme") private var theme = "system"
+    @AppStorage("pldev.liveSky") private var liveSky = false   // Live sky phase 1: off until he has looked
     @AppStorage("pldev.font") private var font = "system"
     @AppStorage("pldev.textSize") private var textSize = 100.0
     @AppStorage("pldev.motion") private var motion = "full"
@@ -100,6 +101,10 @@ struct SettingsView: View {
                 Text("Dark").tag("dark")
             } label: {
                 SettingsLabel("Theme", "circle.lefthalf.filled", IOS27.SystemColors.indigo)
+            }
+            Toggle(isOn: $liveSky) { SettingsLabel("Live sky on Home", "sun.horizon", IOS27.SystemColors.orange) }
+            if liveSky && UserDefaults.standard.object(forKey: "pldev.home.lat") == nil {
+                Text("Live sky starts once the phone has learned your home (the Home row below, under Home or away).").plFont(.footnote).foregroundStyle(.secondary)
             }
             NavigationLink { FacePage(isTitle: false) } label: {
                 SettingsLabel("Text face", "textformat", IOS27.SystemColors.blue)

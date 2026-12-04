@@ -213,6 +213,23 @@ struct PLTile: ViewModifier {
     }
 }
 
+/// Live sky, phase 1 (spec `Plans/SPEC — PL DEV LIVE SKY GROUND (S361).md`): a tint over Home's ground from the real sun at
+/// his stored home (`pldev.home.lat/lon`), recomputed every 5 minutes while Home is on screen. Off, or no home set: nothing.
+struct LiveSkyTint: View {
+    @AppStorage("pldev.liveSky") private var on = false
+    @AppStorage("pldev.home.lat") private var lat: Double?
+    @AppStorage("pldev.home.lon") private var lon: Double?
+
+    var body: some View {
+        if on, let lat, let lon {
+            TimelineView(.periodic(from: .now, by: 300)) { ctx in
+                let t = SunSky.tint(altitude: SunSky.altitude(lat: lat, lon: lon, at: ctx.date))
+                Color(red: t.r, green: t.g, blue: t.b).opacity(t.a).ignoresSafeArea().allowsHitTesting(false)
+            }
+        }
+    }
+}
+
 /// Home's wallpaper: his curve tile (the Design Kit's psyground stencil, read from the gallery's /kit, so none of his art
 /// ships in this public repo) in his reference's colours, lines over a deep ground. Before the tile arrives, the ground alone.
 struct Wallpaper: View {

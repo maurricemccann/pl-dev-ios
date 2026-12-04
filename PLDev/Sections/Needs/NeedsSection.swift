@@ -113,10 +113,10 @@ import UserNotifications
         }
     }
 
-    func done(_ item: CalendarItem, model: AppModel) async {
+    func done(_ item: CalendarItem, model: AppModel) async -> String? {
         let saved = await calendar.send(["action": "done", "id": item.id], model: model)
-        if !saved { problem = "Not saved. Try again." }
         scheduleNotices()
+        return saved ? nil : "Not saved. Try again."
     }
 
     func load(model: AppModel) async {
@@ -132,11 +132,75 @@ import UserNotifications
         scheduleNotices()
     }
 
-    func done(_ task: HouseModel.PlanTask, model: AppModel) async {
+    func done(_ task: HouseModel.PlanTask, model: AppModel) async -> String? {
         do {
             try await Console.post("api/day-plan/complete", ["id": task.id, "status": "done"], model: model)
             plan.removeAll { $0.id == task.id }
-        } catch { problem = "Not saved. \(error.localizedDescription)" }
+            return nil
+        } catch { return "Not saved. \(error.localizedDescription)" }
+    }
+
+    // Action Buttons, phase 1 (spec `Plans/SPEC — PL DEV ACTION BUTTONS (S361).md`, his "Build both phase 1s" 12-04):
+    // a tap waits 10 seconds with Undo before it is sent; a failed send keeps the item and says so.
+    struct Pending: Equatable { let id: String; let line: String }
+    var pending: Pending?
+    var said: String?
+    private var pendingRun: (() async -> String?)?
+    private var pendingTask: Task<Void, Never>?
+
+    func tap(_ id: String, _ line: String, _ run: @escaping () async -> String?) {
+        flush()
+        pending = Pending(id: id, line: line)
+        pendingRun = run
+        pendingTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { self?.flush() }
+        }
+    }
+
+    func undo() { pendingTask?.cancel(); pending = nil; pendingRun = nil }
+
+    /// Sends the waiting tap now (its 10 seconds ran out, or a second tap came).
+    private func flush() {
+        pendingTask?.cancel()
+        guard let run = pendingRun, let line = pending?.line else { return }
+        pendingRun = nil
+        pending = nil
+        Task {
+            if let fail = await run() { problem = fail; said = nil } else { said = line }
+        }
+    }
+
+    /// Board rows he settled on the phone: Done hides a row for good (the next session reads the note), Skip until tomorrow.
+    private static let settledKey = "pldev.needs.settled"
+    private var settled: [String: String] = (UserDefaults.standard.dictionary(forKey: NeedsModel.settledKey) as? [String: String]) ?? [:]
+    func shows(_ text: String) -> Bool { pending?.id != "board:" + text && (settled[text].map { $0 <= Self.day(0) } ?? true) }
+    func settle(_ text: String, until: String) {
+        settled[text] = until
+        let live = Set(board?.rows.map(\.text) ?? [])
+        settled = settled.filter { live.contains($0.key) || $0.key == text }   // rows gone from the board drop out
+        UserDefaults.standard.set(settled, forKey: Self.settledKey)
+    }
+    static var tomorrow: String { day(1) }
+
+    /// A one-line note into the vault's for-claude inbox (capture route pl-note:claude), read at the next session's open.
+    func toClaude(_ text: String, model: AppModel) async -> String? {
+        guard let http = model.http, let write = model.config?.key("widgetWrite"),
+              let body = try? JSONSerialization.data(withJSONObject: ["text": text, "source": "pl-note", "target": "claude"]) else {
+            return "Not sent: this phone has no write key."
+        }
+        do {
+            _ = try await http.send(RequestPlan(origin: "cron", method: "POST", path: "api/widget/capture",
+                                                headers: ["content-type": "application/json"], body: body),
+                                    idempotent: false, extraHeaders: ["Authorization": "Bearer " + write])
+            return nil
+        } catch { return "Not sent. \(error.localizedDescription)" }
+    }
+
+    func snooze(_ item: CalendarItem, model: AppModel) async -> String? {
+        let ok = await calendar.send(["action": "move", "id": item.id, "days": 1], model: model)
+        scheduleNotices()
+        return ok ? nil : "Not moved. Try again."
     }
 }
 
@@ -148,6 +212,13 @@ struct NeedsView: View {
     var body: some View {
         List { Group {
             if let p = state.problem { Text(p).plFont(.footnote).foregroundStyle(.secondary) }
+            if let w = state.pending {
+                HStack {
+                    Text("\(w.line) in 10 seconds").plFont(.footnote)
+                    Spacer(minLength: 8)
+                    Button("Undo") { state.undo() }.buttonStyle(.bordered).frame(minHeight: PLMetric.touch)
+                }
+            } else if let s = state.said { Text(s).plFont(.footnote).foregroundStyle(.secondary) }
             if !state.loaded { ProgressView("Looking everywhere") }
             else if nothing && state.problem == nil { Text("Nothing is waiting on you.").plFont(.callout) }
             eyes
@@ -209,12 +280,17 @@ struct NeedsView: View {
     @ViewBuilder private var comingUp: some View {
         if !state.ahead.isEmpty {
             Section("Coming up") {
-                ForEach(state.ahead) { item in
-                    HStack(alignment: .top) {
+                ForEach(state.ahead.filter { state.pending?.id != "due:\($0.id)" }) { item in
+                    VStack(alignment: .leading, spacing: 6) {
                         row(item.date < CalendarModel.today ? "exclamationmark.circle" : "calendar.badge.clock",
                             Self.when(item.date), item.title, lines: nil)
-                        Spacer(minLength: 8)
-                        Button("Done") { Task { await state.done(item, model: model) } }.buttonStyle(.bordered).frame(minHeight: PLMetric.touch)
+                        HStack {
+                            Button("Done") { state.tap("due:\(item.id)", "Done: \(item.title)") { await state.done(item, model: model) } }
+                                .buttonStyle(.borderedProminent)
+                            Button("Snooze 1 day") { state.tap("due:\(item.id)", "Snoozed a day: \(item.title)") { await state.snooze(item, model: model) } }
+                                .buttonStyle(.bordered)
+                        }
+                        .frame(minHeight: PLMetric.touch)
                     }
                 }
             }
@@ -251,8 +327,25 @@ struct NeedsView: View {
     @ViewBuilder private var hands: some View {
         if let b = state.board, !b.rows.isEmpty {
             Section {
-                ForEach(Array(b.rows.enumerated()), id: \.offset) { _, r in
-                    row(r.call ? "questionmark.circle" : "hand.raised", r.call ? "Your call" : "Your hands", r.text, lines: nil)
+                ForEach(Array(b.rows.enumerated()).filter { state.shows($0.element.text) }, id: \.offset) { _, r in
+                    VStack(alignment: .leading, spacing: 6) {
+                        row(r.call ? "questionmark.circle" : "hand.raised", r.call ? "Your call" : "Your hands", r.text, lines: nil)
+                        HStack {
+                            Button("Done") {
+                                state.tap("board:" + r.text, "Done, the PC hears at the next open") {
+                                    if let fail = await state.toClaude("Done from his phone (Needs you): " + r.text, model: model) { return fail }
+                                    state.settle(r.text, until: "9999-12-31")
+                                    return nil
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button("Skip") {
+                                state.tap("board:" + r.text, "Skipped until tomorrow") { state.settle(r.text, until: NeedsModel.tomorrow); return nil }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        .frame(minHeight: PLMetric.touch)
+                    }
                 }
                 if let link = b.link { Link("Open the board", destination: link).frame(minHeight: PLMetric.touch) }
             } header: { Text("Your hands and your calls") } footer: { Text("From the board, \(b.pulled).") }
@@ -262,7 +355,7 @@ struct NeedsView: View {
     @ViewBuilder private var today: some View {
         if !state.plan.isEmpty {
             Section("Today") {
-                ForEach(state.plan) { t in
+                ForEach(state.plan.filter { state.pending?.id != "plan:\($0.id)" }) { t in
                     HStack(alignment: .top) {
                         if let link = t.link {
                             Button { model.open(link) } label: {
@@ -277,7 +370,8 @@ struct NeedsView: View {
                             row("calendar", t.time_pt ?? t.slot ?? "Today", t.title ?? "", lines: nil)
                         }
                         Spacer(minLength: 8)
-                        Button("Done") { Task { await state.done(t, model: model) } }.buttonStyle(.bordered).frame(minHeight: PLMetric.touch)
+                        Button("Done") { state.tap("plan:\(t.id)", "Done: \(t.title ?? "task")") { await state.done(t, model: model) } }
+                            .buttonStyle(.bordered).frame(minHeight: PLMetric.touch)
                     }
                 }
             }
