@@ -12,12 +12,20 @@ final class SunSkyTests: XCTestCase {
         XCTAssertEqual(SunSky.altitude(lat: lat, lon: lon, at: midnight), -32, accuracy: 1.5)
     }
 
-    func testRampEndsAndMiddle() {
-        XCTAssertEqual(SunSky.tint(altitude: -40), SunSky.stops.first!.tint)
-        XCTAssertEqual(SunSky.tint(altitude: 70), SunSky.stops.last!.tint)
-        let horizon = SunSky.tint(altitude: 0)   // halfway between rose and gold
-        XCTAssertEqual(horizon.r, 0.70, accuracy: 0.001)
-        XCTAssertEqual(horizon.a, 0.35, accuracy: 0.001)
+    func testLabelsStayReadableAtEverySunHeight() {
+        let grey = SunSky.RGB(142 / 255, 134 / 255, 130 / 255)   // his app labels, read from his 12-04 screenshot
+        var alt = -30.0
+        while alt <= 70 {
+            let s = SunSky.sky(altitude: alt)
+            for c in [s.zenith, s.horizon] { XCTAssertGreaterThanOrEqual(SunSky.RGB.contrast(grey, c.scaled(1 - s.scrim)), 3.6, "sun at \(alt)") }
+            XCTAssertGreaterThanOrEqual(SunSky.RGB.contrast(SunSky.RGB(1, 1, 1), s.zenith), 4.5, "title at \(alt)")   // the bright top strip
+            alt += 0.5
+        }
+    }
+
+    func testSkyEnds() {
+        XCTAssertEqual(SunSky.sky(altitude: -40), SunSky.skies.first!.sky)
+        XCTAssertEqual(SunSky.sky(altitude: 80), SunSky.skies.last!.sky)
     }
 
     func testMoonPhases() {

@@ -213,31 +213,50 @@ struct PLTile: ViewModifier {
     }
 }
 
-/// Live sky, phase 1 (spec `Plans/SPEC — PL DEV LIVE SKY GROUND (S361).md`): a tint over Home's ground from the real sun at
-/// his stored home (`pldev.home.lat/lon`), recomputed every 5 minutes while Home is on screen. Off, or no home set: nothing.
+/// Live sky (spec `Plans/SPEC — PL DEV LIVE SKY GROUND (S361).md`; his 12-04 rulings "Sky background", "do like Apple's sky
+/// wallpaper", "generated or live feed with curves on top", "Open-Meteo, rounded"): Home's ground becomes the sky where his home
+/// is, drawn live by `LiveSky.metal` from the real sun, moon and weather; his curves sit faint on top (HomeView). Off, or no
+/// home learned yet: Home is exactly as it was.
 struct LiveSkyTint: View {
     @AppStorage("pldev.liveSky") private var on = false
     @AppStorage("pldev.home.lat") private var lat: Double?
     @AppStorage("pldev.home.lon") private var lon: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var weather = SkyWeatherStore.shared
+
+    /// Whether Home wears the sky now (HomeView fades his curves over it).
+    static var active: Bool {
+        let d = UserDefaults.standard
+        return d.bool(forKey: "pldev.liveSky") && d.object(forKey: "pldev.home.lat") != nil
+    }
 
     var body: some View {
         if on, let lat, let lon {
-            TimelineView(.periodic(from: .now, by: 300)) { ctx in
-                let sun = SunSky.altitude(lat: lat, lon: lon, at: ctx.date)
-                let t = SunSky.tint(altitude: sun)
-                ZStack {
-                    Color(red: t.r, green: t.g, blue: t.b).opacity(t.a)
-                    night(at: ctx.date, sun: sun)   // phase 2: the night's stars and the real moon
+            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduce)) { ctx in   // clouds drift; still with Reduce Motion
+                let sun = SunSky.sun(lat: lat, lon: lon, at: ctx.date)
+                let sky = SunSky.sky(altitude: sun.altitude)
+                let w = weather.now
+                GeometryReader { g in
+                    Rectangle()
+                        .colorEffect(ShaderLibrary.liveSky(
+                            .float2(g.size.width, g.size.height), .color(Self.color(sky.zenith)), .color(Self.color(sky.horizon)),
+                            .float2(0.5 + 0.4 * sin(sun.hourAngle), 0.86 * (1 - sun.altitude / 60)), .float(sun.altitude),
+                            .float(w.cloud), .float(w.rain), .float(w.fog), .float(sky.scrim),
+                            .float(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000))))
                 }
+                .overlay { night(at: ctx.date, sun: sun.altitude, cloud: w.cloud) }   // the night's stars and the real moon, behind the clouds
                 .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
             }
+            .task { await weather.refresh(lat: lat, lon: lon) }
         }
     }
 
+    private static func color(_ c: SunSky.RGB) -> Color { Color(red: c.r, green: c.g, blue: c.b) }
+
     /// Stars by the night's date (the same all night, new the next), stronger as the sun sinks; the moon at its real height and
     /// side of the sky with its real phase, while it is up. Nothing is drawn by day.
-    @ViewBuilder private func night(at date: Date, sun: Double) -> some View {
-        let strength = SunSky.starStrength(sunAltitude: sun)
+    @ViewBuilder private func night(at date: Date, sun: Double, cloud: Double) -> some View {
+        let strength = SunSky.starStrength(sunAltitude: sun) * (1 - 0.9 * cloud)
         if strength > 0, let lat, let lon {
             let night = Calendar.current.dateComponents([.year, .month, .day], from: date.addingTimeInterval(-12 * 3600))   // one seed from dusk to dawn
             let stars = SunSky.stars(seed: (night.year ?? 0) * 10000 + (night.month ?? 0) * 100 + (night.day ?? 0))
@@ -265,6 +284,23 @@ struct LiveSkyTint: View {
                 g.fill(lit, with: .color(Color(red: 0.96, green: 0.93, blue: 0.82).opacity(0.85 * strength)))
             }
         }
+    }
+}
+
+/// The sky's weather on this phone: the last good reading, kept across launches; asked again only when 30 minutes old.
+@MainActor @Observable final class SkyWeatherStore {
+    static let shared = SkyWeatherStore()
+    private static let key = "pldev.sky.weather", atKey = "pldev.sky.weatherAt"
+    private(set) var now: SkyWeather = (UserDefaults.standard.data(forKey: SkyWeatherStore.key)).flatMap { try? JSONDecoder().decode(SkyWeather.self, from: $0) } ?? .clear
+
+    func refresh(lat: Double, lon: Double) async {
+        let d = UserDefaults.standard
+        guard Date().timeIntervalSince1970 - d.double(forKey: Self.atKey) > 1800, let url = SkyWeather.url(lat: lat, lon: lon) else { return }
+        guard let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
+              let w = SkyWeather.parse(data) else { return }   // a failed read keeps the last sky
+        now = w
+        d.set(try? JSONEncoder().encode(w), forKey: Self.key)
+        d.set(Date().timeIntervalSince1970, forKey: Self.atKey)
     }
 }
 

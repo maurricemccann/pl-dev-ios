@@ -21,6 +21,7 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("pldev.motion") private var motion = "full"
     @AppStorage("pldev.theme") private var theme = "system"
+    @AppStorage("pldev.liveSky") private var liveSky = false   // redraws Home when the Live sky switch moves
     @AppStorage("pldev.themeId") private var themeId = ""
     @AppStorage("pldev.styleMark") private var mark = ""
     @AppStorage("pldev.styleColumns") private var styleColumns = 3
@@ -176,8 +177,8 @@ struct HomeView: View {
             .environment(\.colorScheme, themeId.isEmpty || theme != "light" ? .dark : .light)   // a light theme's Home is light too
             .background {
                 ZStack {
-                    Wallpaper(model: model)
-                    LiveSkyTint()   // his real sky over the ground, when the switch in Settings is on
+                    LiveSkyTint()   // the live sky as the ground, when the switch in Settings is on and his home is learned
+                    Wallpaper(model: model).opacity(liveSky && LiveSkyTint.active ? 0.22 : 1)   // his curves, faint over the sky
                     RisingMotion()   // Duet job 71's per-band motion, only while the Daily look is worn
                     if page == 2 { MoneyGround().transition(.opacity) }   // Pulse wears his money-goes-up glyph field (11-14)
                 }
