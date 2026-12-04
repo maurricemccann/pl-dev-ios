@@ -282,7 +282,10 @@ struct JarvisView: View {
             let ph = t.date.timeIntervalSinceReferenceDate
             let v: Double = j.voiceOn ? j.level() : j.busy ? 0.3 + 0.2 * sin(ph * 2.5) : j.recording ? 0.45 + 0.35 * abs(sin(ph * 5)) : 0.15
             HStack(spacing: 10) {
+                // the big reactor sits on a circuit run, one trace each side (his "More Jarvis", 12-03)
+                if big { CircuitTrace().scaleEffect(x: -1).opacity(0.5 + 0.5 * v) }
                 ArcReactor(level: v, phase: ph, size: d * 1.3, reduceMotion: reduceMotion)
+                if big { CircuitTrace().opacity(0.5 + 0.5 * v) }
                 if !big { Text(state).font(Font.pl(size: 10, design: .monospaced)).textCase(.uppercase).tracking(1.5).foregroundStyle(dim) }
             }
             .overlay(alignment: .bottom) { if big { Text(state).font(Font.pl(size: 11, design: .monospaced)).textCase(.uppercase).tracking(2).foregroundStyle(dim).offset(y: 24) } }
@@ -357,6 +360,7 @@ struct JarvisView: View {
         .padding(12)
         .background(accent.opacity(0.05), in: RoundedRectangle(cornerRadius: 10 * PLStyle.radius, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 10 * PLStyle.radius, style: .continuous).strokeBorder(accent.opacity(0.33), lineWidth: 1) }
+        .padding(3).hudFrame()   // the HUD's corner brackets just outside the panel
     }
 
     private func pill(_ name: String, _ state: String, _ good: Bool) -> some View {
