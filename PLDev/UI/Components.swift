@@ -221,7 +221,6 @@ struct LiveSkyTint: View {
     @AppStorage("pldev.liveSky") private var on = false
     @AppStorage("pldev.home.lat") private var lat: Double?
     @AppStorage("pldev.home.lon") private var lon: Double?
-    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var weather = SkyWeatherStore.shared
 
     /// Whether Home wears the sky now (HomeView fades his curves over it).
@@ -232,7 +231,8 @@ struct LiveSkyTint: View {
 
     var body: some View {
         if on, let lat, let lon {
-            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduce)) { ctx in   // clouds drift; still with Reduce Motion
+            // once a minute, never per frame: a 15/s full-screen redraw lagged every scroll (his report 12-04, as on 11-28)
+            TimelineView(.periodic(from: .now, by: 60)) { ctx in
                 let sun = SunSky.sun(lat: lat, lon: lon, at: ctx.date)
                 let sky = SunSky.sky(altitude: sun.altitude)
                 let w = weather.now

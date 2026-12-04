@@ -808,7 +808,8 @@ struct TileLook: View {
 /// The site's homepage curve hero (pl-headless `components/art/GoldCurves.tsx`) on Home: fifteen gold cubics drifting on the
 /// ground, thick, medium and hairline, each cutting a ground-coloured channel through the ones beneath it, so crossings read as
 /// over and under, as in his plates (THE HAND channel, crowned S167). Seeded, so his Home is the same picture each launch.
-/// Not ported: the web's touch rope (it would fight icon taps) and the sweep curves' re-aiming.
+/// Not ported: the web's touch rope (it would fight icon taps), the sweep curves' re-aiming, and per-frame motion (the curves
+/// take a step once a minute; a per-frame full-screen redraw lags the phone).
 struct GoldCurvesGround: View {
     let gold: Color, ground: Color
     @Environment(\.accessibilityReduceMotion) private var still
@@ -843,7 +844,8 @@ struct GoldCurvesGround: View {
     }()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { ctx in
+        // once a minute, never per frame (his 12-04 "scrolling is being buffered": per-frame full-screen grounds lag the phone)
+        TimelineView(.periodic(from: .now, by: still ? 86_400 : 60)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1_000_000) * 60   // the web's frame count
             Canvas { g, size in
                 g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(ground))
