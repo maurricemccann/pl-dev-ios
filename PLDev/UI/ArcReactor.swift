@@ -59,3 +59,40 @@ struct CircuitTrace: View {
         .accessibilityHidden(true)
     }
 }
+
+/// A room heading in the HUD's hand (his "More Jarvis", 12-03): a reactor node, the title in the mono face, the reactor tint.
+struct HUDLabel: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().stroke(PLOS.reactor.opacity(0.8), lineWidth: 1).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(title).font(Font.pl(.caption, design: .monospaced)).foregroundStyle(PLOS.reactor)
+        }
+    }
+}
+
+/// A list section with a HUD heading; drop-in for `Section("title") { ... }` across the Jarvis rooms.
+struct HUDSection<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View { Section { content } header: { HUDLabel(title) } }
+}
+
+/// The references' corner brackets: four short reactor-tinted corners around a panel, nothing along the sides.
+struct HUDBrackets: Shape {
+    var arm: CGFloat = 10
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        for (x, y, dx, dy) in [(r.minX, r.minY, 1.0, 1.0), (r.maxX, r.minY, -1.0, 1.0), (r.minX, r.maxY, 1.0, -1.0), (r.maxX, r.maxY, -1.0, -1.0)] {
+            p.move(to: CGPoint(x: x + dx * arm, y: y)); p.addLine(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x, y: y + dy * arm))
+        }
+        return p
+    }
+}
+
+extension View {
+    /// A panel framed the HUD way (corner brackets in the reactor tint).
+    func hudFrame() -> some View { overlay(HUDBrackets().stroke(PLOS.reactor.opacity(0.6), lineWidth: 1).accessibilityHidden(true)) }
+}

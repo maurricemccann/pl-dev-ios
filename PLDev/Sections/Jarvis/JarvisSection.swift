@@ -105,7 +105,7 @@ struct JarvisHome: View {
                                         .contentShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
-                                .glassEffect(room == r ? .regular.tint(PLOS.gold.opacity(0.25)).interactive() : .identity, in: Capsule())
+                                .glassEffect(room == r ? .regular.tint(PLOS.reactor.opacity(0.22)).interactive() : .identity, in: Capsule())   // the chosen room lit in the reactor tint (his "More Jarvis", 12-03)
                                 .glassEffectID(r == room ? "on" : r.rawValue, in: glass)
                                 .accessibilityAddTraits(room == r ? .isSelected : [])
                                 .id(r)
@@ -199,6 +199,7 @@ struct JarvisMeters: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .hudFrame()
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens Performance")
@@ -250,9 +251,9 @@ struct JarvisStanding: View {
                     }
                 }.listRowBackground(OSRowBackground())
                 if let next = b.next?.text, !next.isEmpty {
-                    Section("Do next") { Text(next).font(Font.pl(.body)) }
+                    HUDSection("Do next") { Text(next).font(Font.pl(.body)) }
                 }
-                Section("The four parts") {
+                HUDSection("The four parts") {
                     ForEach(b.standing.quarters) { q in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack { Text(q.label).font(Font.pl(.headline)); Spacer(); Text("\(q.score) of 25").monospacedDigit().foregroundStyle(.secondary) }
@@ -262,7 +263,7 @@ struct JarvisStanding: View {
                     }
                 }
                 if let w {
-                    Section("This week") {
+                    HUDSection("This week") {
                         LabeledContent("Came in", value: "\(w.came_in)")
                         LabeledContent("Filed by the board", value: "\(w.filed)")
                         LabeledContent("Waiting in the inbox", value: w.stuck.map(String.init) ?? "—")
@@ -317,7 +318,7 @@ struct JarvisApprovals: View {
                 // allow/deny cards from the PC, the Control Room's cards, then the board's own approvals
                 ClaudeAsks(model: model)
                 ControlWaiting(model: model)
-                if items.isEmpty { Section("The board") { Text("Nothing from the board waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) } }
+                if items.isEmpty { HUDSection("The board") { Text("Nothing from the board waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) } }
                 ResultLine(text: result)
                 ForEach(items) { a in
                     VStack(alignment: .leading, spacing: 3) {
@@ -356,7 +357,7 @@ struct ControlWaiting: View {
     @State private var note: String?
     @State private var busy = false
     var body: some View {
-        Section("Control Room") {
+        HUDSection("Control Room") {
             if cards.isEmpty { Text(note ?? "No job waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) }
             ForEach(cards, id: \.id) { c in
                 VStack(alignment: .leading, spacing: 6) {

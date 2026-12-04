@@ -188,7 +188,7 @@ struct ControlAsk: View {
                 Section(button.input ?? "Text") {
                     TextField(button.input ?? "", text: $text, axis: .vertical).lineLimit(3...10)
                 }
-                Section("Before you send") { Text("Makes \(button.makes).\n" + Control.scope(button)).font(.footnote).foregroundStyle(.secondary) }
+                HUDSection("Before you send") { Text("Makes \(button.makes).\n" + Control.scope(button)).font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(button.label).navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -214,7 +214,7 @@ struct ClaudeAsks: View {
 
     var body: some View {
         Group {
-            Section("Claude asks: approve or deny") {
+            HUDSection("Claude asks: approve or deny") {
                 if asks.isEmpty && note == nil { Text("Claude is not asking for anything.").font(.footnote).foregroundStyle(.secondary) }
                 Group {
                     if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
@@ -473,7 +473,7 @@ struct ControlRoutinesView: View {
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) } }
             if let r {
                 if let h = r.heartbeat {
-                    Section("Heartbeat: when each loop last proved it was alive") {
+                    HUDSection("Heartbeat: when each loop last proved it was alive") {
                         beat("The PC's job loop", h.pc_loop, stale: 120)
                         beat("The PC's routine list", h.pc_list, stale: 3600)
                         beat("Second Mind sync", h.mind_sync, stale: 3600)
@@ -484,7 +484,7 @@ struct ControlRoutinesView: View {
                 let day = Self.today(r)
                 if !day.ran.isEmpty || !day.next.isEmpty {
                     // the day around now (video 7's NOW marker): what ran before it, what comes after it
-                    Section("Today") {
+                    HUDSection("Today") {
                         ForEach(day.ran, id: \.name) { e in Label { Text(e.name) + Text("  " + e.at.formatted(date: .omitted, time: .shortened)).foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark") }.font(.footnote) }
                         Label { Text("Now  ") + Text(Date.now, style: .time) } icon: { Image(systemName: "arrowtriangle.right.fill") }
                             .font(.footnote.weight(.semibold)).foregroundStyle(PLOS.gold).accessibilityLabel("Now")
@@ -494,11 +494,11 @@ struct ControlRoutinesView: View {
                 }
                 let failing = (r.pc?.tasks ?? []).filter { $0.result.hasPrefix("failed") }
                 if !failing.isEmpty {
-                    Section("Needs a look") {
+                    HUDSection("Needs a look") {
                         ForEach(failing, id: \.self) { t in link(t.name, "Last run \(t.last): \(t.result)", "exclamationmark.triangle", source: t.runs, next: "Its command is above: run it on the PC to see the error, or tell a session the task's name.", purpose: t.purpose) }
                     }
                 }
-                Section("On the PC" + (r.pc.map { ", as of " + Self.time($0.at) } ?? "")) {
+                HUDSection("On the PC" + (r.pc.map { ", as of " + Self.time($0.at) } ?? "")) {
                     if let pc = r.pc {
                         ForEach(pc.tasks, id: \.self) { t in link(t.name, (t.next == "N/A" ? "MANUAL · runs at sign-in or by hand. " : "") + "Last \(t.last): \(t.result)" + (t.next == "N/A" ? "" : ". Next \(t.next)"), t.result.hasPrefix("failed") ? "exclamationmark.triangle" : "checkmark.circle", source: t.runs, next: nil, purpose: t.purpose) }
                         ForEach(pc.flows, id: \.self) { f in link(f.name, "Board flow. Last \(f.last). Next in \(f.next)", "gearshape", source: f.saved.map { "Last made: " + $0 } ?? "A board flow in jarvis-os (it has not saved a file yet)", next: nil, purpose: f.purpose, wont: f.wont) }
@@ -506,7 +506,7 @@ struct ControlRoutinesView: View {
                         Text("The PC has not posted its list yet. It does every 30 minutes while the board runs.").foregroundStyle(.secondary)
                     }
                 }
-                Section("On the server, last 7 days") {
+                HUDSection("On the server, last 7 days") {
                     ForEach(r.server, id: \.self) { j in link(j.job, (j.button != nil ? "Has a button · " : "") + "\(j.runs) runs. Last \(Self.time(j.last))" + (j.result.map { ": " + $0 } ?? ""), "server.rack", source: j.source, next: nil, button: j.button, purpose: j.purpose, wont: j.wont) }
                 }
             } else if error == nil { Section { ProgressView("Reading the routines") } }
@@ -600,15 +600,15 @@ struct ControlRoutineDetail: View {
 
     var body: some View {
         List {
-            Section("What it is for") {
+            HUDSection("What it is for") {
                 Text(purpose ?? "Not written yet. Its source below says where to look.").foregroundStyle(purpose == nil ? .secondary : .primary)
                 if let wont { Label("Will not: " + wont, systemImage: "hand.raised").font(.footnote) }
             }
-            Section("Last run") { Text(detail).textSelection(.enabled) }
-            Section("Where it comes from") {
+            HUDSection("Last run") { Text(detail).textSelection(.enabled) }
+            HUDSection("Where it comes from") {
                 Text(source ?? "Not recorded: the PC has not posted this yet. It does every 30 minutes.").font(.footnote.monospaced()).textSelection(.enabled)
             }
-            Section("Next step") {
+            HUDSection("Next step") {
                 if let button {
                     SwiftUI.Button { if cost != nil { ask = true } else { start(button) } } label: {
                         Label("Run it now" + (cost.map { ", costs " + $0 } ?? ""), systemImage: "play.circle").frame(minHeight: 44)
