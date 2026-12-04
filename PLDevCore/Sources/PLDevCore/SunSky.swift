@@ -17,7 +17,7 @@ public enum SunSky {
         return asin(sin(lat * rad) * sin(dec) + cos(lat * rad) * cos(dec) * cos(ha)) / rad
     }
 
-    public struct Tint: Equatable { public let r, g, b, a: Double }
+    public struct Tint: Equatable, Sendable { public let r, g, b, a: Double }
 
     /// The ramp's stops by sun altitude: ink at night, deep blue at nautical dusk, rose at the horizon, gold in the golden
     /// hour, pale sky by day. The opacity stays low so the ground's curves and every text on Home keep their contrast.
