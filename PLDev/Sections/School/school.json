@@ -951,7 +951,7 @@
    "clips": {
     "ch13-keys": [
      "b13-s1",
-     "stage 1, the keys loop"
+     "stage 1, the loop and the vocal"
     ],
     "ch13-grid": [
      "b13-s2",
@@ -968,10 +968,11 @@
    },
    "form": [
     {
-     "name": "keys",
+     "name": "keys and vocal",
      "bars": 4,
      "parts": [
-      "Keys · Keys.wav"
+      "Keys · Keys.wav",
+      "Vocal · Vocal.wav"
      ]
     },
     {
@@ -979,8 +980,9 @@
      "bars": 4,
      "parts": [
       "Keys · Keys.wav",
+      "Vocal · Vocal.wav",
       "Kick · Kick.wav",
-      "Snare · Snare.wav",
+      "Snare + Clap · Snare.wav + Clap.wav",
       "Hats · Hat.wav"
      ]
     },
@@ -989,10 +991,10 @@
      "bars": 16,
      "parts": [
       "Keys · Keys.wav",
+      "Vocal · Vocal.wav",
       "Kick · Kick.wav",
-      "Snare · Snare.wav",
+      "Snare + Clap · Snare.wav + Clap.wav",
       "Hats · Hat.wav",
-      "Rim · Rim.wav",
       "Bass · Bass.wav + bass.mid"
      ]
     }
@@ -8078,7 +8080,7 @@
     },
     {
      "head": "Load",
-     "text": "From the Beat 13 download: Keys.wav, Kick.wav, Snare.wav, Hat.wav, Rim.wav, Bass.wav, drums.mid, bass.mid."
+     "text": "From the Beat 13 download: Keys.wav, Vocal.wav, Kick.wav, Snare.wav, Clap.wav, Hat.wav, Bass.wav, drums.mid, bass.mid."
     },
     {
      "head": "Hear it first",
@@ -8086,7 +8088,7 @@
     },
     {
      "head": "The lesson",
-     "text": "A bright soul loop under boom-bap drums. Dead on the grid sounds stiff; the pocket is in the lean."
+     "text": "A soul loop under boom-bap drums. Dead on the grid sounds stiff; the pocket is in the lean."
     },
     {
      "head": "",
@@ -8094,7 +8096,7 @@
     }
    ],
    "table": [],
-   "notes": "Beat 13 (S363, his ask 12-04). Blue side: bright major, a feel near 81, a soul-keys loop under swung boom-bap. Files: Music/PL Kits/_school/Beat 13 - Cs major 81/.",
+   "notes": "Beat 13 (S363, his ask 12-04, rebuilt after the style breakdown). Blue side: bright major at 81, a 4-bar soul loop, a sped-up vocal chop, dry swung drums, a walking bass. Files: Music/PL Kits/_school/Beat 13 - Cs major 81/.",
    "fl": [
     "Put this beat's files where FL sees them: the sounds (.wav, .sf2) in My Samples, the .mid files in My MIDI. Then close FL completely and open it again, or they will not show.",
     "New song: Home > SONGS > New. Set the tempo to 81: tap TMP and drag the BPM dial (or +1 / -1)."
@@ -8103,17 +8105,17 @@
   {
    "id": "ch13-keys",
    "eyebrow": "Step 1 · the loop",
-   "title": "Dusty keys",
+   "title": "Four bars",
    "chips": [],
    "grids": [],
    "blocks": [
     {
      "head": "",
-     "text": "Keys.wav: two bars, already 81 in D flat. Two beats a chord: D flat major 7, B flat minor 7, G flat major 7, A flat. Loop it across all 24 bars."
+     "text": "Keys.wav: 4 bars, already 81 in D flat, one chord a bar: G flat major 7, D flat major 7 (the lift, then home), B flat minor 7, A flat (the turn back). Loop it on all 24 bars."
     },
     {
      "head": "",
-     "text": "Play Stage 1."
+     "text": "Vocal.wav over bars 1-2 of every four: a vocal sped up a semitone, cut in four, one piece on beats 1 and 3. Play Stage 1."
     },
     {
      "head": "",
@@ -8121,9 +8123,10 @@
     }
    ],
    "table": [],
-   "notes": "Made from the house's own chord hits, then dusted like an old record.",
+   "notes": "Two 2-bar phrases that answer each other: the voice in the first, the keys alone in the second.",
    "fl": [
-    "Tap + (Add Track) > Audio Clip and pick Keys.wav from My Samples; place it on the bars this page names."
+    "Tap + (Add Track) > Audio Clip and pick Keys.wav from My Samples; place it on the bars this page names.",
+    "Tap + (Add Track) > Audio Clip and pick Vocal.wav from My Samples; place it on the bars this page names."
    ]
   },
   {
@@ -8150,12 +8153,34 @@
       false,
       false,
       false,
-      false
+      true
      ],
      "color": "#c9a84c"
     },
     {
-     "label": "SNARE · Snare.wav",
+     "label": "KICK, 2nd bar",
+     "steps": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+     ],
+     "color": "#c9a84c"
+    },
+    {
+     "label": "SNARE + CLAP",
      "steps": [
       false,
       false,
@@ -8180,19 +8205,19 @@
      "label": "HAT · Hat.wav",
      "steps": [
       true,
+      false,
+      true,
+      false,
+      true,
+      false,
       true,
       true,
       true,
+      false,
       true,
+      false,
       true,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
+      false,
       true,
       true
      ],
@@ -8202,7 +8227,7 @@
    "blocks": [
     {
      "head": "",
-     "text": "Kick.wav on boxes 1, 8 and 11; Snare.wav on 5 and 13; Hat.wav on every box, the odd boxes loud, the even ones soft. Import drums.mid. Swing at zero."
+     "text": "Kick.wav on boxes 1, 8 and 11 (and 4 and 15 every second bar), a soft one on 16; Snare.wav and Clap.wav together on 5 and 13; Hat.wav as lit below. Import drums.mid: the ghost kicks come in soft. Swing at zero."
     },
     {
      "head": "",
@@ -8214,11 +8239,12 @@
     }
    ],
    "table": [],
-   "notes": "",
+   "notes": "Dry drums: leave them bare. The room is already in the keys.",
    "fl": [
     "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Kick.wav.",
-    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Snare.wav.",
     "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Hat.wav.",
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Snare.wav.",
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Clap.wav.",
     "Tap the steps that are lit in the grid above. One square is one step; a bar is 16."
    ]
   },
@@ -8250,37 +8276,14 @@
   },
   {
    "id": "ch13-bass",
-   "eyebrow": "Step 4 · bass and the ghost",
+   "eyebrow": "Step 4 · the walk",
    "title": "All in",
    "chips": [],
-   "grids": [
-    {
-     "label": "RIM · Rim.wav, 2nd bar",
-     "steps": [
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      true
-     ],
-     "color": "#c9a84c"
-    }
-   ],
+   "grids": [],
    "blocks": [
     {
      "head": "",
-     "text": "Bass.wav (sampled at C2) on the loop's roots, two beats each: D flat, B flat, G flat, A flat. Import bass.mid. Rim.wav on box 16 of every second bar, quiet."
+     "text": "Bass.wav (sampled at C2), walking: the root on 1 and 8, the fifth on 11, then one note that leads into the next chord. Import bass.mid. Cut the drums for the last beat of bar 8, then land on bar 9."
     },
     {
      "head": "",
@@ -8292,41 +8295,106 @@
     }
    ],
    "table": [],
-   "notes": "",
+   "notes": "The drop before the verse: one beat of air makes the drums land harder.",
    "fl": [
-    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Rim.wav.",
     "Tap + (Add Track) > DirectWave (the sample player) and load Bass.wav.",
-    "Tap the steps that are lit in the grid above. One square is one step; a bar is 16.",
     "Long-tap that track's icon > Import MIDI Tracks > My MIDI > bass.mid. Double-tap the clip to see it in the Piano roll (drawn below)."
    ],
    "rolls": [
     {
      "label": "bass.mid",
      "from_bar": 1,
-     "bars": 2,
+     "bars": 4,
      "notes": [
       [
        0,
        7,
+       30
+      ],
+      [
+       7,
+       3,
+       30
+      ],
+      [
+       10,
+       4,
        37
       ],
       [
-       8,
-       7,
-       34
+       14,
+       2,
+       30
       ],
       [
        16,
        7,
-       30
+       37
       ],
       [
-       24,
+       23,
+       3,
+       37
+      ],
+      [
+       26,
+       4,
+       32
+      ],
+      [
+       30,
+       2,
+       34
+      ],
+      [
+       32,
+       7,
+       34
+      ],
+      [
+       39,
+       3,
+       34
+      ],
+      [
+       42,
+       4,
+       29
+      ],
+      [
+       46,
+       2,
+       32
+      ],
+      [
+       48,
        7,
        32
+      ],
+      [
+       55,
+       3,
+       32
+      ],
+      [
+       58,
+       3,
+       27
+      ],
+      [
+       61,
+       2,
+       29
+      ],
+      [
+       63,
+       1,
+       30
       ]
      ],
      "names": {
+      "27": "D#1",
+      "29": "F1",
       "30": "F#1",
       "32": "G#1",
       "34": "A#1",
@@ -8648,10 +8716,10 @@
     "In the Playlist each sound is its own track. Tap a clip > Copy, then long-tap the bar where it should start and paste.",
     "Repeat until every track matches the picture below:",
     "Keys: bars 1-24",
+    "Vocal: bars 1-24",
     "Kick: bars 5-24",
-    "Snare: bars 5-24",
+    "Snare + Clap: bars 5-24",
     "Hats: bars 5-24",
-    "Rim: bars 9-24",
     "Bass: bars 9-24",
     "Play it from bar 1. The parts come in exactly where the gold starts."
    ]
