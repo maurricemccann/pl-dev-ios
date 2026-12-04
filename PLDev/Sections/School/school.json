@@ -931,6 +931,72 @@
      ]
     }
    ]
+  },
+  {
+   "id": "b13",
+   "title": "Beat 13 · Swing",
+   "sub": "C# major · 81 · the lean",
+   "slides": [
+    "ch13-cover",
+    "ch13-keys",
+    "ch13-grid",
+    "ch13-swing",
+    "ch13-bass",
+    "ch13-playlist",
+    "ch13-check"
+   ],
+   "ref": "b13-ref",
+   "refName": "finished beat 13",
+   "color": "blue",
+   "clips": {
+    "ch13-keys": [
+     "b13-s1",
+     "stage 1, the keys loop"
+    ],
+    "ch13-grid": [
+     "b13-s2",
+     "stage 2, dead on the grid"
+    ],
+    "ch13-swing": [
+     "b13-s3",
+     "stage 3, swung"
+    ],
+    "ch13-bass": [
+     "b13-s4",
+     "stage 4, all in"
+    ]
+   },
+   "form": [
+    {
+     "name": "keys",
+     "bars": 4,
+     "parts": [
+      "Keys · Keys.wav"
+     ]
+    },
+    {
+     "name": "drums",
+     "bars": 4,
+     "parts": [
+      "Keys · Keys.wav",
+      "Kick · Kick.wav",
+      "Snare · Snare.wav",
+      "Hats · Hat.wav"
+     ]
+    },
+    {
+     "name": "all in",
+     "bars": 16,
+     "parts": [
+      "Keys · Keys.wav",
+      "Kick · Kick.wav",
+      "Snare · Snare.wav",
+      "Hats · Hat.wav",
+      "Rim · Rim.wav",
+      "Bass · Bass.wav + bass.mid"
+     ]
+    }
+   ]
   }
  ],
  "his": [
@@ -8000,6 +8066,300 @@
    "fl": []
   },
   {
+   "id": "ch13-cover",
+   "eyebrow": "Psyched Luxuries · PL Prod · Beat 13",
+   "title": "Swing",
+   "chips": [],
+   "grids": [],
+   "blocks": [
+    {
+     "head": "",
+     "text": "C# major · FL at 81 · 24 bars"
+    },
+    {
+     "head": "Load",
+     "text": "From the Beat 13 download: Keys.wav, Kick.wav, Snare.wav, Hat.wav, Rim.wav, Bass.wav, drums.mid, bass.mid."
+    },
+    {
+     "head": "Hear it first",
+     "text": "Play Finished beat 13. Then Stage 2 and Stage 3: the same hits, only the swing moved."
+    },
+    {
+     "head": "The lesson",
+     "text": "A bright soul loop under boom-bap drums. Dead on the grid sounds stiff; the pocket is in the lean."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "Beat 13 (S363, his ask 12-04). Blue side: bright major, a feel near 81, a soul-keys loop under swung boom-bap. Files: Music/PL Kits/_school/Beat 13 - Cs major 81/.",
+   "fl": [
+    "Put this beat's files where FL sees them: the sounds (.wav, .sf2) in My Samples, the .mid files in My MIDI. Then close FL completely and open it again, or they will not show.",
+    "New song: Home > SONGS > New. Set the tempo to 81: tap TMP and drag the BPM dial (or +1 / -1)."
+   ]
+  },
+  {
+   "id": "ch13-keys",
+   "eyebrow": "Step 1 · the loop",
+   "title": "Dusty keys",
+   "chips": [],
+   "grids": [],
+   "blocks": [
+    {
+     "head": "",
+     "text": "Keys.wav: two bars, already 81 in D flat. Two beats a chord: D flat major 7, B flat minor 7, G flat major 7, A flat. Loop it across all 24 bars."
+    },
+    {
+     "head": "",
+     "text": "Play Stage 1."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "Made from the house's own chord hits, then dusted like an old record.",
+   "fl": [
+    "Tap + (Add Track) > Audio Clip and pick Keys.wav from My Samples; place it on the bars this page names."
+   ]
+  },
+  {
+   "id": "ch13-grid",
+   "eyebrow": "Step 2 · the grid",
+   "title": "Dead on time",
+   "chips": [],
+   "grids": [
+    {
+     "label": "KICK · Kick.wav",
+     "steps": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "color": "#c9a84c"
+    },
+    {
+     "label": "SNARE · Snare.wav",
+     "steps": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ],
+     "color": "#c9a84c"
+    },
+    {
+     "label": "HAT · Hat.wav",
+     "steps": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "color": "#c9a84c"
+    }
+   ],
+   "blocks": [
+    {
+     "head": "",
+     "text": "Kick.wav on boxes 1, 8 and 11; Snare.wav on 5 and 13; Hat.wav on every box, the odd boxes loud, the even ones soft. Import drums.mid. Swing at zero."
+    },
+    {
+     "head": "",
+     "text": "Play Stage 2. Every hit is exactly on its box. Hear how stiff it is."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "",
+   "fl": [
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Kick.wav.",
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Snare.wav.",
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Hat.wav.",
+    "Tap the steps that are lit in the grid above. One square is one step; a bar is 16."
+   ]
+  },
+  {
+   "id": "ch13-swing",
+   "eyebrow": "Step 3 · the swing",
+   "title": "The lean",
+   "chips": [],
+   "grids": [],
+   "blocks": [
+    {
+     "head": "",
+     "text": "Same hits. In the Drum Sequencer tap Swing and raise the slider: the odd boxes hold and every even box lands a little late, about a quarter of a box."
+    },
+    {
+     "head": "",
+     "text": "Play Stage 3, then Stage 2 again. Nothing moved but the swing."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "Swing holds odd 16ths at the expense of even ones (the FL Mobile manual, Editors).",
+   "fl": [
+    "Swing: in the Drum Sequencer tap Swing; it opens a slider. Raise it until your loop leans like this page's stage."
+   ]
+  },
+  {
+   "id": "ch13-bass",
+   "eyebrow": "Step 4 · bass and the ghost",
+   "title": "All in",
+   "chips": [],
+   "grids": [
+    {
+     "label": "RIM · Rim.wav, 2nd bar",
+     "steps": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     "color": "#c9a84c"
+    }
+   ],
+   "blocks": [
+    {
+     "head": "",
+     "text": "Bass.wav (sampled at C2) on the loop's roots, two beats each: D flat, B flat, G flat, A flat. Import bass.mid. Rim.wav on box 16 of every second bar, quiet."
+    },
+    {
+     "head": "",
+     "text": "Play Stage 4, then Finished beat 13."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "",
+   "fl": [
+    "Tap + (Add Track) > Drum Sequencer. Long-tap the track header > Load sample > My Samples > Rim.wav.",
+    "Tap + (Add Track) > DirectWave (the sample player) and load Bass.wav.",
+    "Tap the steps that are lit in the grid above. One square is one step; a bar is 16.",
+    "Long-tap that track's icon > Import MIDI Tracks > My MIDI > bass.mid. Double-tap the clip to see it in the Piano roll (drawn below)."
+   ],
+   "rolls": [
+    {
+     "label": "bass.mid",
+     "from_bar": 1,
+     "bars": 2,
+     "notes": [
+      [
+       0,
+       7,
+       37
+      ],
+      [
+       8,
+       7,
+       34
+      ],
+      [
+       16,
+       7,
+       30
+      ],
+      [
+       24,
+       7,
+       32
+      ]
+     ],
+     "names": {
+      "30": "F#1",
+      "32": "G#1",
+      "34": "A#1",
+      "37": "C#2"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ch13-check",
+   "eyebrow": "Check",
+   "title": "Which one moves your head?",
+   "chips": [],
+   "grids": [],
+   "blocks": [
+    {
+     "head": "",
+     "text": "Eyes closed: play Stage 2, then Stage 3. Mark which one moved your head before you look. Then stop tweaking and finish it today."
+    },
+    {
+     "head": "",
+     "text": "Done beats perfect: the next beat teaches more than the tenth pass on this one."
+    },
+    {
+     "head": "",
+     "text": "Beat 13 · Swing · C# major · FL at 81"
+    }
+   ],
+   "table": [],
+   "notes": "",
+   "fl": []
+  },
+  {
    "id": "ch2-playlist",
    "eyebrow": "Arrange",
    "title": "Lay it out in the Playlist",
@@ -8266,6 +8626,33 @@
     "Pad: bars 5-32",
     "Guitar: bars 9-32",
     "Heartbeat: bars 17-32",
+    "Play it from bar 1. The parts come in exactly where the gold starts."
+   ]
+  },
+  {
+   "id": "ch13-playlist",
+   "eyebrow": "Arrange",
+   "title": "Lay it out in the Playlist",
+   "chips": [],
+   "grids": [],
+   "blocks": [
+    {
+     "head": "",
+     "text": "The song, bar by bar. Every sound gets its own track; place each one where it plays."
+    }
+   ],
+   "table": [],
+   "notes": "",
+   "playlist": true,
+   "fl": [
+    "In the Playlist each sound is its own track. Tap a clip > Copy, then long-tap the bar where it should start and paste.",
+    "Repeat until every track matches the picture below:",
+    "Keys: bars 1-24",
+    "Kick: bars 5-24",
+    "Snare: bars 5-24",
+    "Hats: bars 5-24",
+    "Rim: bars 9-24",
+    "Bass: bars 9-24",
     "Play it from bar 1. The parts come in exactly where the gold starts."
    ]
   }
