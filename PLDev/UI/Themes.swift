@@ -15,6 +15,7 @@ extension HousePalette {
     /// One palette per theme, built in so a theme works before the Design Kit has been fetched, and offline.
     static let themed: [HousePalette] = [
         th("studio-night", "#0e0c08", "#efe9dc", "#c9a84c", "#dfb536"),
+        th("house", "#0e0c08", "#f1ece1", "#c9a84c", "#d4b86a"),   // The House (his ask 12-04): psychedluxuries.com's obsidian, bone and gold
         th("ember", "#0a0807", "#efe9dc", "#d4550a", "#c99472", "#1d1d19"),
         th("totem", "#162a4d", "#f0ece4", "#c9a84c", "#327ad3", "#1d3560"),
         th("indigo", "#1c1e65", "#e6e8f5", "#c1ab7c", "#785fce"),
@@ -92,6 +93,10 @@ struct PLThemePreset: Identifiable, Hashable {
               note: "Your hand, frosted squircles, the curves as you drew them", dark: true,
               card: .frosted, radius: 1, space: 1, tile: "squircle", look: "glass", wall: "curves",
               tint: 0.45, icon: "AppIcon-HomeScreen", mark: "glyph-guy"),
+        .init(id: "house", title: "The House", palette: "th-house", face: "v1", text: "jost",
+              note: "The site's gold curve hero drifting on obsidian, your hand for titles, Jost for text", dark: true,
+              card: .frosted, radius: 1, space: 1, tile: "squircle", look: "glass", wall: "code|goldcurves",
+              curves: 0, tint: 0.3, icon: "AppIcon-ObsidianGold", mark: "glyph-guy"),
         .init(id: "studio-night", title: "Studio night", palette: "th-studio-night", face: house("pirata-one.ttf"), text: "jost",
               note: "Blackletter titles, gold hairlines, sharp and tight, Studio night on the wall", dark: true,
               card: .outline, radius: 0.1, space: 0.85, tile: "square", look: "neon", wall: "mask|\(art)abstract-pattern_organic-curves_monochrome_digital_970.png",
@@ -518,7 +523,8 @@ struct CodeGround: View {
         ("brushed", "Brushed steel"), ("velvet", "Velvet"), ("contour", "Contour lines"), ("weave", "Linen weave"), ("smoke", "Smoke"), ("pearl", "Pearl sheen"),
         ("skeuo", "Device grey"), ("aurora", "Aurora"), ("fold", "Folded paper"), ("swiss", "Swiss grid"),
         ("stitch", "Leather grain"), ("candy", "Candy blur"), ("flat", "Flat colour"), ("sweep", "Gloss sweep"), ("pocket", "Pocket dots"), ("ribbons", "Menu ribbons"),
-        ("hatch", "Quest hatch"), ("ruled", "Ruled paper"), ("dos", "Blue screen"), ("soft", "Beige and sage")]
+        ("hatch", "Quest hatch"), ("ruled", "Ruled paper"), ("dos", "Blue screen"), ("soft", "Beige and sage"),
+        ("goldcurves", "Gold curve hero")]
     let name: String, key: Color, accent: Color, ink: Color, ground: Color
 
     var body: some View {
@@ -621,6 +627,7 @@ struct CodeGround: View {
         case "ruled": canvas { c, s in
             for y in stride(from: 27.0, to: s.height, by: 28) { c.fill(Path(CGRect(x: 0, y: y, width: s.width, height: 1)), with: .color(ink.opacity(0.14))) } }
         case "soft": ZStack { blob(Color(hex: 0xd8c7ad), 0.8, 0.15); blob(Color(hex: 0xc6cdba), 0.1, 0.8) }
+        case "goldcurves": GoldCurvesGround(gold: key, ground: ground)
         default: Color.clear   // "flat" and "dos": the palette's ground alone
         }
     }
@@ -794,5 +801,72 @@ struct TileLook: View {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
         return 0.2126 * Double(r) + 0.7152 * Double(g) + 0.0722 * Double(b)
+    }
+}
+
+
+/// The site's homepage curve hero (pl-headless `components/art/GoldCurves.tsx`) on Home: fifteen gold cubics drifting on the
+/// ground, thick, medium and hairline, each cutting a ground-coloured channel through the ones beneath it, so crossings read as
+/// over and under, as in his plates (THE HAND channel, crowned S167). Seeded, so his Home is the same picture each launch.
+/// Not ported: the web's touch rope (it would fight icon taps) and the sweep curves' re-aiming.
+struct GoldCurvesGround: View {
+    let gold: Color, ground: Color
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private struct Curve { let phase, speed, width, opacity, sx, sy, ex, ey, sdx, sdy, edx, edy, c1x, c1y, c2x, c2y, c1xa, c1ya, c2xa, c2ya, c1xf, c1yf, c2xf, c2yf: Double }
+
+    /// The web's `init`, in unit space (x by width, y by height; amplitudes by the short side), from a fixed seed.
+    private static let curves: [Curve] = {
+        var state: UInt64 = 0x5EED_C0DE
+        func r(_ a: Double, _ b: Double) -> Double {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return a + Double(state >> 11) / Double(1 << 53) * (b - a)
+        }
+        return (0..<15).map { i in
+            let pick = r(0, 1), m = 0.16
+            let dir = pick < 0.45 ? 0 : pick < 0.7 ? 1 : pick < 0.85 ? 2 : 3
+            let (sx, sy, ex, ey): (Double, Double, Double, Double) = switch dir {
+            case 0: (r(-m * 2, -m), r(-0.2, 1.2), r(1 + m, 1 + m * 2), r(-0.2, 1.2))
+            case 1: (r(-0.2, 1.2), r(-m * 2, -m), r(-0.2, 1.2), r(1 + m, 1 + m * 2))
+            case 2: (r(-m * 2, -m), r(-0.1, 0.6), r(-0.1, 1.1), r(1 + m, 1 + m * 2))
+            default: (r(-0.1, 1.1), r(-m * 2, -m), r(1 + m, 1 + m * 2), r(-0.1, 1.1))
+            }
+            let thick = i < 5, med = i >= 5 && i < 10
+            return Curve(phase: r(0, .pi * 2), speed: r(0.15, 0.5),
+                         width: thick ? r(5, 12) : med ? r(2, 4.5) : r(0.4, 1.5),
+                         opacity: thick ? r(0.28, 0.55) : med ? r(0.13, 0.28) : r(0.05, 0.15),
+                         sx: sx, sy: sy, ex: ex, ey: ey, sdx: r(15, 40), sdy: r(15, 40), edx: r(15, 40), edy: r(15, 40),
+                         c1x: r(0.05, 0.95), c1y: r(0.05, 0.95), c2x: r(0.05, 0.95), c2y: r(0.05, 0.95),
+                         c1xa: r(80, 320), c1ya: r(80, 320), c2xa: r(80, 320), c2ya: r(80, 320),
+                         c1xf: r(0.3, 1.9), c1yf: r(0.3, 1.9), c2xf: r(0.3, 1.9), c2yf: r(0.3, 1.9))
+        }
+    }()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1_000_000) * 60   // the web's frame count
+            Canvas { g, size in
+                g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(ground))
+                let k = min(size.width, size.height) / 900   // the web's pixel amplitudes, scaled to the phone
+                g.drawLayer { l in
+                    for c in Self.curves.reversed() {
+                        let s = c.speed * t * 0.008, p = c.phase
+                        let a = CGPoint(x: c.sx * size.width + sin(s * 0.2 + p) * c.sdx * k, y: c.sy * size.height + cos(s * 0.17 + p * 1.1) * c.sdy * k)
+                        let b = CGPoint(x: c.ex * size.width + sin(s * 0.18 + p * 0.8) * c.edx * k, y: c.ey * size.height + cos(s * 0.22 + p * 1.3) * c.edy * k)
+                        let c1 = CGPoint(x: c.c1x * size.width + sin(s * c.c1xf + p) * c.c1xa * k, y: c.c1y * size.height + cos(s * c.c1yf + p * 1.4) * c.c1ya * k)
+                        let c2 = CGPoint(x: c.c2x * size.width + sin(s * c.c2xf + p * 0.6) * c.c2xa * k, y: c.c2y * size.height + cos(s * c.c2yf + p * 1.8) * c.c2ya * k)
+                        var path = Path()
+                        path.move(to: a)
+                        path.addCurve(to: b, control1: c1, control2: c2)
+                        l.blendMode = .destinationOut   // the channel: clear what lies beneath this band
+                        l.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: c.width + 18, lineCap: .butt))
+                        l.blendMode = .normal
+                        l.stroke(path, with: .color(gold.opacity(c.opacity)), style: StrokeStyle(lineWidth: c.width, lineCap: .butt))
+                    }
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
 }
