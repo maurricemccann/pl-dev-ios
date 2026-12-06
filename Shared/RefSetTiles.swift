@@ -1009,6 +1009,9 @@ enum RefSetSample {
          ("sheet-drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money, medium: true))),
          ("sheet-drop-medium-unset", RefSetSize.medium, AnyView(RefDropTile(g: RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k", dropAt: nil, dropWeek: nil, updatedAt: .now), medium: true))),
          ("sheet-pace-small", RefSetSize.small, AnyView(RefPaceSmallTile(g: money))),
+         ("reading-small", RefSetSize.small, AnyView(RefReadingTile(g: CourseGlance(unit: 2, unitTitle: "Prepared for Luxury", next: "The first truth, read slowly", reading: true, done: 43, total: 96, updatedAt: .now)))),
+         ("reading-medium", RefSetSize.medium, AnyView(RefReadingTile(g: CourseGlance(unit: 2, unitTitle: "Prepared for Luxury", next: "Lesson 3", reading: false, done: 43, total: 96, updatedAt: .now), wide: true))),
+         ("reading-small-empty", RefSetSize.small, AnyView(RefReadingTile(g: nil))),
          ("real-piece-small", RefSetSize.small, AnyView(RefPieceTile(g: PaintGlance(today: 0, monthDays: 0, works: 0, updatedAt: .now, marked: [], streak: 0, lastAt: nil))))]
     }
 }

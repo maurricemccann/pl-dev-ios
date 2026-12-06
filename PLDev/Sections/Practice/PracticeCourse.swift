@@ -80,7 +80,24 @@ struct Course: Decodable, Sendable { let version: Int; let units: [CourseUnit] }
     }
     func key(_ unit: Int, _ lesson: Int) -> String { "\(unit)-\(lesson)" }
     func isDone(_ unit: Int, _ lesson: Int) -> Bool { lessonsDone.contains(key(unit, lesson)) }
-    func finish(unit: Int, lesson: Int) { lessonsDone.insert(key(unit, lesson)); days.insert(today()); store.removeObject(forKey: placeKey(unit, lesson)); save() }
+    func finish(unit: Int, lesson: Int) { lessonsDone.insert(key(unit, lesson)); days.insert(today()); store.removeObject(forKey: placeKey(unit, lesson)); save(); publish() }
+
+    /// The course as last loaded, for the Continue reading widget (12-06).
+    var lastCourse: Course?
+    /// Continue reading: the first open unit's next unread page, else its next lesson; done and total over pages and lessons.
+    func publish() {
+        guard let c = lastCourse else { return }
+        let pages = c.units.flatMap { $0.guidebook.compactMap(\.key) }
+        let lessons = c.units.flatMap { u in u.playableLessons.map { (u.n, $0.n) } }
+        let done = pages.filter { Academy.read[$0] != nil }.count + lessons.filter { isDone($0.0, $0.1) }.count
+        let unit = c.units.first { isOpen($0, in: c) && (!isPrepared($0) || lessonsLeft($0) > 0) } ?? c.units.last
+        guard let unit else { return }
+        let page = unit.guidebook.first { p in p.key.map { Academy.read[$0] == nil } ?? false }
+        let lesson = unit.playableLessons.first { !isDone(unit.n, $0.n) }
+        SharedState.writeCourse(CourseGlance(unit: unit.n, unitTitle: unit.title,
+                                             next: page?.title ?? lesson.map { "Lesson \($0.n)" } ?? "Every lesson played",
+                                             reading: page != nil, done: done, total: pages.count + lessons.count, updatedAt: .now))
+    }
     /// Where he left a lesson (council 11-17: resumable, the place saved on every move); 0 = not started.
     /// shortcut: the review item inserted at play time is drawn fresh on resume, so it may differ; freeze the run order if that matters.
     func place(_ unit: Int, _ lesson: Int) -> Int { store.integer(forKey: placeKey(unit, lesson)) }
@@ -138,7 +155,8 @@ struct Course: Decodable, Sendable { let version: Int; let units: [CourseUnit] }
     var course: Course?
     var message: String?
     func load(model: AppModel) async {
-        do { course = try await Practice.get("course", Course.self, model: model, timeout: 40); message = nil }
+        do { course = try await Practice.get("course", Course.self, model: model, timeout: 40); message = nil
+             CourseRecord.shared.lastCourse = course; CourseRecord.shared.publish() }   // Continue reading (12-06)
         catch { if course == nil { message = "Could not reach the course. Pull to try again." } }
     }
 }

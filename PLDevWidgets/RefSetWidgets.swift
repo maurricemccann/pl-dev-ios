@@ -200,5 +200,24 @@ struct PLDevRefSetWidgets: WidgetBundle {
         RefPaceWidget()
         RefCurateWidget()
         RefTasksWidget()
+        RefReadingWidget()
     }
+}
+
+/// Continue reading (his pick 12-06, the delivery sheet's book tile): the Practice course, next page or lesson, how far.
+struct RefReadingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: PLDevKinds.refReading, provider: RefProvider()) { _ in
+            RefReadingView().refFrame("pldev://section/practice/path")
+        }
+        .configurationDisplayName("Continue reading")
+        .description("Pick up the course where you left it: the next page or lesson, and how far you are.")
+        .contentMarginsDisabled()
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+struct RefReadingView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View { RefReadingTile(g: SharedState.readCourse(), wide: family == .systemMedium) }
 }
