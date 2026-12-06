@@ -44,7 +44,7 @@ import SwiftUI
 
     struct StateReply: Decodable, Sendable {
         struct Bank: Decodable, Sendable { let asked: Int?; let total: Int?; let next_round: String? }
-        struct Recent: Decodable, Identifiable, Sendable { let id: Int; let answer: String; let at: String?; let domain: String?; let question: String?; var sitting: Int? = nil }
+        struct Recent: Decodable, Identifiable, Sendable { let id: Int; let answer: String; let at: String?; let domain: String?; let question: String?; var sitting: Int? = nil; var voice: Int? = nil }
         /// A topic queued for the interviewer (the newest five unused) and a bank question it may reword (the next three). Absent from a server older than the queue.
         struct Topic: Decodable, Identifiable, Sendable { let id: Int; let text: String }
         struct BankQ: Decodable, Identifiable, Sendable { let id: Int; let round: String?; let text: String }
@@ -62,12 +62,49 @@ import SwiftUI
     }
 
     /// One turn. His words reach this call only from the Send button; nothing else on the phone calls it with an answer.
-    static func turn(session: Int?, text: String, domain: String?, settings: Settings, model: AppModel, context: String? = nil) async throws -> Reply {
+    /// How a sitting can open on his pick (12-06): a bank question he chose, one of his answers to go deeper on, or an archive piece.
+    struct Opener: Sendable { var bankID: Int? = nil; var deeperQ: String? = nil; var deeperA: String? = nil; var piece: [String: String]? = nil }
+    struct Recalled: Decodable, Identifiable, Sendable { let id: Int; let answer: String; let at: String?; let domain: String?; let question: String? }
+
+    /// The unasked 501, filtered by `q` (pl-cron's R1 door, 12-06).
+    static func bank(_ q: String, model: AppModel) async throws -> [StateReply.BankQ] {
+        struct R: Decodable { let questions: [StateReply.BankQ]? }
+        let d = try await client(model).send(RequestPlan(origin: "interview", path: "api/r1/interview/bank", query: ["q": q]), timeout: 30)
+        return try JSONDecoder().decode(R.self, from: d).questions ?? []
+    }
+
+    /// His own answers that share words with a question, dated (Ask's "From your sittings", 12-06). Behind the interview key only.
+    static func recall(_ q: String, model: AppModel) async throws -> [Recalled] {
+        struct R: Decodable { let answers: [Recalled]? }
+        let d = try await client(model).send(RequestPlan(origin: "interview", path: "api/r1/interview/recall", query: ["q": q]), timeout: 30)
+        return try JSONDecoder().decode(R.self, from: d).answers ?? []
+    }
+
+    /// His spoken answer's audio, attached server-side to the newest answer in this sitting (12-06, "keep my voice"). Deletes the file after a good upload.
+    static func uploadVoice(_ file: URL, session: Int, model: AppModel) async {
+        guard let data = try? Data(contentsOf: file), data.count > 1000 else { try? FileManager.default.removeItem(at: file); return }
+        if (try? await client(model).send(RequestPlan(origin: "interview", method: "POST", path: "api/r1/interview/voice", query: ["session": String(session)],
+                                                     headers: ["content-type": "audio/mp4"], body: data), idempotent: false, timeout: 60)) != nil {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// One recording, for playback in Record.
+    static func voice(_ id: Int, model: AppModel) async throws -> Data {
+        try await client(model).send(RequestPlan(origin: "interview", path: "api/r1/interview/voice", query: ["id": String(id)]), timeout: 60)
+    }
+
+    static func turn(session: Int?, text: String, domain: String?, settings: Settings, model: AppModel, context: String? = nil, opener: Opener? = nil) async throws -> Reply {
         var body: [String: Any] = ["text": text, "settings": ["boldness": settings.boldness, "target_min": settings.targetMin, "deep": settings.deep, "model": settings.model,
                                                                    "adventure": settings.adventure, "max_len": settings.maxLen, "bank": settings.bank] as [String: Any]]
         if let session, session > 0 { body["session_id"] = session }
         if let domain, !domain.isEmpty { body["domain"] = domain }
         if let context, !context.isEmpty { body["context"] = String(context.prefix(1500)) }
+        if let o = opener {
+            if let b = o.bankID { body["bank_id"] = b }
+            if let a = o.deeperA { body["deeper"] = ["question": o.deeperQ ?? "", "answer": String(a.prefix(1500))] }
+            if let p = o.piece { body["piece"] = p }
+        }
         let data = try await client(model).send(RequestPlan(origin: "interview", method: "POST", path: "api/r1/interview/turn", headers: ["content-type": "application/json"],
                                                             body: try JSONSerialization.data(withJSONObject: body)), idempotent: false, timeout: 120)
         let r = try JSONDecoder().decode(Reply.self, from: data)

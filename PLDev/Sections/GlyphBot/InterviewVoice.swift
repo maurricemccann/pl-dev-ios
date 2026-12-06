@@ -72,6 +72,10 @@ enum AppleVoices {
     private var spoken: String?
     private var onAnswer: ((String) -> Void)?
     private var held = false
+    private var recording: URL?   // the answer being spoken, written as it is heard
+    private var clip: URL?        // the last finished answer's audio, waiting to be uploaded
+    /// Hands over the finished answer's audio once; the caller uploads and deletes it.
+    func takeClip() -> URL? { defer { clip = nil }; return clip }
 
     override init() {
         super.init()
@@ -137,6 +141,9 @@ enum AppleVoices {
         guard on, phase != .listening else { return }
         stopSpeaking()
         heard = ""; note = nil
+        if let r = recording { try? FileManager.default.removeItem(at: r) }   // a listen that never became an answer
+        recording = FileManager.default.temporaryDirectory.appendingPathComponent("answer-\(UUID().uuidString).m4a")
+        dictation.recordTo = recording
         let why = await dictation.start(
             onText: { [weak self] t in Task { @MainActor in self?.partial(t) } },
             onEnd: { [weak self] in Task { @MainActor in self?.ended() } })
@@ -168,6 +175,7 @@ enum AppleVoices {
         heard = ""
         dictation.stop()
         guard !t.isEmpty else { phase = .idle; return }
+        clip = recording; recording = nil
         phase = .thinking
         onAnswer?(t)
     }

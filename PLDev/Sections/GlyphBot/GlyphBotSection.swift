@@ -17,9 +17,11 @@ import UserNotifications
     static func notificationCategories() -> Set<UNNotificationCategory> { [] }   // GlyphBot has nothing to tell him: he starts it
 
     static func handle(link: DeepLink, model: AppModel) -> Bool {
-        if case .section(_, let path, _) = link, let first = path.first, let room = GlyphBotRoom(rawValue: first) {
+        if case .section(_, let path, let query) = link, let first = path.first, let room = GlyphBotRoom(rawValue: first) {
             state.tab = room.tab
-            if room == .freetalk || room == .interview { state.sitting.mode = .interview }   // free talk is the conversation now (12-06) else if room == .mastermind { state.sitting.mode = .mastermind }
+            // free talk is the conversation now (12-06); the else-if below sat inside this comment until 12-06 and never ran
+            if room == .freetalk || room == .interview { state.sitting.mode = .interview } else if room == .mastermind { state.sitting.mode = .mastermind }
+            if query["walk"] == "1", !state.sitting.active { Task { await state.sitting.begin(model: model, walk: true) } }   // the off-day question's tap
         }
         return true
     }
@@ -27,6 +29,7 @@ import UserNotifications
     static func refresh(model: AppModel) async -> SectionRefresh {
         _ = GlyphBotNet.shared   // starts watching the connection, so the backlog syncs when it returns
         await state.loadState(model: model)
+        await GlyphBotNotice.schedule(next: state.interview?.bank_next?.first?.text)   // the off-day question carries the next one in the bank
         await GlyphBotStore.shared.flush(model: model)
         state.publish()
         if !indexed { indexed = true; await GlyphBotSpotlight.index() }

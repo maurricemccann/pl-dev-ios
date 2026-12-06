@@ -49,6 +49,9 @@ final class CaptureDictation: @unchecked Sendable {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private(set) var running = false
+    /// When set before `start`, the same audio the recogniser hears is written here as AAC (GlyphBot keeps his voice, 12-06).
+    var recordTo: URL?
+    private var file: AVAudioFile?
 
     /// Starts listening. `onText` gets the whole transcript so far; `onEnd` fires once when listening stops for any reason.
     /// Returns a plain sentence when it could not start, nil when it is listening.
@@ -72,7 +75,14 @@ final class CaptureDictation: @unchecked Sendable {
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0 else { return "This phone has no microphone to listen with." }
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in self?.request?.append(buffer) }
+            if let url = recordTo {   // a failed file only loses the recording, never the listening
+                file = try? AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: format.sampleRate,
+                                                                    AVNumberOfChannelsKey: format.channelCount, AVEncoderBitRateKey: 64000])
+            }
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+                self?.request?.append(buffer)
+                try? self?.file?.write(from: buffer)
+            }
             engine.prepare()
             try engine.start()
         } catch {
@@ -96,7 +106,7 @@ final class CaptureDictation: @unchecked Sendable {
         if engine.isRunning { engine.stop(); engine.inputNode.removeTap(onBus: 0) }
         request?.endAudio()
         task?.cancel()
-        request = nil; task = nil
+        request = nil; task = nil; file = nil   // releasing the file closes it
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

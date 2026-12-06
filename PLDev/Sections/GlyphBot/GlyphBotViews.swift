@@ -1,5 +1,7 @@
+import AVFoundation
 import SwiftUI
 import TipKit
+import UserNotifications
 
 // MARK: - Ask: the Oracle, offline-first (the web room's twin)
 
@@ -40,6 +42,8 @@ struct AskTab: View {
     @State private var note: String?
     @State private var sent = 0
     @State private var say = SayItModel()   // the Practice app's dictation holder: speak the question (12-06)
+    @State private var recalled: [GlyphBot.Recalled] = []   // his own answers that touch the last question (Reflection, his pick 12-06)
+    @State private var recallOpen: GlyphBot.Recalled?
 
     private var thread: [GlyphTurn] { Array(store.turns.prefix(30).reversed()) }
 
@@ -70,6 +74,24 @@ struct AskTab: View {
                             }
                         }
                         if let f = face { GlyphUserBubble(text: f.question).id("\(f.id)-q") }
+                        if !recalled.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("From your sittings").siteLabel(11)
+                                ForEach(recalled) { r in
+                                    Button { recallOpen = r } label: {
+                                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                            Text(Date.pl(r.at).map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "").font(SiteFont.body(12)).monospacedDigit().foregroundStyle(Bone.gold)
+                                            Text(r.answer).font(SiteFont.body(14)).foregroundStyle(Bone.ink(scheme)).lineLimit(2).multilineTextAlignment(.leading)
+                                            Spacer(minLength: 0)
+                                            Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkSoft(scheme))
+                                        }
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain).accessibilityHint("Opens that answer")
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                        }
                         if let note { Text(note).font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                         Color.clear.frame(height: 1).id("end")
                     }
@@ -97,6 +119,27 @@ struct AskTab: View {
         .background { SiteGround() }
         .sensoryFeedback(PLHaptic.select, trigger: sent)
         .sheet(item: $sourcesFor) { t in SourcesSheet(turn: t) }
+        .sheet(item: $recallOpen) { r in
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let q = r.question { Text(q).font(SiteFont.body(15)).foregroundStyle(Bone.inkSoft(scheme)) }
+                        Text(r.answer).font(SiteFont.body(17)).foregroundStyle(Bone.ink(scheme)).lineSpacing(5).textSelection(.enabled)
+                        HStack { if let d = r.domain { Text(GlyphBot.domainTitle(d)) }; Ago(text: r.at) }.font(Font.pl(.caption)).foregroundStyle(.secondary)
+                        Button("Go deeper on this") {
+                            recallOpen = nil; state.tab = .sit
+                            Task { await state.sitting.begin(model: model, opener: GlyphBot.Opener(deeperQ: r.question, deeperA: r.answer)) }
+                        }
+                        .buttonStyle(SitePill(gold: true))
+                    }
+                    .padding(20)
+                }
+                .background { SiteGround() }
+                .navigationTitle("Your answer").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { recallOpen = nil } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .onChange(of: say.heard) { _, h in if !h.isEmpty { text = h } }
         .onChange(of: say.note) { _, n in if let n { note = n } }
         .onDisappear { voice.stop(); say.stop() }
@@ -180,6 +223,7 @@ struct AskTab: View {
             }
         }
         store.save(turn); typingID = turn.id
+        recalled = net.online && GlyphBot.interviewReady(model) ? ((try? await GlyphBot.recall(q, model: model)) ?? []) : []
         await store.flush(model: model); state.publish()
     }
 }
@@ -218,6 +262,9 @@ struct SourcesSheet: View {
     var domain = ""                   // empty: GlyphBot chooses
     var settings = GlyphBot.Settings()
     var walk = false                  // this sitting walks the 501 in order (its own door, 12-06)
+    var opener: GlyphBot.Opener?      // his pick for how this sitting opens; sent with the first turn only (12-06)
+    var pieceImage: URL?              // the archive piece the sitting opened on, shown over the questions
+    var pieceTitle: String?
     var lines: [Line] = []
     var sid: Int?
     var started: Date?
@@ -254,8 +301,9 @@ struct SourcesSheet: View {
         savedSitting = false; savedAt = nil
     }
 
-    func begin(model: AppModel, walk: Bool = false) async {
-        self.walk = walk
+    func begin(model: AppModel, walk: Bool = false, opener: GlyphBot.Opener? = nil, pieceImage: URL? = nil, pieceTitle: String? = nil) async {
+        self.walk = walk; self.opener = opener; self.pieceImage = pieceImage; self.pieceTitle = pieceTitle
+        if opener != nil { mode = .interview }
         clearSaved()   // "Start a new sitting" means new: nothing of the last one is offered or sent
         lines = []; sid = nil; answers = 0; done = false; error = nil; draft = ""
         started = Date()
@@ -289,7 +337,9 @@ struct SourcesSheet: View {
             var engine = settings
             InterviewPrefs.apply(to: &engine)   // model, adventure, reply length and the bank, from Voice and answers
             if walk { engine.bank = "walk" }
-            let r = try await GlyphBot.turn(session: sid, text: text, domain: dom, settings: engine, model: model, context: mode == .mastermind ? GateStore.shared.summary : nil)
+            let r = try await GlyphBot.turn(session: sid, text: text, domain: dom, settings: engine, model: model, context: mode == .mastermind ? GateStore.shared.summary : nil,
+                                            opener: text == "[open]" ? opener : nil)
+            if text == "[open]" { opener = nil }
             sid = r.session_id ?? sid
             if visible { answers += 1 }
             done = r.done == true
@@ -326,6 +376,8 @@ struct SitTab: View {
     @FocusState private var answering: Bool   // the keyboard is up for the answer box
     @State private var opened = false          // the first visit opened a sitting already; ending one shows the setup, not another
     @State private var showDoors = false       // the subject tag on a question opens the Doors and the 501 (12-06)
+    @State private var showPick = false        // pick a bank question yourself (12-06, Remento's "pick the questions")
+    @State private var pieceNote: String?
 
     var body: some View {
         Group {
@@ -336,6 +388,9 @@ struct SitTab: View {
         .sensoryFeedback(PLHaptic.select, trigger: sitting.lines.count)
         .sheet(isPresented: $state.showSettings) { settingsPanel }
         .sheet(isPresented: $showDoors) { doorsPanel }
+        .sheet(isPresented: $showPick) {
+            PickQuestionSheet(model: model) { q in Task { await sitting.begin(model: model, opener: GlyphBot.Opener(bankID: q.id)) } }
+        }
         // 12-06 research (Claude's app): voice is its own full screen; Done returns to typing
         .fullScreenCover(isPresented: Binding(get: { talk.on && sitting.active }, set: { if !$0 { talk.setOn(false) } })) { voiceScreen }
         .onAppear {
@@ -350,7 +405,7 @@ struct SitTab: View {
         .onChange(of: sitting.lines.count) { _, _ in
             // Voice: each question the interviewer asks is spoken aloud in an Apple voice, then it listens (hands free) or waits for the held gold.
             guard talk.on, sitting.active, !sitting.done, let last = sitting.lines.last, !last.mine else { return }
-            talk.speak(last.text) { heard in sitting.draft = heard; Task { await sitting.send(model: model) } }
+            talk.speak(last.text) { heard in answerByVoice(heard) }
         }
         .onChange(of: sitting.error) { _, e in if talk.on, let e { talk.idle(e) } }
         .onChange(of: sitting.active) { _, a in if !a { talk.stopAll() } }
@@ -441,6 +496,7 @@ struct SitTab: View {
                     if interview {
                         if let b = s?.bank, (b.total ?? 0) > 0 { bankCard(b) }
                         doors
+                        startFrom
                         upNext
                         answered
                     }
@@ -563,6 +619,47 @@ struct SitTab: View {
         }
     }
 
+    /// A spoken answer: its words go as any answer does; once the server has them, his voice is kept next to them.
+    private func answerByVoice(_ heard: String) {
+        sitting.draft = heard
+        let clip = talk.takeClip()
+        Task {
+            let before = sitting.answers
+            await sitting.send(model: model)
+            if let clip, let sid = sitting.sid, sitting.answers > before { await GlyphBot.uploadVoice(clip, session: sid, model: model) }
+            else if let clip { try? FileManager.default.removeItem(at: clip) }
+        }
+    }
+
+    /// Two more ways in (his picks 12-06): a bank question he chooses, or one of his own archive pieces as the question.
+    private var startFrom: some View {
+        GlyphCard(title: "Start from") {
+            Button { showPick = true } label: {
+                GlyphRow(title: "Pick a question from the 501") { Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkSoft(scheme)) }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            SiteRule()
+            Button { Task { await openOnPiece() } } label: {
+                GlyphRow(title: "A piece from your archive") { Image(systemName: "photo").foregroundStyle(Bone.inkSoft(scheme)) }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let pieceNote { Text(pieceNote).siteBody(13) }
+        }
+    }
+
+    /// One piece from the archive's manifest, at random among those with a picture; the sitting asks the story behind it.
+    private func openOnPiece() async {
+        pieceNote = nil
+        guard let http = model.http else { pieceNote = "Not connected."; return }
+        do {
+            let d = try await http.send(RequestPlan(origin: "gallery", path: "archive/manifest.json"), timeout: 60)
+            guard let p = try JSONDecoder().decode(ArchiveRoom.M.self, from: d).pieces.filter({ ($0.url ?? $0.thumb) != nil }).randomElement() else { pieceNote = "The archive came back empty."; return }
+            var meta = ["cr": p.cr]
+            if let v = p.title { meta["title"] = v }; if let v = p.cat { meta["cat"] = v }; if let v = p.medium { meta["medium"] = v }; if let v = p.note, !v.isEmpty { meta["note"] = String(v.prefix(300)) }
+            await sitting.begin(model: model, opener: GlyphBot.Opener(piece: meta), pieceImage: URL(string: p.thumb ?? p.url ?? ""), pieceTitle: [p.title, p.cr].compactMap { $0 }.joined(separator: " \u{00B7} "))
+        } catch { pieceNote = "The archive did not load. \(plainSentence(error))" }
+    }
+
     private var thisSitting: some View {
         GlyphCard(title: "This sitting") {
             GlyphRow(title: "Domain") {
@@ -621,6 +718,14 @@ struct SitTab: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    if let u = sitting.pieceImage {   // the archive piece this sitting opened on (12-06)
+                        VStack(alignment: .leading, spacing: 6) {
+                            AsyncImage(url: u) { $0.resizable().scaledToFit() } placeholder: { Color.clear.frame(height: 200) }
+                                .frame(maxWidth: .infinity, maxHeight: 300).clipShape(RoundedRectangle(cornerRadius: Bone.rowRadius, style: .continuous))
+                            if let t = sitting.pieceTitle { Text(t).siteLabel(11) }
+                        }
+                        .accessibilityElement(children: .combine).accessibilityLabel("The piece: \(sitting.pieceTitle ?? "from your archive")")
+                    }
                     if sitting.lines.isEmpty && !sitting.busy {
                         SiteEmpty(title: "You start", detail: "Say what is on your mind. Nothing is sent until you press send.")
                     }
@@ -692,7 +797,7 @@ struct SitTab: View {
                         if talk.supported {
                             Button {
                                 talk.setOn(true)
-                                if let q = sitting.lines.last, !q.mine, !sitting.done { talk.speak(q.text) { heard in sitting.draft = heard; Task { await sitting.send(model: model) } } }
+                                if let q = sitting.lines.last, !q.mine, !sitting.done { talk.speak(q.text) { heard in answerByVoice(heard) } }
                             } label: { Image(systemName: "mic.circle").font(Font.pl(.largeTitle)).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44) }
                                 .accessibilityLabel("Answer by voice")
                         }
@@ -715,6 +820,15 @@ struct GlyphRecordTab: View {
     private let store = GlyphBotStore.shared
     @State private var door: String?   // a Coverage door he tapped
     @State private var query = ""
+    @State private var player: AVAudioPlayer?   // his voice on an answer (12-06)
+    @State private var playing: Int?
+
+    private func play(_ id: Int) async {
+        if playing == id { player?.stop(); playing = nil; return }
+        guard let d = try? await GlyphBot.voice(id, model: model), let p = try? AVAudioPlayer(data: d) else { return }
+        try? PLAudio.speaking()   // his own voice is speech: the spoken-audio route
+        player = p; playing = id; p.play()
+    }
 
     /// Answers arrive newest first; the ones from one sitting are gathered and turned oldest first, so a follow-up sits under its question.
     static func sittings(_ r: [GlyphBot.StateReply.Recent]) -> [[GlyphBot.StateReply.Recent]] {
@@ -774,7 +888,21 @@ struct GlyphRecordTab: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         if let q = r.question { Text(q).font(Font.pl(.callout)).foregroundStyle(.secondary) }
                                         Text(r.answer).plReading()
-                                        HStack { if let d = r.domain { Text(GlyphBot.domainTitle(d)) }; Ago(text: r.at) }.font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                                        HStack {
+                                            if let d = r.domain { Text(GlyphBot.domainTitle(d)) }; Ago(text: r.at)
+                                            Spacer()
+                                            if (r.voice ?? 0) > 0 {
+                                                Button { Task { await play(r.id) } } label: { Image(systemName: playing == r.id ? "stop.circle" : "play.circle") }
+                                                    .buttonStyle(.borderless).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44)
+                                                    .accessibilityLabel(playing == r.id ? "Stop your voice" : "Play your voice")
+                                            }
+                                            Button("Go deeper") {   // Reflection's "go deeper", his pick 12-06: a sitting opens under this one answer
+                                                state.tab = .sit
+                                                Task { await state.sitting.begin(model: model, opener: GlyphBot.Opener(deeperQ: r.question, deeperA: r.answer)) }
+                                            }
+                                            .buttonStyle(.borderless).foregroundStyle(Bone.gold).frame(minHeight: 44)
+                                        }
+                                        .font(Font.pl(.caption2)).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -823,6 +951,64 @@ struct GlyphUsageRow: View {
             } catch {
                 text = "Could not read the spend"
             }
+        }
+    }
+}
+
+/// The unasked 501, searchable; a tap opens a sitting on that question (his pick 12-06, Remento's "pick the questions").
+struct PickQuestionSheet: View {
+    let model: AppModel
+    let onPick: (GlyphBot.StateReply.BankQ) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var q = ""
+    @State private var rows: [GlyphBot.StateReply.BankQ] = []
+    @State private var note: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let note { Text(note).foregroundStyle(.secondary) }
+                ForEach(rows) { r in
+                    Button { onPick(r); dismiss() } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.text)
+                            if let round = r.round { Text(round.capitalized).font(Font.pl(.caption)).foregroundStyle(.secondary) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .glyphList()
+            .searchable(text: $q, prompt: "Search the unasked questions")
+            .task(id: q) {
+                guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }   // typing: wait for the pause
+                do { rows = try await GlyphBot.bank(q, model: model); note = rows.isEmpty ? "No unasked question matches." : nil }
+                catch { note = "Not read. \(plainSentence(error))" }
+            }
+            .navigationTitle("Pick a question").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+/// The question comes to him (his pick 12-06, Remento's "a question arrives"): the next bank question at 4 PM on his off days only,
+/// Thursday to Saturday (his shifts are Sunday to Wednesday nights). A tap opens Sit walking the bank. Silent when PL DEV's notices are off.
+enum GlyphBotNotice {
+    static let days = 5...7   // Thu, Fri, Sat (1 = Sunday)
+    static func schedule(next: String?) async {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: days.map { "glyphbot.question.\($0)" })
+        guard UserDefaults.standard.bool(forKey: "pldev.notify"), let next, !next.isEmpty else { return }
+        for wd in days {
+            let c = UNMutableNotificationContent()
+            c.title = "A question for you"
+            c.body = next
+            c.sound = .default
+            c.threadIdentifier = "glyphbot"
+            c.userInfo = [NotificationHub.linkKey: DeepLink.section(id: "glyphbot", path: ["interview"], query: ["walk": "1"]).url.absoluteString]
+            var parts = DateComponents(); parts.weekday = wd; parts.hour = 16; parts.minute = 0
+            try? await center.add(UNNotificationRequest(identifier: "glyphbot.question.\(wd)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: true)))
         }
     }
 }
