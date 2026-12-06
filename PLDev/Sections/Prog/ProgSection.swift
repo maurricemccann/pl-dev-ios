@@ -62,6 +62,17 @@ struct ProgView: View {
     var body: some View {
         List { Group {
             if let e = state.loadError { ContentUnavailableView("No lessons", systemImage: "terminal", description: Text(e)) }
+            // 12-06 his ask: open on something to do; the next lesson not yet done leads
+            if let t = state.tracks.first(where: { state.count($0) < $0.lessons.count }), let l = t.lessons.first(where: { !state.done.contains($0.id) }) {
+                Section("Next lesson") {
+                    NavigationLink { ProgLessonView(state: state, model: model, lesson: l).osScreen() } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(l.title).font(Font.pl(.headline))
+                            Text("\(t.title) · \(state.count(t) + 1) of \(t.lessons.count)").font(Font.pl(.subheadline)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
             Section {
                 ForEach(state.tracks) { t in
                     NavigationLink { ProgTrackView(state: state, model: model, track: t).osScreen() } label: {

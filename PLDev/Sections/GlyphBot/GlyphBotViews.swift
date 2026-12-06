@@ -294,6 +294,8 @@ struct SitTab: View {
     @State private var note: String?
     @State private var talk = InterviewTalk()
     @FocusState private var answering: Bool   // the keyboard is up for the answer box
+    @State private var opened = false          // the first visit opened a sitting already; ending one shows the setup, not another
+    @State private var showSettings = false    // the sitting's knobs sit behind one button (12-06, the research: the question comes first)
 
     var body: some View {
         Group {
@@ -302,7 +304,14 @@ struct SitTab: View {
             } else if sitting.active { thread } else { setup }
         }
         .sensoryFeedback(PLHaptic.select, trigger: sitting.lines.count)
-        .onAppear { sitting.refreshSaved() }
+        .onAppear {
+            sitting.refreshSaved()
+            // 12-06 his ask: open on a question already asked. A recent sitting picks up where it left off (no server call);
+            // otherwise a new conversation opens. Once per visit, so ending a sitting leaves him on the setup.
+            guard !opened, !sitting.active, GlyphBot.interviewReady(model) else { return }
+            opened = true
+            if sitting.savedSitting { sitting.resume() } else if sitting.mode == .interview { Task { await sitting.begin(model: model) } }
+        }
         .onDisappear { voice.stop(); talk.stopAll() }
         .onChange(of: sitting.lines.count) { _, _ in
             // Voice: each question the interviewer asks is spoken aloud in an Apple voice, then it listens (hands free) or waits for the held gold.
@@ -329,17 +338,20 @@ struct SitTab: View {
                              lede: interview ? "It opens with a question. Answer it, or say what is on your mind and it follows you. Each sitting is new; everything you say is saved word for word."
                                  : "Bring what you are calling in. GlyphBot sharpens it, names what is in the way, and holds you to it. It sees your Gate.")
                 VStack(alignment: .leading, spacing: 16) {
-                    GlyphUsageRow(model: model)
                     SiteSegment(titles: SittingModel.Mode.allCases.map(\.title), index: modeIndex)
+                    actions   // the act first: start or continue
                     if interview {
-                        upNext
-                        answered
                         if let b = s?.bank, (b.total ?? 0) > 0 { bankCard(b) }
                         doors
-                        thisSitting
+                        upNext
+                        answered
                     }
-                    voiceCard
-                    actions
+                    SiteAction(title: showSettings ? "Hide settings" : "Settings", tone: .faint) { withAnimation(.snappy) { showSettings.toggle() } }
+                    if showSettings {
+                        GlyphUsageRow(model: model)
+                        if interview { thisSitting }
+                        voiceCard
+                    }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 28)
             }
@@ -557,7 +569,7 @@ struct SitTab: View {
                     if sitting.busy { PLThinkingOrb(size: 34).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).id("typing") }   // GlyphBot thinking (11-13)
                     if let e = sitting.error { SiteNote(text: e) }
                     if let note { SiteNote(text: note) }
-                    if sitting.done { Text("The sitting is over. Everything you said is kept word for word.").siteBody(13).padding(.top, 8) }
+                    if sitting.done { Text("The sitting is over: \(sitting.answers) answer\(sitting.answers == 1 ? "" : "s"), kept word for word. Its last line names the thread worth returning to.").siteBody(13).padding(.top, 8) }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16)
             }

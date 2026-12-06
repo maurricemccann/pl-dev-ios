@@ -239,6 +239,13 @@ struct PathScreen: View {
                 }
                 .onAppear { pathBuddy.react(.returned); pathBuddy.say("Welcome back.") }
             }
+            // 12-06 his ask: Practice opens with a short reading; the next unread page of the first open unit leads the Path
+            if record.next(in: course) != nil, let u = course.units.first(where: { record.isOpen($0, in: course) && $0.guidebook.contains { p in p.key.map { Academy.read[$0] == nil } ?? false } }),
+               let p = u.guidebook.first(where: { $0.key.map { Academy.read[$0] == nil } ?? false }), let key = p.key {
+                Text("Today's reading").candleHint()
+                NavigationLink { AcademyReaderView(doc: AcademyHTML.Doc(key: key, name: p.title), sectionTitle: u.title).osScreen() } label: { Text(p.title.capitalized) }
+                    .buttonStyle(CandleButton()).padding(.bottom, 6)
+            }
             // Gemini 11-17: a big gold 0 reads as a score; day one says so instead
             Text(record.days.isEmpty ? "Day one" : "\(record.days.count) \(record.days.count == 1 ? "day" : "days") of lessons").font(Font.pl(size: 22, weight: .semibold)).foregroundStyle(Candle.goldHi)
             Text("\(gold) of \(course.units.count) units gold").candleHint()

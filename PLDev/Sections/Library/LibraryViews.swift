@@ -462,6 +462,7 @@ struct LibraryView: View {
         if !landed, !data.items.isEmpty {   // Unmarked is the working queue; an empty queue lands on All so the page never opens blank
             landed = true
             if (tally()[.unmarked] ?? 0) == 0 { verdict = .all }
+            else if nav.room == nil, let first = scoped.first(where: { Verdict.unmarked.matches(data.marks[$0.vault_id]) }) { open = first }   // 12-06 his ask: open on the next piece to mark, full screen; closing it shows the grid
         }
     }
 }

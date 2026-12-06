@@ -28,6 +28,10 @@ struct ComposerView: View {
         .cmpScreen()
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationTitle("Composer").navigationBarTitleDisplayMode(.inline)
+        .task {   // 12-06 his ask: open on something to do; a filed card waits for his ruling, a failed one for his look
+            if state.cards.isEmpty { await state.load(model: model) }
+            if room == .piece, state.cards.contains(where: { $0.lane == "filed" || $0.lane == "failed" }) { room = .board }
+        }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .onChange(of: nav.room) { _, r in apply(r) }
         .onAppear { apply(nav.room) }

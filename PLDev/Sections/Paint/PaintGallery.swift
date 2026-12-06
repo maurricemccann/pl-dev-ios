@@ -157,6 +157,13 @@ struct PaintHome: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack { Text("The Daily Mark").paintLabel(); Spacer(); Text("\(state.streak) day\(state.streak == 1 ? "" : "s")").font(Font.pl(.footnote).monospacedDigit()).foregroundStyle(PaintSkin.gold2).contentTransition(.numericText()) }
             DailyMarkStrip(days: state.days)
+            // 12-06 his ask: open on something to do; the last canvas is one tap from the top, else a new one
+            if let last = state.works.filter(\.here).max(by: { $0.updated < $1.updated }) {
+                Button { open(last) } label: { Label("Continue \(last.name)", systemImage: "paintbrush.pointed").frame(maxWidth: .infinity, minHeight: 44) }
+                    .buttonStyle(.borderedProminent).accessibilityIdentifier("gallery.continue")
+            } else {
+                Button { newSheet = true } label: { Label("Make today's mark", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent)
+            }
         }
         .paintPanel()
     }

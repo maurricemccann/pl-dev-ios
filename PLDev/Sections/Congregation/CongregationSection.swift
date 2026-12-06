@@ -121,7 +121,11 @@ struct CongregationView: View {
         .navigationDestination(item: $state.room) { room in room.view(model, state: state) }
         .navigationDestination(item: $state.memberHandle) { handle in MemberView(handle: handle, state: state) }
         .navigationDestination(item: $state.tag) { tag in TagView(tag: tag, state: state) }
-        .task { await SiteAccount.shared.refresh() }
+        .task {
+            await SiteAccount.shared.refresh()
+            // 12-06 his ask: open on something to do; held posts and answers wait in the Room
+            if state.tab == .stream, state.room == nil, (model.sections.first { $0.id == "congregation" }?.badge ?? 0) > 0 { state.tab = .room }
+        }
     }
 }
 

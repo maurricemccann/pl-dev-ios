@@ -198,6 +198,18 @@ struct SchoolView: View {
             if let e = state.loadError {
                 ContentUnavailableView("No lessons", systemImage: "pianokeys", description: Text(e))
             }
+            // 12-06 his ask: open on something to do; the first track not finished, at the step he left
+            if let t = state.tracks.first(where: { state.page($0) < $0.slides.count }) {
+                Section("Next") {
+                    Button { state.open = t } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(state.page(t) == 0 ? "Start \(t.title)" : "Continue \(t.title)").font(Font.pl(.headline)).foregroundStyle(.primary)
+                            Text(state.page(t) == 0 ? "\(t.slides.count) steps" : "Step \(state.page(t)) of \(t.slides.count)").font(Font.pl(.subheadline)).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                }
+            }
             Section {
                 ForEach(state.tracks) { t in
                     Button { state.open = t } label: {

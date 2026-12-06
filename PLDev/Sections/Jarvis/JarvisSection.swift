@@ -142,9 +142,15 @@ struct JarvisHome: View {
         }
         .onChange(of: mindTab) { _, t in if t == .board { room = .board; mindTab = .buttons } }
         .task {   // the count on Approvals and the greeting line, every 30 s while Jarvis is open
+            var first = JarvisHome.start == .today   // a deep link chose the room: leave it
             while !Task.isCancelled {
                 let items = await Control.waiting(model: model)
                 waiting = items.count
+                if first {   // 12-06 his ask: Jarvis opens on a task that moves you forward; what waits first, then what is owed, else Today
+                    first = false
+                    if !items.isEmpty { room = .approvals }
+                    else if let owed = try? await Jarvis.get("api/tasks", Jarvis.Tasks.self, model: model).tasks, !owed.isEmpty { room = .tasks }
+                }
                 try? await Task.sleep(for: .seconds(30))
             }
         }

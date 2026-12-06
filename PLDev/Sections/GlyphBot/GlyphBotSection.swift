@@ -59,7 +59,7 @@ enum GlyphBotRoom: String, CaseIterable, Identifiable, Hashable {
         var title: String { switch self { case .ask: return "Ask"; case .sit: return "Sit"; case .record: return "Record" } }
     }
 
-    var tab: Tab = .ask
+    var tab: Tab = .sit   // 12-06 his ask: GlyphBot opens on a question already asked
     var interview: GlyphBot.StateReply? = GlyphBotModel.simFixture() ?? GlyphBot.cachedState()
     var message: String?
     let sitting = SittingModel()

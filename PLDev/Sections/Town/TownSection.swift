@@ -56,7 +56,9 @@ import UserNotifications
         do {
             let f = try JSONDecoder().decode(TownFeed.self, from: try await http.send(RequestPlan(origin: "gallery", path: "api/town")))
             guard f.ok == true else { error = "The town sent nothing usable. Pull to try again."; return }
+            let firstLoad = feed == nil
             feed = f; error = nil
+            if firstLoad, (f.tasks ?? []).contains(where: { $0.state == "his" }) { showList = true }   // 12-06: open on what waits for him
             scene?.apply(f)
             TownGlanceWriter.publish(f)
         } catch {
