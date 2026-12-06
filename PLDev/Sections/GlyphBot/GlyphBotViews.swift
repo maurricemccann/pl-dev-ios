@@ -400,10 +400,6 @@ struct SitTab: View {
     /// Only the question, the gold, what it hears, and Done.
     private var voiceScreen: some View {
         VStack(spacing: 24) {
-            HStack {
-                Spacer()
-                Button("Done") { talk.setOn(false) }.font(SiteFont.body(17, weight: .semibold)).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44)
-            }
             Spacer()
             if let q = sitting.lines.last(where: { !$0.mine }) {
                 Text(q.text).font(SiteFont.display(26)).foregroundStyle(Bone.ink(scheme)).multilineTextAlignment(.center).lineSpacing(6)
@@ -412,7 +408,14 @@ struct SitTab: View {
             if sitting.busy { PLThinkingOrb(size: 34) }
             Spacer()
             Text(talk.heard.isEmpty ? " " : talk.heard).font(SiteFont.body(17)).foregroundStyle(Bone.inkSoft(scheme)).multilineTextAlignment(.center).lineLimit(5)
-            InterviewOrb(talk: talk)
+            // Rosebud's bar with his curve hero where the waveform was (his pick 12-06): X leaves voice, the curves are the press, check sends now
+            HStack(spacing: 16) {
+                Button { talk.setOn(false) } label: { Image(systemName: "xmark").font(Font.pl(.title3).weight(.semibold)).frame(width: 52, height: 52).background(Circle().strokeBorder(Bone.line(scheme))) }
+                    .buttonStyle(.plain).foregroundStyle(Bone.inkSoft(scheme)).accessibilityLabel("Stop voice")
+                InterviewOrb(talk: talk)
+                Button { Task { await talk.tap() } } label: { Image(systemName: "checkmark").font(Font.pl(.title3).weight(.bold)).frame(width: 52, height: 52).background(Circle().fill(Bone.gold)) }
+                    .buttonStyle(.plain).foregroundStyle(.black.opacity(0.8)).disabled(talk.phase != .listening).accessibilityLabel("Send now")
+            }
             Text(talk.statusLine).font(SiteFont.body(11, relativeTo: .caption, weight: .medium)).textCase(.uppercase).tracking(2.4)
                 .foregroundStyle(talk.note == nil ? Bone.inkSoft(scheme) : Color(hex: 0xe08a8a))
             if sitting.done { Text("The sitting is over: \(sitting.answers) answer\(sitting.answers == 1 ? "" : "s"), kept word for word.").siteBody(13) }
@@ -623,22 +626,21 @@ struct SitTab: View {
                     }
                     ForEach(sitting.lines) { l in
                         if l.mine {
-                            VStack(alignment: .trailing, spacing: 3) {
-                                GlyphUserBubble(text: l.text)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(l.text).font(SiteFont.body(17)).foregroundStyle(Bone.ink(scheme)).lineSpacing(5).textSelection(.enabled)
                                 if let i = sitting.lines.firstIndex(where: { $0.id == l.id }), sitting.lines[(i + 1)...].contains(where: { !$0.mine }) {
                                     Label("Saved word for word", systemImage: "checkmark").font(SiteFont.body(11, relativeTo: .caption)).foregroundStyle(Bone.goldDim)
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .trailing).id(l.id)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10).id(l.id)
+                            .accessibilityElement(children: .combine).accessibilityLabel("You: \(l.text)")
                         }
                         else {
                             // the question is the point of the screen: the latest one is set large, in the site's display face
                             let newest = l.id == sitting.lines.last?.id
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    GlyphBubble(mine: false) {
-                                        Text(l.text).font(newest ? SiteFont.display(21) : SiteFont.body(15)).foregroundStyle(Bone.ink(scheme)).lineSpacing(newest ? 5 : 4).textSelection(.enabled)
-                                    }
+                                    Text(l.text).font(newest ? SiteFont.display(22) : SiteFont.body(16)).foregroundStyle(newest ? (scheme == .dark ? Bone.gold : Bone.goldDim) : Bone.inkSoft(scheme)).lineSpacing(newest ? 5 : 4).textSelection(.enabled)
                                     HStack(spacing: 10) {
                                         Label(GlyphBot.seatTitle(l.seat), systemImage: GlyphBot.seatSymbol(l.seat)).font(SiteFont.body(11, relativeTo: .caption)).foregroundStyle(Bone.inkSoft(scheme))
                                         if newest, sitting.mode == .interview {   // the subject tag opens the Doors and the 501 (12-06)

@@ -10,7 +10,8 @@ struct PerformancePage: View {
     @State private var loading = false
     /// The Standing Board's "needs you" rows, pushed by the PC sync as a note tail (`api/widget/note?t=board`). nil = not read.
     @State private var board: BoardRows?
-    struct BoardRows { let pulled: String; let link: URL?; let rows: [(call: Bool, text: String)] }
+    struct BoardRow { let call: Bool; var check = false; let text: String; var id: Int? = nil; var link: URL? = nil }
+    struct BoardRows { let pulled: String; let link: URL?; let rows: [BoardRow] }
     private struct BoardTail: Decodable { let text: String }
 
     struct Performance: Decodable {
@@ -628,9 +629,10 @@ struct PerformancePage: View {
             if b.rows.isEmpty { Text("Nothing waiting on you.").font(Font.pl(.callout)).foregroundStyle(.secondary) }
             ForEach(Array(b.rows.enumerated()), id: \.offset) { _, r in
                 HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: r.call ? "questionmark.circle" : "hand.raised").font(Font.pl(.caption)).foregroundStyle(PLTone.accent).padding(.top, 3)
-                        .accessibilityLabel(r.call ? "Your call" : "Your hands")
+                    Image(systemName: r.call ? "questionmark.circle" : r.check ? "checkmark.circle" : "hand.raised").font(Font.pl(.caption)).foregroundStyle(PLTone.accent).padding(.top, 3)
+                        .accessibilityLabel(r.call ? "Your call" : r.check ? "A check" : "Your hands")
                     Text(r.text).font(Font.pl(.callout))
+                    if let u = r.link { Spacer(minLength: 4); Button { openURL(u) } label: { Image(systemName: "arrow.up.right.square") }.frame(minWidth: 44, minHeight: 44).accessibilityLabel("Open where to look") }
                 }
             }
             if let u = b.link {
@@ -651,16 +653,22 @@ struct PerformancePage: View {
         guard let http = model.http,
               let d = try? await http.send(RequestPlan(origin: "cron", path: "api/widget/note", query: ["t": "board"])),
               let t = try? JSONDecoder().decode(BoardTail.self, from: d), !t.text.isEmpty else { return nil }
-        var pulled = "", link: URL?, rows: [(call: Bool, text: String)] = []
+        var pulled = "", link: URL?, rows: [BoardRow] = []
         for line in t.text.split(separator: "\n") {
             if line.hasPrefix("pulled ") { pulled = String(line.dropFirst(7)) }
             else if line.hasPrefix("link ") { link = URL(string: String(line.dropFirst(5))) }
-            else if line.hasPrefix("YOURS|") { rows.append((false, String(line.dropFirst(6)))) }
-            else if line.hasPrefix("CALL|") { rows.append((true, String(line.dropFirst(5)))) }
+            else if line.hasPrefix("YOURS|") { rows.append(BoardRow(call: false, text: String(line.dropFirst(6)))) }
+            else if line.hasPrefix("CALL|") { rows.append(BoardRow(call: true, text: String(line.dropFirst(5)))) }
+            else if line.hasPrefix("CHECK|") { rows.append(BoardRow(call: false, check: true, text: String(line.dropFirst(6)))) }
+            else if line.hasPrefix("META|"), !rows.isEmpty {   // "META|<id>|<link>" belongs to the row above it (the PC sync, 12-06)
+                let f = line.split(separator: "|", omittingEmptySubsequences: false)
+                rows[rows.count - 1].id = f.count > 1 ? Int(f[1]) : nil
+                rows[rows.count - 1].link = f.count > 2 && !f[2].isEmpty ? URL(string: String(f[2])) : nil
+            }
         }
-        // Buddy's widget counts these (his pick 12-06). The board folds its checks into one row ("2 checks waiting..."): count each.
-        let folded = rows.reduce(0) { $0 + max(0, (Int($1.text.split(separator: " ").first ?? "") ?? 1) - 1) * ($1.text.contains("checks waiting") ? 1 : 0) }
-        SharedState.writeBoardYours(rows.count + folded)
+        // The checks come one row each now; an older sync's folded "N checks waiting" row goes when they are there.
+        if rows.contains(where: \.check) { rows.removeAll { !$0.check && $0.text.contains("checks waiting in the board") } }
+        SharedState.writeBoardYours(rows.count)   // Buddy's widget counts these (his pick 12-06)
         return BoardRows(pulled: pulled, link: link, rows: rows)
     }
 

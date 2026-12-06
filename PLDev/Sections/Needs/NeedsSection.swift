@@ -302,6 +302,7 @@ import UserNotifications
 struct NeedsView: View {
     let model: AppModel
     let state: NeedsModel
+    @Environment(\.openURL) private var openURL   // a board row's Open: the site, a PL DEV room, or the vendor page (12-06)
     private static let shown = 10
 
     var body: some View {
@@ -424,11 +425,14 @@ struct NeedsView: View {
             Section {
                 ForEach(Array(b.rows.enumerated()).filter { state.shows($0.element.text) }, id: \.offset) { _, r in
                     VStack(alignment: .leading, spacing: 6) {
-                        row(r.call ? "questionmark.circle" : "hand.raised", r.call ? "Your call" : "Your hands", r.text, lines: nil)
+                        row(r.call ? "questionmark.circle" : r.check ? "checkmark.circle" : "hand.raised",
+                            (r.call ? "Your call" : r.check ? "A check" : "Your hands") + (r.id.map { " · OI-\(String(format: "%03d", $0))" } ?? ""), r.text, lines: nil)
                         HStack {
+                            if let u = r.link { Button("Open") { openURL(u) }.buttonStyle(.bordered).accessibilityHint("Opens where this item needs your eyes") }
                             Button("Done") {
                                 state.tap("board:" + r.text, "Done, the PC hears at the next open") {
-                                    if let fail = await state.toClaude("Done from his phone (Needs you): " + r.text, model: model) { return fail }
+                                    let oi = r.id.map { "OI-\(String(format: "%03d", $0)) " } ?? ""
+                                    if let fail = await state.toClaude("Done from his phone (Needs you): " + oi + r.text, model: model) { return fail }
                                     state.settle(r.text, until: "9999-12-31")
                                     return nil
                                 }

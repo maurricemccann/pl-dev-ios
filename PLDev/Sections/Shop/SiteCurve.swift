@@ -179,3 +179,22 @@ struct CurveLiveView: View {
         .accessibilityLabel("Animated gold curves on black")
     }
 }
+
+/// The curve hero in a bounded band, on whatever ground holds it: GlyphBot's voice bar (his pick 12-06, "voice bar but curve hero").
+/// Never full screen (a per-frame full-screen ground is banned); it moves only while `moving` and draws one still frame otherwise.
+struct CurveBand: View {
+    var moving: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rig = CurveRig()
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion || !moving)) { tl in
+            Canvas { ctx, size in
+                rig.reduce = reduceMotion
+                rig.setup(size)
+                rig.advance(tl.date)
+                rig.draw(&ctx, rgb: Color(red: 201 / 255, green: 168 / 255, blue: 76 / 255))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}

@@ -210,15 +210,14 @@ struct InterviewOrb: View {
 
     var body: some View {
         let listening = talk.phase == .listening
-        ZStack {
-            Circle().fill(PLOS.gold.opacity(listening ? 0.28 : 0.12)).frame(width: 118, height: 118)
-                .scaleEffect(listening && !reduceMotion ? 1.12 : 1).animation(listening && !reduceMotion ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default, value: listening)
-            Circle().fill(PLOS.gold).frame(width: 86, height: 86).opacity(talk.phase == .thinking ? 0.5 : 1)
-            Image(systemName: listening ? "waveform" : talk.phase == .speaking ? "speaker.wave.2.fill" : "mic.fill")
-                .font(Font.pl(size: 28, weight: .medium)).foregroundStyle(.black.opacity(0.75)).symbolEffect(.variableColor, isActive: listening)
+        ZStack {   // his curve hero where the orb was (12-06): it moves while it listens, holds still otherwise
+            CurveBand(moving: listening || talk.phase == .speaking).opacity(talk.phase == .thinking ? 0.5 : 1)
+            if talk.phase == .idle { Image(systemName: "mic.fill").font(Font.pl(size: 22, weight: .medium)).foregroundStyle(PLOS.gold) }
         }
-        .frame(width: 124, height: 124)
-        .contentShape(Circle())
+        .frame(width: 150, height: 72)
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(PLOS.gold.opacity(listening ? 0.7 : 0.3), lineWidth: 1))
+        .contentShape(Capsule())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in if !down { down = true; Task { await talk.press() } } }
             .onEnded { _ in down = false; talk.release(); if !InterviewPrefs.pushToTalk { Task { await talk.tap() } } })
