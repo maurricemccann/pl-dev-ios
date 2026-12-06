@@ -49,6 +49,7 @@ struct GlyphHeader: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         VStack(spacing: 0) {
+            if !online {
             HStack {
                 Text("GlyphBot \u{00B7} " + ["Oracle", "Interviewer", "Record"][min(index, 2)]).siteLabel(11)   // names the tab he is on (12-06)
                 Spacer()
@@ -59,6 +60,7 @@ struct GlyphHeader: View {
                 .accessibilityElement(children: .combine)
             }
             .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 2)
+            }
             SiteTabs(titles: titles, index: $index)
         }
         .background(Bone.ground(scheme))   // solid: the page read through it (his screenshot 11-26)
@@ -94,7 +96,9 @@ struct GlyphCard<Content: View>: View {
             if !folds || open { content() }
             if let note, !folds || open { Text(note).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkSoft(scheme)).fixedSize(horizontal: false, vertical: true) }
         }
-        .siteCard()
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background { PLRowGround().clipShape(RoundedRectangle(cornerRadius: Bone.cardRadius, style: .continuous)) }
+        .overlay { RoundedRectangle(cornerRadius: Bone.cardRadius, style: .continuous).strokeBorder(Bone.line(scheme), lineWidth: 0.6) }
     }
 }
 

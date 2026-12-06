@@ -121,6 +121,7 @@ struct SiteSegment: View {
     let titles: [String]
     @Binding var index: Int
     var scrolls = false
+    var gold = false   // GlyphBot: the chosen cell in the house gold, beside its gold button (12-06)
     @Environment(\.colorScheme) private var scheme
 
     private func cell(_ i: Int) -> some View {
@@ -129,7 +130,7 @@ struct SiteSegment: View {
                 .foregroundStyle(index == i ? Bone.ground(scheme) : Bone.inkSoft(scheme))
                 .padding(.horizontal, scrolls ? 16 : 6)
                 .frame(maxWidth: scrolls ? nil : .infinity, minHeight: 40)
-                .background { if index == i { RoundedRectangle(cornerRadius: 15 * PLStyle.radius, style: .continuous).fill(Bone.ink(scheme)) } }
+                .background { if index == i { RoundedRectangle(cornerRadius: 15 * PLStyle.radius, style: .continuous).fill(gold ? Bone.gold : Bone.ink(scheme)) } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

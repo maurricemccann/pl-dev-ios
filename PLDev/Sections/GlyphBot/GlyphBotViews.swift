@@ -39,6 +39,7 @@ struct AskTab: View {
     @State private var sourcesFor: GlyphTurn?
     @State private var note: String?
     @State private var sent = 0
+    @State private var say = SayItModel()   // the Practice app's dictation holder: speak the question (12-06)
 
     private var thread: [GlyphTurn] { Array(store.turns.prefix(30).reversed()) }
 
@@ -80,7 +81,13 @@ struct AskTab: View {
         }
         .safeAreaInset(edge: .bottom) {
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(net.online ? "Ask the practice" : "Offline: answering from memory", text: $text, axis: .vertical).lineLimit(1...4).siteField()
+                TextField("Ask the practice", text: $text, prompt: Text(net.online ? "Ask the practice" : "Offline: answering from memory").foregroundStyle(Bone.inkSoft(scheme)), axis: .vertical).lineLimit(1...4).siteField()
+                if CaptureDictation.available {
+                    Button { Task { if say.listening { say.stop() } else { await say.start() } } } label: {
+                        Image(systemName: say.listening ? "mic.circle.fill" : "mic.circle").font(Font.pl(.largeTitle)).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(say.listening ? "Stop listening" : "Ask by voice")
+                }
                 Button { Task { await ask() } } label: { Image(systemName: "arrow.up.circle.fill").font(Font.pl(.largeTitle)).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44) }
                     .disabled(loading || text.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityLabel("Ask")
@@ -90,7 +97,9 @@ struct AskTab: View {
         .background { SiteGround() }
         .sensoryFeedback(PLHaptic.select, trigger: sent)
         .sheet(item: $sourcesFor) { t in SourcesSheet(turn: t) }
-        .onDisappear { voice.stop() }
+        .onChange(of: say.heard) { _, h in if !h.isEmpty { text = h } }
+        .onChange(of: say.note) { _, n in if let n { note = n } }
+        .onDisappear { voice.stop(); say.stop() }
     }
 
     /// Three questions drawn from the doors he has answered most, so the first ask is one tap.
@@ -316,7 +325,6 @@ struct SitTab: View {
     @State private var talk = InterviewTalk()
     @FocusState private var answering: Bool   // the keyboard is up for the answer box
     @State private var opened = false          // the first visit opened a sitting already; ending one shows the setup, not another
-    @State private var showSettings = false    // the sitting's knobs, in a half-height panel (12-06 research)
     @State private var showDoors = false       // the subject tag on a question opens the Doors and the 501 (12-06)
 
     var body: some View {
@@ -326,7 +334,7 @@ struct SitTab: View {
             } else if sitting.active { thread } else { setup }
         }
         .sensoryFeedback(PLHaptic.select, trigger: sitting.lines.count)
-        .sheet(isPresented: $showSettings) { settingsPanel }
+        .sheet(isPresented: $state.showSettings) { settingsPanel }
         .sheet(isPresented: $showDoors) { doorsPanel }
         // 12-06 research (Claude's app): voice is its own full screen; Done returns to typing
         .fullScreenCover(isPresented: Binding(get: { talk.on && sitting.active }, set: { if !$0 { talk.setOn(false) } })) { voiceScreen }
@@ -362,11 +370,11 @@ struct SitTab: View {
                     if sitting.mode == .interview { thisSitting.tint(Bone.gold) }
                     voiceCard
                 }
-                .padding(20)
+                .padding(20).padding(.bottom, 32)   // the Voice note never clips at the sheet's edge
             }
             .background { SiteGround() }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { state.showSettings = false } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -422,10 +430,10 @@ struct SitTab: View {
             VStack(alignment: .leading, spacing: 16) {
                 SitePageHead(eyebrow: sitting.mode == .mastermind ? "The mastermind" : "The interview", lead: interview ? "GlyphBot asks," : "You start,",   // (12-06) the conversation: it opens, he can take it anywhere
                              accent: interview ? "you talk." : "two minds make a third.",
-                             lede: interview ? "It opens with a question. Answer it, or say what is on your mind and it follows you. Each sitting is new; everything you say is saved word for word."
+                             lede: interview ? "Answer, or take it anywhere. Every word is saved."
                                  : "Bring what you are calling in. GlyphBot sharpens it, names what is in the way, and holds you to it. It sees your Gate.")
                 VStack(alignment: .leading, spacing: 16) {
-                    SiteSegment(titles: SittingModel.Mode.allCases.map(\.title), index: modeIndex)
+                    SiteSegment(titles: SittingModel.Mode.allCases.map(\.title), index: modeIndex, gold: true)
                     actions   // the act first: start or continue
                     if interview {
                         if let b = s?.bank, (b.total ?? 0) > 0 { bankCard(b) }
@@ -433,7 +441,7 @@ struct SitTab: View {
                         upNext
                         answered
                     }
-                    SiteAction(title: "Settings", tone: .faint) { showSettings = true }
+                    SiteAction(title: "Settings", tone: .faint) { state.showSettings = true }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 28)
             }
@@ -703,35 +711,70 @@ struct GlyphRecordTab: View {
     let model: AppModel
     @Bindable var state: GlyphBotModel
     private let store = GlyphBotStore.shared
+    @State private var door: String?   // a Coverage door he tapped
+    @State private var query = ""
+
+    /// Answers arrive newest first; the ones from one sitting are gathered and turned oldest first, so a follow-up sits under its question.
+    static func sittings(_ r: [GlyphBot.StateReply.Recent]) -> [[GlyphBot.StateReply.Recent]] {
+        var out: [[GlyphBot.StateReply.Recent]] = []
+        for x in r {
+            if let s = x.sitting, out.last?.first?.sitting == s { out[out.count - 1].insert(x, at: 0) } else { out.append([x]) }
+        }
+        return out
+    }
 
     var body: some View {
         List { Group {
             if let m = state.message { Text(m).font(Font.pl(.footnote)).foregroundStyle(.secondary) }
             if let s = state.interview {
+                let cov = s.coverage ?? [:]
+                let all = max(cov.values.reduce(0, +), 1)
                 Section {
-                    PracticeKpis(items: [("bank questions asked", "\(s.bank?.asked ?? 0) of \(s.bank?.total ?? 0)"), ("answers on record", "\((s.coverage ?? [:]).values.reduce(0, +))")])
-                    if let r = s.bank?.next_round { LabeledContent("Next in the bank", value: r.capitalized) }
+                    PracticeKpis(items: [("bank questions asked", "\(s.bank?.asked ?? 0) of \(s.bank?.total ?? 0)"), ("answers on record", "\(cov.values.reduce(0, +))")])
+                    Text("The bank is the 501 prepared questions. The other answers are follow-ups and what you opened yourself.").font(Font.pl(.caption)).foregroundStyle(.secondary)
+                    if let r = s.bank?.next_round {
+                        Button { state.tab = .sit; Task { await state.sitting.begin(model: model, walk: true) } } label: {
+                            HStack { Text("Next in the bank"); Spacer(); Text(r.capitalized).foregroundStyle(.secondary); Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(.secondary) }
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityHint("Opens that round in Sit")
+                    }
                 }
                 Section {
-                    let cov = s.coverage ?? [:]
-                    let top = max(cov.values.max() ?? 1, 1)
-                    ForEach(GlyphBot.domains, id: \.self) { d in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack { Text(GlyphBot.domainTitle(d)); Spacer(); Text("\(cov[d] ?? 0)").monospacedDigit().foregroundStyle(.secondary) }
-                            ProgressView(value: Double(cov[d] ?? 0), total: Double(top)).tint(Bone.gold)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 20), GridItem(.flexible())], alignment: .leading, spacing: 6) {
+                        ForEach(GlyphBot.domains, id: \.self) { d in
+                            Button { door = door == d ? nil : d } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack { Text(GlyphBot.domainTitle(d)).lineLimit(1).minimumScaleFactor(0.8); Spacer(); Text("\(cov[d] ?? 0)").monospacedDigit().foregroundStyle(.secondary) }
+                                    ProgressView(value: Double(cov[d] ?? 0), total: Double(all)).tint(Bone.gold)   // share of all answers: the largest door no longer reads as finished
+                                }
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).foregroundStyle(door == d ? Bone.gold : Color.primary)
+                            .accessibilityAddTraits(door == d ? .isSelected : [])
                         }
-                        .accessibilityElement(children: .combine)
                     }
                     let other = cov.filter { !GlyphBot.domains.contains($0.key) }.values.reduce(0, +)
                     if other > 0 { HStack { Text("Other"); Spacer(); Text("\(other)").monospacedDigit().foregroundStyle(.secondary) } }
-                } header: { Text("Coverage") } footer: { Text("Answers per domain. GlyphBot steers toward the thinnest.") }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Coverage")
+                        Text("Each bar is that door's share of all answers. Tap a door to show only its answers.").font(Font.pl(.caption)).textCase(nil)
+                    }
+                }
                 if let recent = s.recent, !recent.isEmpty {
-                    Section("Recent answers") {
-                        ForEach(recent) { r in
-                            VStack(alignment: .leading, spacing: 4) {
-                                if let q = r.question { Text(q).font(Font.pl(.callout)).foregroundStyle(.secondary) }
-                                Text(r.answer).plReading()
-                                HStack { if let d = r.domain { Text(GlyphBot.domainTitle(d)) }; Ago(text: r.at) }.font(Font.pl(.caption2)).foregroundStyle(.tertiary)
+                    let shown = recent.filter { r in (door == nil || r.domain == door) && (query.isEmpty || r.answer.localizedCaseInsensitiveContains(query) || (r.question ?? "").localizedCaseInsensitiveContains(query)) }
+                    Section(door.map { "Answers: " + GlyphBot.domainTitle($0) } ?? "Recent answers") {
+                        if shown.isEmpty { Text("No answer matches.").foregroundStyle(.secondary) }
+                        ForEach(Array(Self.sittings(shown).enumerated()), id: \.offset) { _, turns in   // one sitting, in the order it was said
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(turns) { r in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        if let q = r.question { Text(q).font(Font.pl(.callout)).foregroundStyle(.secondary) }
+                                        Text(r.answer).plReading()
+                                        HStack { if let d = r.domain { Text(GlyphBot.domainTitle(d)) }; Ago(text: r.at) }.font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                     }
@@ -753,6 +796,7 @@ struct GlyphRecordTab: View {
             } header: { Text("The Oracle") } footer: { Text("Every question is kept the moment you ask it, offline too, and syncs when the connection returns.") }
         }.listRowBackground(PLRowGround()) }
         .glyphList()
+        .searchable(text: $query, prompt: "Search the last \(state.interview?.recent?.count ?? 0) answers")
         .refreshable { await state.loadState(model: model) }
         .task { await state.loadState(model: model) }
     }

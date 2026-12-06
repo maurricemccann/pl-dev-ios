@@ -63,6 +63,7 @@ enum GlyphBotRoom: String, CaseIterable, Identifiable, Hashable {
     var interview: GlyphBot.StateReply? = GlyphBotModel.simFixture() ?? GlyphBot.cachedState()
     var message: String?
     let sitting = SittingModel()
+    var showSettings = false   // the Sit settings sheet; the top bar opens it too (12-06)
 
     /// Screens workflow only (the same gate as `simLink`, never on a device): made-up numbers and sample lines so the setup screen can be seen with its lists filled.
     static func simFixture() -> GlyphBot.StateReply? {
@@ -121,8 +122,13 @@ struct GlyphBotView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // his own rigged GlyphGuy (his GLB converted to USDZ, the gallery lab's clips): shown, never redrawn ("Not my model")
-            NavigationLink { GlyphGuyRoom(kind: .glyphbot) } label: { Image(systemName: "figure.stand") }   // native now: his model, his clips, in RealityKit
-                .accessibilityLabel("See GlyphGuy")
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if state.tab == .sit {
+                    Button { state.showSettings = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Sitting settings")
+                }
+                NavigationLink { GlyphGuyRoom(kind: .glyphbot) } label: { Image(systemName: "figure.stand") }   // native now: his model, his clips, in RealityKit
+                    .accessibilityLabel("See GlyphGuy")
+            }
         }
     }
 }
