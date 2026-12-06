@@ -9,6 +9,8 @@ extension PLDevKinds {
     static let refMonth = "com.psychedluxuries.dev.ref.month"
     static let refApprove = "com.psychedluxuries.dev.ref.approve"
     static let refWaiting = "com.psychedluxuries.dev.ref.waiting"
+    static let refDrop = "com.psychedluxuries.dev.ref.drop"
+    static let refPace = "com.psychedluxuries.dev.ref.pace"
 }
 
 struct RefEntry: TimelineEntry { let date: Date }
@@ -75,6 +77,30 @@ struct RefWaitingWidget: Widget {
     }
 }
 
+struct RefDropWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: PLDevKinds.refDrop, provider: RefProvider()) { e in
+            RefDropTile(g: SharedState.readRefMoney(), now: e.date).refFrame("pldev://section/shop")
+        }
+        .configurationDisplayName("The drop")
+        .description("The next Friday drop: when, which week, how long until it opens.")
+        .contentMarginsDisabled()
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+struct RefPaceWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: PLDevKinds.refPace, provider: RefProvider()) { _ in
+            RefPaceTile(g: SharedState.readRefMoney()).refFrame("pldev://home")
+        }
+        .configurationDisplayName("Year pace")
+        .description("Paid this year, the pace it sets, and how far toward the line.")
+        .contentMarginsDisabled()
+        .supportedFamilies([.systemLarge])
+    }
+}
+
 /// The third group (a bundle's builder takes ten at a time).
 struct PLDevRefSetWidgets: WidgetBundle {
     var body: some Widget {
@@ -82,5 +108,7 @@ struct PLDevRefSetWidgets: WidgetBundle {
         RefMonthWidget()
         RefApproveWidget()
         RefWaitingWidget()
+        RefDropWidget()
+        RefPaceWidget()
     }
 }

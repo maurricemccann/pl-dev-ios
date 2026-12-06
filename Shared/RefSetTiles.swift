@@ -243,6 +243,205 @@ struct RefWaitingTile: View {
     }
 }
 
+// MARK: - the year's pace and the next drop (from pl-cron api/widget/performance, sums only; the lines come from the server)
+
+struct RefMoneyGlance: Codable, Equatable, Sendable {
+    var ytd: Double
+    var month: Double
+    var ordersYTD: Int
+    var lineAmount: Double?
+    var lineLabel: String?
+    var dropAt: Date?
+    var dropWeek: Int?
+    var dropProducts: [String] = []
+    var updatedAt: Date
+
+    /// The year's total at this rate, the same sum as the board's daily-numbers feed (ytd / day of year * 365).
+    func pace(on d: Date = .now) -> Double {
+        let day = Double(Calendar.current.ordinality(of: .day, in: .year, for: d) ?? 1)
+        return ytd / max(day, 1) * 365
+    }
+}
+
+extension SharedState {
+    static func writeRefMoney(_ g: RefMoneyGlance) {
+        guard let id = groupID, let store = UserDefaults(suiteName: id), let data = try? JSONEncoder().encode(g) else { return }
+        var before = readRefMoney()
+        before?.updatedAt = g.updatedAt
+        store.set(data, forKey: "refMoney")
+        if before != g { ["com.psychedluxuries.dev.ref.drop", "com.psychedluxuries.dev.ref.pace"].forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }
+    }
+
+    static func readRefMoney() -> RefMoneyGlance? {
+        guard let id = groupID, let data = UserDefaults(suiteName: id)?.data(forKey: "refMoney") else { return nil }
+        return try? JSONDecoder().decode(RefMoneyGlance.self, from: data)
+    }
+}
+
+extension RefSet {
+    static func money(_ v: Double) -> String {
+        v >= 1000 ? "$" + (v / 1000).formatted(.number.precision(.fractionLength(v >= 10000 ? 0 : 1))) + "k" : "$" + v.formatted(.number.precision(.fractionLength(v.rounded() == v ? 0 : 2)))
+    }
+
+    /// "5d 17h" until a date, "now" once it has passed.
+    static func until(_ d: Date?, from now: Date = .now) -> String {
+        guard let d, d > now else { return "now" }
+        let m = Int(d.timeIntervalSince(now) / 60), days = m / 1440, h = (m % 1440) / 60
+        return days > 0 ? "\(days)d \(h)h" : h > 0 ? "\(h)h \(m % 60)m" : "\(m)m"
+    }
+}
+
+// MARK: - medium: the drop (the reference's route card)
+
+struct RefDropTile: View {
+    let g: RefMoneyGlance?
+    var now = Date.now
+
+    var body: some View {
+        let at = g?.dropAt
+        let t = RefSet.time(at)
+        let day = at.map { d -> String in
+            let f = DateFormatter(); f.dateFormat = "EEE"
+            return Calendar.current.isDateInTomorrow(d) ? "Tomorrow" : Calendar.current.isDateInToday(d) ? "Today" : f.string(from: d)
+        } ?? "No drop set"
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                RefSet.label(at == nil ? "Drop: not set" : "Drop: \(day) \(t.0) \(t.1)")
+                Spacer()
+                RefSet.label(g?.dropWeek.map { "Week \($0)" } ?? "")
+            }
+            HStack(alignment: .center, spacing: 8) {
+                Text("STUDIO").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text)
+                Circle().fill(RefSet.text).frame(width: 4, height: 4)
+                Line().stroke(RefSet.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+                Image(systemName: "hanger").font(.system(size: 18, weight: .semibold)).foregroundStyle(RefSet.text)
+                Line().stroke(RefSet.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+                Circle().fill(RefSet.text).frame(width: 4, height: 4)
+                Text("SHOP").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text)
+            }
+            .padding(.top, 4)
+            HStack {
+                RefSet.label("\(g?.dropProducts.count ?? 0) pieces")
+                Spacer()
+                RefSet.label("psychedluxuries.com")
+            }
+            ZStack {
+                Rectangle().fill(RefSet.text.opacity(0.12)).frame(height: 1)
+                HStack(spacing: 0) {
+                    Text(RefSet.until(at, from: now)).font(RefSet.jost(17, 500)).padding(.horizontal, 12)
+                    Rectangle().fill(RefSet.ground.opacity(0.3)).frame(width: 1, height: 18)
+                    Text(g?.dropProducts.first ?? "Shop").font(RefSet.jost(17, 500)).lineLimit(1).padding(.horizontal, 12)
+                }
+                .foregroundStyle(RefSet.ground)
+                .frame(height: 32)
+                .background(RefSet.gold, in: RoundedRectangle(cornerRadius: 9))
+            }
+            .padding(.top, 10)
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(day).font(RefSet.jost(17)).foregroundStyle(RefSet.text)
+                Spacer()
+                RefSet.value(t.0, unit: t.1, size: 17)
+                Text("PT").font(RefSet.jost(17)).foregroundStyle(RefSet.text)
+            }
+        }
+        .padding(RefSet.pad)
+    }
+
+    private struct Line: Shape {
+        func path(in r: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)) } }
+    }
+}
+
+// MARK: - large: the year's pace (the reference's price alert, grown)
+
+struct RefPaceTile: View {
+    let g: RefMoneyGlance?
+
+    var body: some View {
+        let ytd = g?.ytd ?? 0, pace = g?.pace() ?? 0, line = g?.lineAmount ?? 0
+        let share = line > 0 ? pace / line * 100 : 0
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Year pace").font(RefSet.jost(17)).foregroundStyle(RefSet.text)
+            HStack(spacing: 12) {
+                Text(RefSet.money(ytd)).font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text)
+                Image(systemName: "arrow.right").font(.system(size: 18, weight: .semibold)).foregroundStyle(RefSet.muted)
+                Text(line > 0 ? RefSet.money(line) : "-").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text)
+            }
+            .padding(.top, 14)
+            Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(RefSet.gold).padding(.top, 14)
+            Text(share.formatted(.number.precision(.significantDigits(1...2))) + "%").font(RefSet.jost(17, 500)).foregroundStyle(RefSet.gold).padding(.top, 2)
+            Text(g?.lineLabel ?? "Toward the line").font(RefSet.jost(13)).foregroundStyle(RefSet.muted).padding(.top, 2)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(RefSet.seat)
+                    Capsule().fill(RefSet.gold).frame(width: max(4, geo.size.width * min(share / 100, 1)))
+                }
+            }
+            .frame(height: 6).padding(.top, 12)
+            Spacer(minLength: 12)
+            VStack(spacing: 0) {
+                row("This month", RefSet.money(g?.month ?? 0))
+                row("Orders this year", "\(g?.ordersYTD ?? 0)")
+            }
+            Spacer(minLength: 12)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(RefSet.money(pace)).font(RefSet.jost(21, 500)).foregroundStyle(RefSet.text)
+                Text("a year at this pace").font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
+            }
+        }
+        .padding(RefSet.pad)
+    }
+
+    private func row(_ name: String, _ v: String) -> some View {
+        HStack {
+            Text(name).font(RefSet.jost(15)).foregroundStyle(RefSet.text)
+            Spacer()
+            Text(v).font(RefSet.jost(17, 500)).monospacedDigit().foregroundStyle(RefSet.text)
+        }
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) { Rectangle().fill(RefSet.text.opacity(0.08)).frame(height: 1) }
+    }
+}
+
+// MARK: - StandBy: the shift (the reference's progress line, as the Live Activity's Lock Screen and StandBy face)
+
+struct RefShiftTile: View {
+    let task: String
+    let time: String?
+    let done: Int
+    let total: Int
+    var stale = false
+
+    var body: some View {
+        let share = total > 0 ? min(Double(done) / Double(total), 1) : 0
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                RefSet.label(stale ? "Open PL DEV to refresh" : "The shift")
+                Spacer()
+                RefSet.label(time ?? "")
+            }
+            Text(task).font(RefSet.jost(21, 500)).foregroundStyle(RefSet.text).lineLimit(2)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(RefSet.seat).frame(height: 4)
+                    Capsule().fill(RefSet.gold).frame(width: max(4, geo.size.width * share), height: 4)
+                    Circle().fill(RefSet.gold).frame(width: 12, height: 12)
+                        .offset(x: max(0, geo.size.width * share - 6))
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: 14)
+            HStack {
+                RefSet.value("\(done)", unit: "of \(total) done", size: 17)
+                Spacer()
+                RefSet.label("\(max(total - done, 0)) to go")
+            }
+        }
+        .padding(RefSet.pad)
+    }
+}
+
 // MARK: - the Deny button's intent (the app sends it as a reject, the same as Deny inside PL DEV)
 
 struct DenyDraftIntent: AppIntent {
@@ -273,6 +472,9 @@ enum RefSetSample {
                                    lastAt: Calendar.current.date(bySettingHour: 4, minute: 12, second: 0, of: .now))
     static let apple = AppleGlance(draftCount: 12, draftID: "sample", draftPlatform: "instagram",
                                    draftCaption: "Creation precedes visibility. What is made becomes real. Watch this.", queued: 0)
+    static let money = RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k",
+                                      dropAt: Calendar.current.date(byAdding: .hour, value: 137, to: .now), dropWeek: 2,
+                                      dropProducts: ["Black Field Hoodie", "Gold Line Hoodie", "Curve Jersey"], updatedAt: .now)
     static let capture = CaptureGlance(drafts: 12, pins: 2, tasks: 3, shiftOpen: 1, captures: 0, queued: 0, lastLabel: "GlyphBot answers", updatedAt: .now)
 
     /// Each tile as the widget draws it: the family's size, the corner, the ground. The renderer and the widgets share this frame.
@@ -280,6 +482,9 @@ enum RefSetSample {
         [("piece-small", RefSetSize.small, AnyView(RefPieceTile(g: paint, image: nil))),
          ("month-small", RefSetSize.small, AnyView(RefMonthTile(g: paint, today: 4, daysInMonth: 31))),
          ("approve-medium", RefSetSize.medium, AnyView(RefApproveTile(g: apple))),
-         ("waiting-large", RefSetSize.large, AnyView(RefWaitingTile(g: capture)))]
+         ("waiting-large", RefSetSize.large, AnyView(RefWaitingTile(g: capture))),
+         ("drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money))),
+         ("pace-large", RefSetSize.large, AnyView(RefPaceTile(g: money))),
+         ("shift-standby", CGSize(width: 364, height: 160), AnyView(RefShiftTile(task: "Fold the week 2 hoodies", time: "9:30 PM", done: 3, total: 7)))]
     }
 }

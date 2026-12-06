@@ -127,6 +127,7 @@ enum Quiet {
             for notice in result.notify { await raise(notice) }
         }
         for notice in await AppleWatch.pass(model: model) { await raise(notice) }   // the apple lane: events no section owns
+        await RefSetFeed.refresh(model: model)   // the reference set's pace and drop tiles (S365)
         await model.drainInbox()
         model.writeSnapshot()
     }

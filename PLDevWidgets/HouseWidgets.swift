@@ -93,23 +93,8 @@ struct HouseWidget: Widget {
 struct ShiftLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ShiftAttributes.self) { ctx in
-            HStack(alignment: .center, spacing: 12) {
-                Gauge(value: Double(ctx.state.done), in: 0...Double(max(ctx.state.total, 1))) {
-                    Image(systemName: "checklist")
-                } currentValueLabel: {
-                    Text("\(ctx.state.done)").font(.headline)
-                }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .tint(HouseTint.key)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ctx.isStale ? "Open PLOS to refresh" : "Now").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(ctx.state.task).font(.headline.weight(.semibold)).lineLimit(2)
-                    Text("\(ctx.state.done) of \(ctx.state.total) done\(ctx.state.time.map { " · \($0)" } ?? "")").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .activityBackgroundTint(Color.black.opacity(0.35))
+            RefShiftTile(task: ctx.state.task, time: ctx.state.time, done: ctx.state.done, total: ctx.state.total, stale: ctx.isStale)   // the reference set (S365)
+            .activityBackgroundTint(RefSet.ground)
             .smallFamilyFit()
             .activitySystemActionForegroundColor(HouseTint.key)
             .widgetURL(URL(string: "pldev://section/house"))
