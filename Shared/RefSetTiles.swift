@@ -65,7 +65,8 @@ struct RefPieceTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text("Today's piece").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
+                Text("Your piece").font(RefSet.jost(17))   // "Today's piece" truncated beside the Day chip (compare round 1)
+.foregroundStyle(RefSet.text).lineLimit(1)
                 Spacer(minLength: 4)
                 RefSet.chip("Day \(g?.streak ?? 0)")
             }
