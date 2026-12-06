@@ -495,4 +495,3 @@ struct ParamRow: View {
     private func snap(_ v: Double) -> Double { guard let s = spec.step, s > 0 else { return v }; return (v / s).rounded() * s }
 }
 
-private extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }
