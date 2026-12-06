@@ -344,13 +344,16 @@ struct RefDropPictures: View {
     var images: [Image]? = nil
     var perRow = 3
     var body: some View {   // his ruling round 5: no boxes; each piece its own square, up to 6, rows of perRow
-        let n = max(1, min(6, count))
+        // only pieces with a saved picture show (round 6: missing ones left empty squares); none saved yet = plain seats
+        let found = (0..<min(6, count)).compactMap { images?[safe: $0] ?? RefSet.stored(RefSet.dropURL($0)) }
+        let pics: [Image?] = found.isEmpty ? Array(repeating: nil, count: max(1, min(6, count))) : found
+        let n = pics.count
         VStack(alignment: .leading, spacing: 8) {
             ForEach(0..<((n + perRow - 1) / perRow), id: \.self) { r in
                 HStack(spacing: 8) {
                     ForEach((r * perRow)..<min(n, (r + 1) * perRow), id: \.self) { i in
                         Group {
-                            if let img = images?[safe: i] ?? RefSet.stored(RefSet.dropURL(i)) { img.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
+                            if let img = pics[i] { img.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
                             else { RefSet.seat }
                         }
                         .frame(width: height, height: height).clipShape(RoundedRectangle(cornerRadius: 10))
