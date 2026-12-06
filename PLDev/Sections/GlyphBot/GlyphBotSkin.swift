@@ -70,22 +70,27 @@ struct GlyphCard<Content: View>: View {
     let title: String
     var note: String? = nil
     var folds = false   // 12-06 his ask: long lists start closed; the title opens them
+    var peek: String? = nil   // one line shown while a folding card is closed
     @ViewBuilder var content: () -> Content
     @Environment(\.colorScheme) private var scheme
     @State private var open = false
+    private var glyphTitle: some View { Text(title).font(SiteFont.body(11, relativeTo: .caption)).textCase(.uppercase).tracking(3.3).foregroundStyle(Bone.inkSoft(scheme)) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if folds {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     HStack {
-                        Text(title).siteLabel(11)
+                        VStack(alignment: .leading, spacing: 4) {
+                            glyphTitle
+                            if !open, let peek { Text(peek).font(SiteFont.body(14)).foregroundStyle(Bone.ink(scheme)).lineLimit(2).multilineTextAlignment(.leading) }   // a closed card says what is inside (12-06: Up next read as empty)
+                        }
                         Spacer()
                         Image(systemName: "chevron.down").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkSoft(scheme)).rotationEffect(.degrees(open ? 0 : -90))
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(open ? "Open" : "Closed")
-            } else { Text(title).siteLabel(11).accessibilityAddTraits(.isHeader) }
+            } else { glyphTitle.accessibilityAddTraits(.isHeader) }
             if !folds || open { content() }
             if let note, !folds || open { Text(note).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkSoft(scheme)).fixedSize(horizontal: false, vertical: true) }
         }

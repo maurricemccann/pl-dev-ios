@@ -425,7 +425,7 @@ struct SitTab: View {
     /// The questions, before he sits down: the topics the interviewer draws from (the newest five unused) and the bank questions it may reword.
     private var upNext: some View {
         let s = state.interview
-        return GlyphCard(title: "Up next", note: "The interviewer sees these, newest first, and rewords them to fit where the talk is.", folds: true) {
+        return GlyphCard(title: "Up next", note: "The interviewer sees these, newest first, and rewords them to fit where the talk is.", folds: true, peek: s?.queue?.first?.text ?? s?.bank_next?.first?.text) {
             if let q = s?.queue, !q.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(q.enumerated()), id: \.element.id) { i, t in
@@ -689,7 +689,7 @@ struct GlyphRecordTab: View {
             if let s = state.interview {
                 Section {
                     PracticeKpis(items: [("bank questions asked", "\(s.bank?.asked ?? 0) of \(s.bank?.total ?? 0)"), ("answers on record", "\((s.coverage ?? [:]).values.reduce(0, +))")])
-                    if let r = s.bank?.next_round { LabeledContent("Next round", value: r.capitalized) }
+                    if let r = s.bank?.next_round { LabeledContent("Next in the bank", value: r.capitalized) }
                 }
                 Section {
                     let cov = s.coverage ?? [:]
@@ -707,7 +707,7 @@ struct GlyphRecordTab: View {
                         ForEach(recent) { r in
                             VStack(alignment: .leading, spacing: 4) {
                                 if let q = r.question { Text(q).font(Font.pl(.callout)).foregroundStyle(.secondary) }
-                                Text(r.answer).plReading().lineLimit(6)
+                                Text(r.answer).plReading()
                                 HStack { if let d = r.domain { Text(GlyphBot.domainTitle(d)) }; Ago(text: r.at) }.font(Font.pl(.caption2)).foregroundStyle(.tertiary)
                             }
                         }
