@@ -33,6 +33,7 @@ struct RefDropDayTile: View {
     let at: Date
     let products: [String]
     let live: Bool
+    var pictures: [Image]? = nil
 
     var body: some View {
         let t = RefSet.time(at)
@@ -48,7 +49,7 @@ struct RefDropDayTile: View {
                 Text(timerInterval: Date.now...max(at, Date.now), countsDown: true)
                     .font(RefSet.jost(40, 600)).monospacedDigit().foregroundStyle(RefSet.text)
             }
-            Text(products.prefix(3).joined(separator: " · ")).font(RefSet.jost(15)).foregroundStyle(RefSet.muted).lineLimit(1)
+            RefDropPictures(count: products.count, height: 52, images: pictures)   // the pieces (his pick S365)
         }
         .padding(RefSet.pad)
     }

@@ -48,9 +48,12 @@ enum RefSet {
         return (f.string(from: d), a.string(from: d))
     }
 
-    static var pieceURL: URL? { SharedState.containerURL?.appendingPathComponent("piece-today.png") }
     static var draftURL: URL? { SharedState.containerURL?.appendingPathComponent("draft-top.jpg") }      // the app saves the top draft's picture (S365)
     static var curateURL: URL? { SharedState.containerURL?.appendingPathComponent("curate-top.jpg") }    // and the next Curate piece's
+    static func dropURL(_ i: Int) -> URL? { SharedState.containerURL?.appendingPathComponent("drop-\(i).jpg") }       // the next drop's pieces (his pick S365)
+    static func archiveURL(_ i: Int) -> URL? { SharedState.containerURL?.appendingPathComponent("archive-\(i).jpg") } // Your piece: six archive pieces a day, one an hour (his pick S365)
+    static var archiveNamesURL: URL? { SharedState.containerURL?.appendingPathComponent("archive.json") }
+    static func archiveNames() -> [String] { archiveNamesURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? [] }
     static func stored(_ u: URL?) -> Image? { u.flatMap { UIImage(contentsOfFile: $0.path) }.map { Image(uiImage: $0) } }
 }
 
@@ -58,40 +61,70 @@ enum RefSet {
 
 struct RefPieceTile: View {
     let g: PaintGlance?
-    var image: Image? = RefPieceTile.stored()
-
-    static func stored() -> Image? {
-        guard let u = RefSet.pieceURL, let i = UIImage(contentsOfFile: u.path) else { return nil }
-        return Image(uiImage: i)
-    }
+    var slot = Calendar.current.component(.hour, from: .now)   // which of the day's archive pieces: a new one each hour
+    var image: Image? = nil
+    var name: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                Text("Your piece").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)   // "Today's piece" truncated beside the chip (compare round 1)
-                Spacer(minLength: 4)
-                RefSet.chip("Day \(g?.streak ?? 0)")
+        let names = RefSet.archiveNames()
+        let i = names.isEmpty ? 0 : slot % names.count
+        let art = image ?? RefSet.stored(RefSet.archiveURL(i))
+        let title = name ?? (names.isEmpty ? nil : names[i])
+        ZStack(alignment: .bottomLeading) {
+            if let art { art.resizable().scaledToFill() }
+            else { RefSet.ground; Image(systemName: "scribble.variable").font(.system(size: 30)).foregroundStyle(RefSet.gold) }
+            LinearGradient(colors: [.clear, RefSet.ground.opacity(0.85)], startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 2) {
+                RefSet.label("From the archive")
+                Text(title ?? "Open PL DEV once").font(RefSet.jost(15, 500)).foregroundStyle(RefSet.text).lineLimit(1)
             }
-            ZStack {
-                RadialGradient(colors: [RefSet.gold.opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: 44)
-                if let image { image.resizable().scaledToFit().frame(maxHeight: 54) }
-                else { Image(systemName: "scribble.variable").font(.system(size: 30)).foregroundStyle(RefSet.gold) }
-            }
-            .frame(maxWidth: .infinity).frame(height: 66).padding(.top, 4)
-            Spacer(minLength: 0)
-            RefSet.label("Last mark")
-            HStack(alignment: .firstTextBaseline) {
-                let t = RefSet.time(g?.lastAt)
-                RefSet.value(t.0, unit: t.1, size: 18)   // the reference's value row is 13 pt of ink (round 3)
-                Spacer(minLength: 4)
-                RefSet.value("\(g?.works ?? 0)", size: 18)
-            }
+            .padding(RefSet.pad)
         }
-        .padding([.horizontal, .top], RefSet.pad).padding(.bottom, RefSet.pad - 5)   // Jost's descender space: the reference's values sit 21 pt off the bottom edge (round 1)
+        .overlay(alignment: .topTrailing) { RefSet.chip("Day \(g?.streak ?? 0)").padding(RefSet.pad - 4) }
     }
 }
 
 // MARK: - small: the month (the reference's seat map)
+
+struct RefCalendar: View {
+    let marked: Set<Int>
+    var month = Date.now
+    var today = Calendar.current.component(.day, from: .now)
+    var cell: CGFloat = 16
+    var gap: CGFloat = 3
+
+    var body: some View {
+        let cal = Calendar.current
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: month)) ?? month
+        let lead = (cal.component(.weekday, from: first) - cal.firstWeekday + 7) % 7
+        let days = cal.range(of: .day, in: .month, for: first)?.count ?? 31
+        let rows = (lead + days + 6) / 7
+        VStack(spacing: gap) {
+            HStack(spacing: gap) {
+                ForEach(0..<7, id: \.self) { c in
+                    Text(String(cal.veryShortStandaloneWeekdaySymbols[(c + cal.firstWeekday - 1) % 7]))
+                        .font(RefSet.jost(cell * 0.6, 500)).foregroundStyle(RefSet.muted).frame(width: cell)
+                }
+            }
+            ForEach(0..<rows, id: \.self) { r in
+                HStack(spacing: gap) {
+                    ForEach(0..<7, id: \.self) { c in
+                        let d = r * 7 + c - lead + 1
+                        ZStack {
+                            if d >= 1 && d <= days {
+                                RoundedRectangle(cornerRadius: cell * 0.25)
+                                    .fill(d == today ? RefSet.gold : marked.contains(d) ? RefSet.goldDim : RefSet.seat)
+                                Text("\(d)").font(RefSet.jost(cell * 0.55, d == today ? 600 : 400))
+                                    .foregroundStyle(d == today ? RefSet.ground : marked.contains(d) ? RefSet.text : RefSet.muted)
+                            }
+                        }
+                        .frame(width: cell, height: cell)
+                    }
+                }
+            }
+        }
+    }
+}
 
 struct RefMonthTile: View {
     let g: PaintGlance?
@@ -99,45 +132,19 @@ struct RefMonthTile: View {
     var daysInMonth = Calendar.current.range(of: .day, in: .month, for: .now)?.count ?? 31
 
     var body: some View {
-        let marked = Set(g?.marked ?? [])
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("This month").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
-                Spacer(minLength: 4)
-                Image(systemName: "paintbrush.pointed.fill").font(.system(size: 16)).foregroundStyle(RefSet.text)
-            }
-            .padding(.horizontal, RefSet.pad).padding(.top, RefSet.pad - 3)
-            Spacer(minLength: 0)
-            // 4 rows of 8 in groups of 2 | 4 | 2, the outer groups cut by the edge as in the reference
-            VStack(spacing: 6) {   // the reference's 18 pt row pitch (round 1)
-                ForEach(0..<4, id: \.self) { r in
-                    HStack(spacing: 14) {
-                        ForEach([0..<2, 2..<6, 6..<8], id: \.lowerBound) { cols in
-                            HStack(spacing: 3) {
-                                ForEach(cols, id: \.self) { c in
-                                    let day = r * 8 + c + 1
-                                    UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 6)
-                                        .fill(day == today ? RefSet.gold : day > daysInMonth ? .clear : marked.contains(day) ? RefSet.goldDim : RefSet.seat)
-                                        .frame(width: 13, height: 12)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(width: 170, height: 66).clipped()
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                RefSet.value("\(g?.monthDays ?? 0)", size: 21)
+                Text(Date.now.formatted(.dateTime.month(.wide))).font(RefSet.jost(15)).foregroundStyle(RefSet.text).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("days marked").font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
+                RefSet.value("\(g?.monthDays ?? 0)", size: 15)
             }
-            .padding(.horizontal, RefSet.pad).padding(.bottom, RefSet.pad)
+            RefCalendar(marked: Set(g?.marked ?? []), today: today, cell: 17, gap: 2)
         }
+        .padding(RefSet.pad - 4)
     }
 }
 
-// MARK: - medium: this month, wide (his 10-widget plan: This month is a medium, S365)
+// MARK: - medium: this month, a real calendar (his pick S365: "Real calendar")
 
 struct RefMonthWideTile: View {
     let g: PaintGlance?
@@ -145,37 +152,19 @@ struct RefMonthWideTile: View {
     var daysInMonth = Calendar.current.range(of: .day, in: .month, for: .now)?.count ?? 31
 
     var body: some View {
-        let marked = Set(g?.marked ?? [])
         HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("This month").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
-                VStack(spacing: 6) {   // 4 rows of 8 in groups of 2 | 4 | 2, the reference's seat map
-                    ForEach(0..<4, id: \.self) { r in
-                        HStack(spacing: 12) {
-                            ForEach([0..<2, 2..<6, 6..<8], id: \.lowerBound) { cols in
-                                HStack(spacing: 4) {
-                                    ForEach(cols, id: \.self) { c in
-                                        let day = r * 8 + c + 1
-                                        UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 7)
-                                            .fill(day == today ? RefSet.gold : day > daysInMonth ? .clear : marked.contains(day) ? RefSet.goldDim : RefSet.seat)
-                                            .frame(width: 17, height: 17)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(minLength: 0)
+            RefCalendar(marked: Set(g?.marked ?? []), today: today, cell: 19, gap: 3)
             VStack(alignment: .trailing, spacing: 0) {
-                Image(systemName: "paintbrush.pointed.fill").font(.system(size: 16)).foregroundStyle(RefSet.text)
+                Text("This month").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
+                Text(Date.now.formatted(.dateTime.month(.wide))).font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
                 Spacer(minLength: 0)
                 RefSet.value("\(g?.monthDays ?? 0)", size: 28)
                 Text("days marked").font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
-                RefSet.label("Day \(g?.streak ?? 0)").padding(.top, 8)
+                RefSet.label("Day \(g?.streak ?? 0)").padding(.top, 6)
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(RefSet.pad)
+        .padding(RefSet.pad - 3)
     }
 }
 
@@ -349,8 +338,29 @@ extension RefSet {
 
 // MARK: - medium: the drop (the reference's route card)
 
+/// The next drop's piece pictures, saved by the app (RefSetFeed); an empty seat where Square had none.
+struct RefDropPictures: View {
+    let count: Int
+    var height: CGFloat
+    var images: [Image]? = nil
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<max(1, min(3, count)), id: \.self) { i in
+                ZStack {
+                    RefSet.seat
+                    if let img = images?[safe: i] ?? RefSet.stored(RefSet.dropURL(i)) { img.resizable().scaledToFit().padding(3) }
+                }
+                .frame(maxWidth: .infinity).frame(height: height).clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+}
+
+extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }
+
 struct RefDropTile: View {
     let g: RefMoneyGlance?
+    var pictures: [Image]? = nil   // the simulator render's stand-ins; the widget reads the saved files
     var now = Date.now
 
     var body: some View {
@@ -376,11 +386,6 @@ struct RefDropTile: View {
                 Text("SHOP").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text).fixedSize()   // the words keep their width; the dashed lines give way (round 2)
             }
             .padding(.top, 4)
-            HStack {
-                RefSet.label("\(g?.dropProducts.count ?? 0) pieces")
-                Spacer()
-                RefSet.label("psychedluxuries.com")
-            }
             ZStack {
                 Rectangle().fill(RefSet.text.opacity(0.12)).frame(height: 1)
                 Button(intent: FollowDropIntent()) {   // tap: the countdown follows on the Lock Screen and in StandBy (Drop day, S365)
@@ -395,14 +400,9 @@ struct RefDropTile: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel("Follow the drop on the Lock Screen")
             }
-            .padding(.top, 10)
-            Spacer(minLength: 0)
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text(day).font(RefSet.jost(17)).foregroundStyle(RefSet.text)
-                Spacer()
-                RefSet.value(t.0, unit: t.1, size: 17)
-                Text("PT").font(RefSet.jost(17)).foregroundStyle(RefSet.text)
-            }
+            .padding(.top, 8)
+            Spacer(minLength: 6)
+            RefDropPictures(count: g?.dropProducts.count ?? 0, height: 46, images: pictures)   // the pieces themselves (his pick S365)
         }
         .padding(RefSet.pad)
     }
@@ -844,11 +844,11 @@ enum RefSetSample {
 
     /// Each tile as the widget draws it: the family's size, the corner, the ground. The renderer and the widgets share this frame.
     @MainActor static var tiles: [(String, CGSize, AnyView)] {
-        [("piece-small", RefSetSize.small, AnyView(RefPieceTile(g: paint, image: nil))),
+        [("piece-small", RefSetSize.small, AnyView(RefPieceTile(g: paint, image: art, name: "Gold Line, study 3"))),
          ("month-small", RefSetSize.small, AnyView(RefMonthTile(g: paint, today: 4, daysInMonth: 31))),
          ("approve-medium", RefSetSize.medium, AnyView(RefApproveTile(g: apple))),
          ("waiting-large", RefSetSize.large, AnyView(RefWaitingTile(g: capture))),
-         ("drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money))),
+         ("drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money, pictures: [art, art, art]))),
          ("pace-large", RefSetSize.large, AnyView(RefPaceTile(g: money))),
          ("approve-large", RefSetSize.large, AnyView(RefApproveLargeTile(g: apple, image: art))),
          ("curate-large", RefSetSize.large, AnyView(RefCurateTile(g: apple, lib: LibraryGlance(unmarked: 37, kept: 210, batch: "Dec 5", batchNew: 12, updatedAt: .now), image: art))),
@@ -856,7 +856,7 @@ enum RefSetSample {
          ("tasks-medium", RefSetSize.medium, AnyView(RefTasksTile(g: HouseGlance(drafts: 12, done: 3, total: 7, next: nil, nextTime: nil, updatedAt: .now,
              upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM")])))),
          ("month-medium", RefSetSize.medium, AnyView(RefMonthWideTile(g: paint))),
-         ("dropday-standby", CGSize(width: 364, height: 160), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false))),
+         ("dropday-standby", CGSize(width: 364, height: 190), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false, pictures: [art, art, art]))),
          ("act-small", RefSetSize.small, AnyView(RefActTile(g: apple, size: .small))),
          ("act-medium", RefSetSize.medium, AnyView(RefActTile(g: apple, size: .medium))),
          ("act-large", RefSetSize.large, AnyView(RefActTile(g: apple, size: .large))),

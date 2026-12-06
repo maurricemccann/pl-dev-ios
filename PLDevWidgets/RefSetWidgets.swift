@@ -17,6 +17,17 @@ extension PLDevKinds {
 
 struct RefEntry: TimelineEntry { let date: Date }
 
+/// Your piece changes on the hour (his pick S365, "Random archive piece"): six entries, one per coming hour.
+struct RefHourlyProvider: TimelineProvider {
+    func placeholder(in context: Context) -> RefEntry { RefEntry(date: .now) }
+    func getSnapshot(in context: Context, completion: @escaping (RefEntry) -> Void) { completion(RefEntry(date: .now)) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<RefEntry>) -> Void) {
+        let cal = Calendar.current, hour = cal.dateInterval(of: .hour, for: .now)?.start ?? .now
+        let entries = (0..<6).map { RefEntry(date: $0 == 0 ? .now : hour.addingTimeInterval(Double($0) * 3600)) }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+}
+
 struct RefProvider: TimelineProvider {
     func placeholder(in context: Context) -> RefEntry { RefEntry(date: .now) }
     func getSnapshot(in context: Context, completion: @escaping (RefEntry) -> Void) { completion(RefEntry(date: .now)) }
@@ -33,11 +44,11 @@ private extension View {
 
 struct RefPieceWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: PLDevKinds.refPiece, provider: RefProvider()) { _ in
-            RefPieceTile(g: SharedState.readPaint()).refFrame("pldev://section/paint")
+        StaticConfiguration(kind: PLDevKinds.refPiece, provider: RefHourlyProvider()) { e in
+            RefPieceTile(g: SharedState.readPaint(), slot: Calendar.current.component(.hour, from: e.date)).refFrame("pldev://section/library")
         }
-        .configurationDisplayName("Today's piece")
-        .description("Your newest piece, the day of your streak and when you last made a mark.")
+        .configurationDisplayName("Your piece")
+        .description("A piece from your archive, a new one each hour, and the day of your streak.")
         .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
         .supportedFamilies([.systemSmall])
     }
