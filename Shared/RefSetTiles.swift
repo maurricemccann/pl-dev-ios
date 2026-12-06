@@ -24,7 +24,7 @@ enum RefSet {
 
     /// The reference's red airline chip, in gold.
     static func chip(_ s: String) -> some View {
-        Text(s).font(jost(13, 600)).foregroundStyle(ground).padding(.horizontal, 6).padding(.vertical, 2)
+        Text(s).font(jost(12, 600)).foregroundStyle(ground).padding(.horizontal, 6).padding(.vertical, 0)   // 16 pt tall, the reference's logo (round 1)
             .background(gold, in: RoundedRectangle(cornerRadius: 2))
     }
 
@@ -65,17 +65,16 @@ struct RefPieceTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text("Your piece").font(RefSet.jost(17))   // "Today's piece" truncated beside the Day chip (compare round 1)
-.foregroundStyle(RefSet.text).lineLimit(1)
+                Text("Your piece").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)   // "Today's piece" truncated beside the chip (compare round 1)
                 Spacer(minLength: 4)
                 RefSet.chip("Day \(g?.streak ?? 0)")
             }
             ZStack {
-                RadialGradient(colors: [RefSet.gold.opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: 52)
+                RadialGradient(colors: [RefSet.gold.opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: 44)
                 if let image { image.resizable().scaledToFit().frame(maxHeight: 54) }
                 else { Image(systemName: "scribble.variable").font(.system(size: 30)).foregroundStyle(RefSet.gold) }
             }
-            .frame(maxWidth: .infinity).frame(height: 66)
+            .frame(maxWidth: .infinity).frame(height: 66).padding(.top, 4)
             Spacer(minLength: 0)
             RefSet.label("Last mark")
             HStack(alignment: .firstTextBaseline) {
@@ -85,7 +84,7 @@ struct RefPieceTile: View {
                 RefSet.value("\(g?.works ?? 0)", size: 19)
             }
         }
-        .padding(RefSet.pad)
+        .padding([.horizontal, .top], RefSet.pad).padding(.bottom, RefSet.pad - 5)   // Jost's descender space: the reference's values sit 21 pt off the bottom edge (round 1)
     }
 }
 
@@ -104,10 +103,10 @@ struct RefMonthTile: View {
                 Spacer(minLength: 4)
                 Image(systemName: "paintbrush.pointed.fill").font(.system(size: 16)).foregroundStyle(RefSet.text)
             }
-            .padding(.horizontal, RefSet.pad).padding(.top, RefSet.pad)
+            .padding(.horizontal, RefSet.pad).padding(.top, RefSet.pad - 3)
             Spacer(minLength: 0)
             // 4 rows of 8 in groups of 2 | 4 | 2, the outer groups cut by the edge as in the reference
-            VStack(spacing: 3) {
+            VStack(spacing: 6) {   // the reference's 18 pt row pitch (round 1)
                 ForEach(0..<4, id: \.self) { r in
                     HStack(spacing: 14) {
                         ForEach([0..<2, 2..<6, 6..<8], id: \.lowerBound) { cols in
@@ -116,7 +115,7 @@ struct RefMonthTile: View {
                                     let day = r * 8 + c + 1
                                     UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 6)
                                         .fill(day == today ? RefSet.gold : day > daysInMonth ? .clear : marked.contains(day) ? RefSet.goldDim : RefSet.seat)
-                                        .frame(width: 13, height: 14)
+                                        .frame(width: 13, height: 12)
                                 }
                             }
                         }
