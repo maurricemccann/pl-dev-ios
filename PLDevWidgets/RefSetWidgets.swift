@@ -85,14 +85,15 @@ func refIsTall(_ f: WidgetFamily) -> Bool { if #available(iOS 27, *) { return f 
 struct RefWaitingView: View {
     @Environment(\.widgetFamily) private var family
     var body: some View {
-        RefWaitingTile(g: SharedState.readCapture(), tall: refIsTall(family), apple: SharedState.readApple(), house: SharedState.readHouse())
+        if family == .systemSmall { RefWaitingSmallTile(g: SharedState.readCapture()) }   // the sheet's Gates Open (12-06)
+        else { RefWaitingTile(g: SharedState.readCapture(), tall: refIsTall(family), apple: SharedState.readApple(), house: SharedState.readHouse()) }
     }
 }
 
 struct RefDropView: View {
     @Environment(\.widgetFamily) private var family
     let now: Date
-    var body: some View { RefDropTile(g: SharedState.readRefMoney(), tall: refIsTall(family), now: now) }
+    var body: some View { RefDropTile(g: SharedState.readRefMoney(), tall: refIsTall(family), medium: family == .systemMedium, now: now) }   // medium: the sheet's route card (12-06)
 }
 
 struct RefTasksView: View {
@@ -107,8 +108,8 @@ struct RefWaitingWidget: Widget {
         }
         .configurationDisplayName("Waiting on you")
         .description("Everything that needs your word across the house, each row one tap from it.")
-        .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
-        .supportedFamilies([.systemLarge] + refTall)
+        .contentMarginsDisabled()   // the tile keeps its own 16 pt (HIG standard margin)
+        .supportedFamilies([.systemSmall, .systemLarge] + refTall)
     }
 }
 
@@ -120,19 +121,27 @@ struct RefDropWidget: Widget {
         .configurationDisplayName("The drop")
         .description("See the next Friday drop: its pieces, the week, and how long until it opens.")
         .contentMarginsDisabled()
-        .supportedFamilies([.systemLarge] + refTall)
+        .supportedFamilies([.systemMedium, .systemLarge] + refTall)
     }
 }
 
 struct RefPaceWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: PLDevKinds.refPace, provider: RefProvider()) { _ in
-            RefPaceTile(g: SharedState.readRefMoney()).refFrame("pldev://home")
+            RefPaceView().refFrame("pldev://home")
         }
         .configurationDisplayName("Year pace")
         .description("Paid this year, the pace it sets, and how far toward the line.")
         .contentMarginsDisabled()
-        .supportedFamilies([.systemLarge])
+        .supportedFamilies([.systemSmall, .systemLarge])
+    }
+}
+
+struct RefPaceView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View {
+        if family == .systemSmall { RefPaceSmallTile(g: SharedState.readRefMoney()) }   // the sheet's Price Alert (12-06)
+        else { RefPaceTile(g: SharedState.readRefMoney()) }
     }
 }
 

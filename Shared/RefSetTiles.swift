@@ -396,6 +396,7 @@ extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? sel
 struct RefDropTile: View {
     let g: RefMoneyGlance?
     var tall = false   // tall size: each piece's name under its picture (his pick S365)
+    var medium = false   // the sheet's route card (his ruling 12-06): no pictures, the day and week along the bottom
     var pictures: [Image]? = nil   // the simulator render's stand-ins; the widget reads the saved files
     var now = Date.now
 
@@ -413,13 +414,13 @@ struct RefDropTile: View {
                 RefSet.label(g?.dropWeek.map { "Week \($0)" } ?? "")
             }
             HStack(alignment: .center, spacing: 8) {
-                Text("STUDIO").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text).fixedSize()   // the words keep their width; the dashed lines give way (round 2)
+                Text("STUDIO").font(RefSet.jost(medium ? 24 : 28, 600)).foregroundStyle(RefSet.text).fixedSize()   // the words keep their width; the dashed lines give way (round 2)
                 Circle().fill(RefSet.text).frame(width: 4, height: 4)
                 Line().stroke(RefSet.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
                 Image(systemName: "hanger").font(.system(size: 18, weight: .semibold)).foregroundStyle(RefSet.text)
                 Line().stroke(RefSet.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
                 Circle().fill(RefSet.text).frame(width: 4, height: 4)
-                Text("SHOP").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text).fixedSize()   // the words keep their width; the dashed lines give way (round 2)
+                Text("SHOP").font(RefSet.jost(medium ? 24 : 28, 600)).foregroundStyle(RefSet.text).fixedSize()   // the words keep their width; the dashed lines give way (round 2)
             }
             .padding(.top, 4)
             ZStack {
@@ -437,9 +438,28 @@ struct RefDropTile: View {
                 .buttonStyle(.plain).accessibilityLabel("Follow the drop on the Lock Screen")
             }
             .padding(.top, 8)
+            if medium {
+                Spacer(minLength: 4)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(at == nil ? "No drop set" : day).font(RefSet.jost(15)).foregroundStyle(RefSet.text)
+                    Spacer(minLength: 4)
+                    if at != nil { RefSet.value(t.0, unit: t.1, size: 15) }
+                    Text(g?.dropWeek.map { "W\($0)" } ?? "").font(RefSet.jost(15)).foregroundStyle(RefSet.text)
+                    Text("\(g?.dropProducts.count ?? 0) pieces").font(RefSet.jost(15)).foregroundStyle(RefSet.muted)
+                }
+            } else {
             if tall { Color.clear.frame(height: 22) } else { Spacer(minLength: 6) }   // tall: pieces sit under the countdown (round 7)
-            if (g?.dropProducts.count ?? 0) > 0 { RefDropPictures(count: g?.dropProducts.count ?? 0, height: tall ? 94 : 92, images: pictures, names: tall ? g?.dropProducts : nil) }   // three across inside 338 pt (iPhone 15 Pro, Apple's size table); none when no drop is set
+            if (g?.dropProducts.count ?? 0) > 0 { RefDropPictures(count: g?.dropProducts.count ?? 0, height: tall ? 94 : 92, images: pictures, names: tall ? g?.dropProducts : nil) }   // three across inside 338 pt (iPhone 15 Pro, Apple's size table)
+            else {   // no drop set: say so and where to set it, not an empty tile (his 12-06 shot)
+                VStack(spacing: 8) {
+                    Image(systemName: "hanger").font(.system(size: 30, weight: .light)).foregroundStyle(RefSet.goldDim)
+                    Text("No drop set").font(RefSet.jost(17, 500)).foregroundStyle(RefSet.text)
+                    Text("Set the next Friday drop in the Shop.").font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             if tall { Spacer(minLength: 0) }
+            }
         }
         .padding(RefSet.pad)
     }
@@ -856,6 +876,63 @@ struct DenyDraftIntent: AppIntent {
     }
 }
 
+// MARK: - the sheet's own sizes (his ruling 12-06, "Add sheet sizes"): Gates Open, the route card, Price Alert, 1:1
+
+/// Small: the sheet's "Gates Open". Waiting on you as one number with what it is made of.
+struct RefWaitingSmallTile: View {
+    let g: CaptureGlance?
+    var body: some View {
+        let g = g ?? CaptureGlance(drafts: 0, pins: 0, tasks: 0, shiftOpen: 0, captures: 0, queued: 0, lastLabel: nil, updatedAt: .now)
+        let parts = [(g.drafts, "drafts"), (g.shiftOpen, "shift"), (g.tasks, "tasks"), (g.pins, "Pins"), (g.captures, "captures")].filter { $0.0 > 0 }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Waiting").font(RefSet.jost(15)).foregroundStyle(RefSet.text)
+                Spacer(minLength: 4)
+                Image(systemName: g.owed == 0 ? "lock.open.fill" : "lock.fill").font(.system(size: 15)).foregroundStyle(RefSet.text)
+            }
+            HStack(alignment: .center, spacing: 8) {
+                RefSet.chip("PL")
+                Text("\(g.owed)").font(RefSet.jost(21, 500)).foregroundStyle(RefSet.text).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.top, 8)
+            Text(parts.isEmpty ? "Nothing waits for your word." : parts.prefix(3).map { "\($0.0) \($0.1)" }.joined(separator: ", "))
+                .font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(2).padding(.top, 8)
+            Spacer(minLength: 4)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "square.and.pencil").font(.system(size: 13)).foregroundStyle(RefSet.text)
+                let t = RefSet.time(g.updatedAt)
+                RefSet.value(t.0, unit: t.1, size: 15)
+                Spacer(minLength: 2)
+                Text("PL").font(RefSet.jost(15)).foregroundStyle(RefSet.text)
+            }
+        }
+        .padding(RefSet.pad)
+    }
+}
+
+/// Small: the sheet's "Price Alert". The year so far, toward the line.
+struct RefPaceSmallTile: View {
+    let g: RefMoneyGlance?
+    var body: some View {
+        let ytd = g?.ytd ?? 0, pace = g?.pace() ?? 0, line = g?.lineAmount ?? 0
+        let share = line > 0 ? pace / line * 100 : 0
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Year pace").font(RefSet.jost(15)).foregroundStyle(RefSet.text)
+            HStack(spacing: 6) {
+                Text(RefSet.money(ytd)).font(RefSet.jost(19, 600)).foregroundStyle(RefSet.text).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: "arrow.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(RefSet.muted)
+                Text(line > 0 ? RefSet.money(line) : "-").font(RefSet.jost(19, 600)).foregroundStyle(RefSet.text).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.top, 10)
+            Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(RefSet.gold).padding(.top, 8)
+            Text(share.formatted(.number.precision(.significantDigits(1...2))) + "%").font(RefSet.jost(15, 500)).foregroundStyle(RefSet.gold).padding(.top, 2)
+            Spacer(minLength: 4)
+            RefSet.value(RefSet.money(pace), unit: "a year", size: 17)
+        }
+        .padding(RefSet.pad)
+    }
+}
+
 // MARK: - the families, at the reference's sizes, and sample data for the simulator renderer
 
 enum RefSetSize {
@@ -928,6 +1005,10 @@ enum RefSetSample {
              upcoming: [.init(id: "a", title: "Clear the queue · 0 desk items", time: "15:30"), .init(id: "b", title: "Craft 3 PL Feed drafts + 1 Pin", time: "17:00"), .init(id: "c", title: "Deep work: top founder item", time: "23:30")])))),
          ("real-approve-large", RefSetSize.large, AnyView(RefApproveLargeTile(g: AppleGlance(draftCount: 33), image: nil))),
          ("real-drop-large", RefSetSize.large, AnyView(RefDropTile(g: RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k", dropAt: nil, dropWeek: nil, updatedAt: .now)))),
+         ("sheet-waiting-small", RefSetSize.small, AnyView(RefWaitingSmallTile(g: CaptureGlance(drafts: 53, pins: 0, tasks: 3, shiftOpen: 4, captures: 0, queued: 0, lastLabel: nil, updatedAt: .now)))),
+         ("sheet-drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money, medium: true))),
+         ("sheet-drop-medium-unset", RefSetSize.medium, AnyView(RefDropTile(g: RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k", dropAt: nil, dropWeek: nil, updatedAt: .now), medium: true))),
+         ("sheet-pace-small", RefSetSize.small, AnyView(RefPaceSmallTile(g: money))),
          ("real-piece-small", RefSetSize.small, AnyView(RefPieceTile(g: PaintGlance(today: 0, monthDays: 0, works: 0, updatedAt: .now, marked: [], streak: 0, lastAt: nil))))]
     }
 }
