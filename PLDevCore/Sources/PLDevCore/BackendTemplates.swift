@@ -32,6 +32,7 @@ public enum BackendTemplates {
         BackendTemplate(id: "printful", name: "Printful", symbol: "shippingbox", startURL: "https://www.printful.com/dashboard", allowedHosts: ["printful.com"]),
         BackendTemplate(id: "pinterest", name: "Pinterest", symbol: "pin", startURL: "https://www.pinterest.com/business/hub/", allowedHosts: ["pinterest.com", "pinimg.com"]),   // his pick N23, 11-14
         BackendTemplate(id: "horizon", name: "Meta Horizon Creator Club", symbol: "visionpro", startURL: "https://developers.meta.com/", allowedHosts: ["meta.com", "facebook.com", "oculus.com", "fb.com", "fb.me", "instagram.com", "messenger.com"]),
+        BackendTemplate(id: "hackernews", name: "Hacker News", symbol: "y.square", startURL: "https://news.ycombinator.com/news", allowedHosts: ["ycombinator.com"]),   // his ask 12-06: build standing before Show HN (OI-294)
     ]
 
     /// Sign-in providers a site may bounce through, allowed in every tile so a Google, Apple, Microsoft or GitHub sign-in does not leave the app.

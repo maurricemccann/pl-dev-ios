@@ -4,7 +4,7 @@ import XCTest
 /// The Backend page's matching rules (Plans/SPEC — PL DEV BACKEND PAGE (S348), acceptance test 7).
 final class BackendTemplatesTests: XCTestCase {
     func testTheStartingSetIsExactlyThree() {   // four since 11-14 (his pick N23: Pinterest); the name is kept for history
-        XCTAssertEqual(BackendTemplates.builtIn.map(\.id), ["cloudflare", "printful", "pinterest", "horizon"])
+        XCTAssertEqual(BackendTemplates.builtIn.map(\.id), ["cloudflare", "printful", "pinterest", "horizon", "hackernews"])
         XCTAssertTrue(BackendTemplates.builtIn[0].isReady)
         XCTAssertTrue(BackendTemplates.builtIn[1].isReady)
         XCTAssertTrue(BackendTemplates.builtIn[2].isReady)
