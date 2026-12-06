@@ -122,7 +122,6 @@ enum ComposerBoardTime {
 struct CardRow: View {
     let card: ComposerModel.Card
     @Environment(\.openURL) private var openURL
-    @State private var following = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -145,9 +144,6 @@ struct CardRow: View {
         .contextMenu {
             if let f = card.file { Button { UIPasteboard.general.string = f } label: { Label("Copy the file name", systemImage: "doc.on.doc") } }
             Button { UIPasteboard.general.string = card.id } label: { Label("Copy the card id", systemImage: "number") }
-            if card.lane == "sent" || card.lane == "rendering" || card.lane == "mixing" {
-                Button { RenderLive.follow(card); following = true } label: { Label(RenderLive.following(card) || following ? "Following on the Lock Screen" : "Follow on the Lock Screen", systemImage: "lock.iphone") }
-            }
             if card.lane == "filed" || card.lane == "ruled" { Button { openURL(URL(string: "pldev://section/curate")!) } label: { Label("Rule it on Curate", systemImage: "hand.thumbsup") } }
         }
         .accessibilityElement(children: .combine)

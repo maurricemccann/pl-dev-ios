@@ -20,7 +20,7 @@ extension SharedState {
         var before = readLibrary()
         before?.updatedAt = g.updatedAt
         store.set(data, forKey: "library")
-        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.libraryWidget) }
+        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: "com.psychedluxuries.dev.ref.curate") }   // the small Curate widget became the large one (S365)
     }
 
     static func readLibrary() -> LibraryGlance? {

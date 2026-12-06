@@ -2,7 +2,7 @@ import AppIntents
 import CoreSpotlight
 import SwiftUI
 
-// Capture's system add-ons (DESIGN.md §6). Widget: Shared/CaptureGlance.swift + PLDevWidgets/CaptureWidget.swift.
+// Capture's system add-ons (DESIGN.md §6). Widget: Shared/CaptureGlance.swift, read by the reference-set Waiting on you (Shared/RefSetTiles.swift; the old CaptureWidget was replaced S365).
 // Siri and Shortcuts: capture a thought by voice, hear what waits on him, hear where the last capture went.
 // Spotlight: the three rooms and the four ways in. Deep links: pldev://section/capture/<add|trail|waiting>?mode=<artwork|text|quote|link>.
 // Not fitting: a Live Activity (a capture sends in about a second; the badge and the Waiting room show anything left over) and

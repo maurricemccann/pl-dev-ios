@@ -17,15 +17,11 @@ struct PLDevWidgetsBundle: WidgetBundle {
 struct PLDevHomeWidgets: WidgetBundle {
     var body: some Widget {
         SnapshotWidget()
-        HouseWidget()
         StorefrontWidget()
         PracticeWidget()
         GlyphBotWidget()
-        LibraryWidget()
         PaintWidget()
         PickWidget()
-        TownWidget()
-        CaptureWidget()
     }
 }
 
@@ -43,8 +39,8 @@ struct PLDevControls: WidgetBundle {
 struct PLDevLiveActivities: WidgetBundle {
     var body: some Widget {
         ShiftLiveActivity()
+        DropDayLiveActivity()
         WaitingLiveActivity()
-        RenderLiveActivity()
         RehearsalLiveActivity()
         BuddyLiveActivity()
         SittingLiveActivity()

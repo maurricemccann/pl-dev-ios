@@ -4,7 +4,7 @@ import SwiftUI
 
 // Composer's system add-ons (DESIGN.md §6): every room and every piece in Spotlight, Siri says the board and the open piece, deep links
 // land on any room or piece, a tip names the touch-and-hold, the widget carries the board's numbers (Shared/ComposerGlance.swift,
-// PLDevWidgets/ComposerWidget.swift), and a render can be followed on the Lock Screen (RenderLive, a Live Activity started on his tap).
+// PLDevWidgets/ComposerWidget.swift); the Lock Screen render follow was removed on his word (S365 widget review).
 // Not fitting: notification buttons (a card moving lane asks nothing of him but to open /curate, and an "Open" button is not a real action).
 
 struct ComposerRoomEntity: IndexedEntity {

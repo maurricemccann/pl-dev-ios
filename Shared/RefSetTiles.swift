@@ -49,6 +49,9 @@ enum RefSet {
     }
 
     static var pieceURL: URL? { SharedState.containerURL?.appendingPathComponent("piece-today.png") }
+    static var draftURL: URL? { SharedState.containerURL?.appendingPathComponent("draft-top.jpg") }      // the app saves the top draft's picture (S365)
+    static var curateURL: URL? { SharedState.containerURL?.appendingPathComponent("curate-top.jpg") }    // and the next Curate piece's
+    static func stored(_ u: URL?) -> Image? { u.flatMap { UIImage(contentsOfFile: $0.path) }.map { Image(uiImage: $0) } }
 }
 
 // MARK: - small: today's piece (the reference's "Your flight")
@@ -131,6 +134,48 @@ struct RefMonthTile: View {
             }
             .padding(.horizontal, RefSet.pad).padding(.bottom, RefSet.pad)
         }
+    }
+}
+
+// MARK: - medium: this month, wide (his 10-widget plan: This month is a medium, S365)
+
+struct RefMonthWideTile: View {
+    let g: PaintGlance?
+    var today = Calendar.current.component(.day, from: .now)
+    var daysInMonth = Calendar.current.range(of: .day, in: .month, for: .now)?.count ?? 31
+
+    var body: some View {
+        let marked = Set(g?.marked ?? [])
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("This month").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
+                VStack(spacing: 6) {   // 4 rows of 8 in groups of 2 | 4 | 2, the reference's seat map
+                    ForEach(0..<4, id: \.self) { r in
+                        HStack(spacing: 12) {
+                            ForEach([0..<2, 2..<6, 6..<8], id: \.lowerBound) { cols in
+                                HStack(spacing: 4) {
+                                    ForEach(cols, id: \.self) { c in
+                                        let day = r * 8 + c + 1
+                                        UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 7)
+                                            .fill(day == today ? RefSet.gold : day > daysInMonth ? .clear : marked.contains(day) ? RefSet.goldDim : RefSet.seat)
+                                            .frame(width: 17, height: 17)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 0) {
+                Image(systemName: "paintbrush.pointed.fill").font(.system(size: 16)).foregroundStyle(RefSet.text)
+                Spacer(minLength: 0)
+                RefSet.value("\(g?.monthDays ?? 0)", size: 28)
+                Text("days marked").font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
+                RefSet.label("Day \(g?.streak ?? 0)").padding(.top, 8)
+            }
+        }
+        .padding(RefSet.pad)
     }
 }
 
@@ -218,6 +263,10 @@ struct RefWaitingTile: View {
                 row("Shift", g.shiftOpen, "pldev://section/house")
                 row("Captures", g.captures, "pldev://section/capture")
             }
+            HStack(spacing: 8) {   // capture, moved here from the old Waiting on you widget (his "replace with new", S365)
+                capture("Thought", "bubble.left", "thought"); capture("Task", "checklist", "task"); capture("Quote", "quote.opening", "quote")
+            }
+            .padding(.top, 10)
             Spacer(minLength: 10)
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "square.and.pencil").font(.system(size: 15)).foregroundStyle(RefSet.text)
@@ -228,6 +277,13 @@ struct RefWaitingTile: View {
             }
         }
         .padding(RefSet.pad)
+    }
+
+    private func capture(_ title: String, _ symbol: String, _ mode: String) -> some View {
+        Link(destination: URL(string: "pldev://section/capture/add?mode=\(mode)")!) {
+            Label(title, systemImage: symbol).font(RefSet.jost(13, 600)).foregroundStyle(RefSet.ground)
+                .frame(maxWidth: .infinity, minHeight: 30).background(RefSet.gold, in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 
     private func row(_ name: String, _ n: Int, _ link: String) -> some View {
@@ -327,14 +383,17 @@ struct RefDropTile: View {
             }
             ZStack {
                 Rectangle().fill(RefSet.text.opacity(0.12)).frame(height: 1)
-                HStack(spacing: 0) {
-                    Text(RefSet.until(at, from: now)).font(RefSet.jost(17, 500)).padding(.horizontal, 12)
-                    Rectangle().fill(RefSet.ground.opacity(0.3)).frame(width: 1, height: 18)
-                    Text(g?.dropProducts.first ?? "Shop").font(RefSet.jost(17, 500)).lineLimit(1).padding(.horizontal, 12)
+                Button(intent: FollowDropIntent()) {   // tap: the countdown follows on the Lock Screen and in StandBy (Drop day, S365)
+                    HStack(spacing: 0) {
+                        Text(RefSet.until(at, from: now)).font(RefSet.jost(17, 500)).padding(.horizontal, 12)
+                        Rectangle().fill(RefSet.ground.opacity(0.3)).frame(width: 1, height: 18)
+                        Text(g?.dropProducts.first ?? "Shop").font(RefSet.jost(17, 500)).lineLimit(1).padding(.horizontal, 12)
+                    }
+                    .foregroundStyle(RefSet.ground)
+                    .frame(height: 32)
+                    .background(RefSet.gold, in: RoundedRectangle(cornerRadius: 9))
                 }
-                .foregroundStyle(RefSet.ground)
-                .frame(height: 32)
-                .background(RefSet.gold, in: RoundedRectangle(cornerRadius: 9))
+                .buttonStyle(.plain).accessibilityLabel("Follow the drop on the Lock Screen")
             }
             .padding(.top, 10)
             Spacer(minLength: 0)
@@ -442,6 +501,166 @@ struct RefShiftTile: View {
     }
 }
 
+// MARK: - the Tick button on Today's tasks
+
+struct TaskDoneIntent: AppIntent {
+    static let title: LocalizedStringResource = "Tick a Task on Today's Shift"
+    static let description: IntentDescription? = "Marks the task done. The app sends it at its next refresh."
+    @Parameter(title: "Task") var task: String
+    init() {}
+    init(task: String) { self.task = task }
+    func perform() async throws -> some IntentResult {
+        AppleActionQueue.add(kind: "task.done", target: task)
+        if var h = SharedState.readHouse() {   // the row leaves the widget at once
+            h.upcoming?.removeAll { $0.id == task }; h.done = min(h.total, h.done + 1); SharedState.writeHouse(h)
+        }
+        return .result()
+    }
+}
+
+// MARK: - large: approve or deny with the draft's picture (his "bigger widget, I should see the images", S365)
+
+struct RefApproveLargeTile: View {
+    let g: AppleGlance?
+    var image: Image? = RefSet.stored(RefSet.draftURL)
+
+    var body: some View {
+        let g = g ?? AppleGlance()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                RefSet.chip("Drafts")
+                Text("\(g.draftCount) waiting").font(RefSet.jost(17)).foregroundStyle(RefSet.text)
+                Spacer(minLength: 4)
+                Text((g.draftPlatform ?? "queue").capitalized).font(RefSet.jost(15)).foregroundStyle(RefSet.muted).lineLimit(1)
+            }
+            ZStack {
+                RefSet.seat
+                if let image, g.draftID != nil { image.resizable().scaledToFill() }
+                else { Image(systemName: g.draftID == nil ? "checkmark.seal" : "photo").font(.system(size: 30)).foregroundStyle(RefSet.goldDim) }
+            }
+            .frame(maxWidth: .infinity).frame(height: 168).clipShape(RoundedRectangle(cornerRadius: 12)).padding(.top, 12)
+            Text(g.draftCaption ?? "Nothing waits for your word.")
+                .font(RefSet.jost(15)).foregroundStyle(g.draftCaption == nil ? RefSet.muted : RefSet.text).lineLimit(2).padding(.top, 10)
+            Spacer(minLength: 8)
+            if let id = g.draftID {
+                HStack(spacing: 10) {
+                    Button(intent: DenyDraftIntent(draft: id)) { decision("Deny", "xmark", filled: false) }.buttonStyle(.plain)
+                        .accessibilityLabel("Deny this draft")
+                    Button(intent: ApproveDraftIntent(draft: id)) { decision("Approve", "checkmark", filled: true) }.buttonStyle(.plain)
+                        .accessibilityLabel("Approve this draft")
+                }
+                .frame(height: 48)
+            }
+        }
+        .padding(RefSet.pad)
+    }
+
+    private func decision(_ s: String, _ icon: String, filled: Bool) -> some View {
+        Label(s, systemImage: icon).font(RefSet.jost(17, 600))
+            .foregroundStyle(filled ? RefSet.ground : RefSet.text)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(filled ? RefSet.gold : RefSet.seat, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+// MARK: - Curate: the next piece, Keep or Cut on the widget (his "Larger", S365). Medium and large.
+
+struct RefCurateTile: View {
+    let g: AppleGlance?
+    let lib: LibraryGlance?
+    var large = true
+    var image: Image? = RefSet.stored(RefSet.curateURL)
+
+    var body: some View {
+        let g = g ?? AppleGlance()
+        let waiting = lib?.unmarked ?? 0
+        let art = ZStack {
+            RefSet.seat
+            if let image, g.curateID != nil { image.resizable().scaledToFill() }
+            else { Image(systemName: g.curateID == nil ? "checkmark.seal" : "photo").font(.system(size: 28)).foregroundStyle(RefSet.goldDim) }
+        }.clipShape(RoundedRectangle(cornerRadius: 12))
+        let buttons = Group {
+            if let id = g.curateID {
+                Button(intent: MarkCurateCardIntent(card: id, verdict: "cut")) { decision("Cut", "xmark", filled: false) }.buttonStyle(.plain)
+                Button(intent: MarkCurateCardIntent(card: id, verdict: "keep")) { decision("Keep", "checkmark", filled: true) }.buttonStyle(.plain)
+            }
+        }
+        if large {
+            VStack(alignment: .leading, spacing: 0) {
+                header(waiting)
+                art.frame(maxWidth: .infinity).frame(height: 214).padding(.top, 12)
+                Text(g.curateLabel ?? "Nothing waits for your mark.").font(RefSet.jost(15)).foregroundStyle(g.curateID == nil ? RefSet.muted : RefSet.text).lineLimit(1).padding(.top, 10)
+                Spacer(minLength: 8)
+                HStack(spacing: 10) { buttons }.frame(height: 48)
+            }
+            .padding(RefSet.pad)
+        } else {
+            HStack(spacing: 12) {
+                art.frame(width: 136)
+                VStack(alignment: .leading, spacing: 0) {
+                    header(waiting)
+                    Text(g.curateLabel ?? "Nothing waits.").font(RefSet.jost(15)).foregroundStyle(g.curateID == nil ? RefSet.muted : RefSet.text).lineLimit(2).padding(.top, 8)
+                    Spacer(minLength: 6)
+                    HStack(spacing: 8) { buttons }.frame(height: 40)
+                }
+            }
+            .padding(RefSet.pad)
+        }
+    }
+
+    private func header(_ waiting: Int) -> some View {
+        HStack(spacing: 10) {
+            Text("Curate").font(RefSet.jost(17)).foregroundStyle(RefSet.text)
+            Spacer(minLength: 4)
+            RefSet.value("\(waiting)", unit: "waiting", size: 17)
+        }
+    }
+
+    private func decision(_ s: String, _ icon: String, filled: Bool) -> some View {
+        Label(s, systemImage: icon).font(RefSet.jost(16, 600))
+            .foregroundStyle(filled ? RefSet.ground : RefSet.text)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(filled ? RefSet.gold : RefSet.seat, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+// MARK: - medium: today's tasks, tick from the widget (his pick, S365)
+
+struct RefTasksTile: View {
+    let g: HouseGlance?
+
+    var body: some View {
+        let lines = g?.upcoming ?? []
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Today's tasks").font(RefSet.jost(17)).foregroundStyle(RefSet.text)
+                Spacer(minLength: 4)
+                RefSet.value("\(g?.done ?? 0)", unit: "of \(g?.total ?? 0)", size: 17)
+            }
+            Spacer(minLength: 6)
+            if lines.isEmpty {
+                Text(g == nil ? "Open PL DEV to load the shift." : "Every task is done.").font(RefSet.jost(15)).foregroundStyle(RefSet.muted)
+                Spacer(minLength: 0)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(lines.prefix(3), id: \.id) { t in
+                        HStack(spacing: 10) {
+                            Button(intent: TaskDoneIntent(task: t.id)) {
+                                Circle().strokeBorder(RefSet.gold, lineWidth: 1.5).frame(width: 22, height: 22)
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("Mark \(t.title) done")
+                            Text(t.title).font(RefSet.jost(15)).foregroundStyle(RefSet.text).lineLimit(1)
+                            Spacer(minLength: 4)
+                            if let time = t.time { Text(time).font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(1) }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(RefSet.pad)
+    }
+}
+
 // MARK: - the Deny button's intent (the app sends it as a reject, the same as Deny inside PL DEV)
 
 struct DenyDraftIntent: AppIntent {
@@ -471,7 +690,19 @@ enum RefSetSample {
     static let paint = PaintGlance(today: 4, monthDays: 4, works: 24, updatedAt: .now, marked: [1, 2, 3, 4], streak: 4,
                                    lastAt: Calendar.current.date(bySettingHour: 4, minute: 12, second: 0, of: .now))
     static let apple = AppleGlance(draftCount: 12, draftID: "sample", draftPlatform: "instagram",
-                                   draftCaption: "Creation precedes visibility. What is made becomes real. Watch this.", queued: 0)
+                                   draftCaption: "Creation precedes visibility. What is made becomes real. Watch this.",
+                                   curateID: "sample-curate", curateLabel: "Gold Line, study 3", queued: 0)
+    /// A stand-in picture for the simulator render (his art never ships in this public repo): warm ground, gold rings.
+    static var art: Image {
+        let size = CGSize(width: 600, height: 600)
+        let ui = UIGraphicsImageRenderer(size: size).image { c in
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [UIColor(red: 0.29, green: 0.2, blue: 0.11, alpha: 1).cgColor, UIColor(red: 0.07, green: 0.06, blue: 0.04, alpha: 1).cgColor] as CFArray, locations: [0, 1])!
+            c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 600, y: 600), options: [])
+            UIColor(red: 0.79, green: 0.66, blue: 0.3, alpha: 1).setStroke()
+            for r in stride(from: 60.0, through: 260.0, by: 40.0) { let p = UIBezierPath(ovalIn: CGRect(x: 300 - r, y: 300 - r, width: r * 2, height: r * 2)); p.lineWidth = 6; p.stroke() }
+        }
+        return Image(uiImage: ui)
+    }
     static let money = RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k",
                                       dropAt: Calendar.current.date(byAdding: .hour, value: 137, to: .now), dropWeek: 2,
                                       dropProducts: ["Black Field Hoodie", "Gold Line Hoodie", "Curve Jersey"], updatedAt: .now)
@@ -485,6 +716,13 @@ enum RefSetSample {
          ("waiting-large", RefSetSize.large, AnyView(RefWaitingTile(g: capture))),
          ("drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money))),
          ("pace-large", RefSetSize.large, AnyView(RefPaceTile(g: money))),
+         ("approve-large", RefSetSize.large, AnyView(RefApproveLargeTile(g: apple, image: art))),
+         ("curate-large", RefSetSize.large, AnyView(RefCurateTile(g: apple, lib: LibraryGlance(unmarked: 37, kept: 210, batch: "Dec 5", batchNew: 12, updatedAt: .now), image: art))),
+         ("curate-medium", RefSetSize.medium, AnyView(RefCurateTile(g: apple, lib: LibraryGlance(unmarked: 37, kept: 210, batch: "Dec 5", batchNew: 12, updatedAt: .now), large: false, image: art))),
+         ("tasks-medium", RefSetSize.medium, AnyView(RefTasksTile(g: HouseGlance(drafts: 12, done: 3, total: 7, next: nil, nextTime: nil, updatedAt: .now,
+             upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM")])))),
+         ("month-medium", RefSetSize.medium, AnyView(RefMonthWideTile(g: paint))),
+         ("dropday-standby", CGSize(width: 364, height: 160), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false))),
          ("shift-standby", CGSize(width: 364, height: 160), AnyView(RefShiftTile(task: "Fold the week 2 hoodies", time: "9:30 PM", done: 3, total: 7)))]
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 
 /// The apple lane (11-13): every event across the house that deserves a notice and has no section to raise it, in one place.
@@ -151,6 +152,7 @@ import UserNotifications
                 out.append(notice("apple.stack", "Stack health failed", failed.isEmpty ? "A check failed." : "Failing: " + failed.joined(separator: ", ") + ".", room: "health"))
             }
             if let top = drafts?.drafts?.first {
+                if glance.draftID != top.id { await RefImages.save(top.media_url.flatMap(URL.init(string:)), to: RefSet.draftURL) }   // the large Approve shows it (S365)
                 glance.draftID = top.id
                 glance.draftPlatform = top.platform
                 glance.draftCaption = String((top.caption ?? "").prefix(140))
@@ -172,6 +174,7 @@ import UserNotifications
             }
         }
         if let top = LibraryData.shared.items.first(where: { LibraryData.shared.marks[$0.vault_id] == nil }) {
+            if glance.curateID != top.vault_id { await RefImages.save(LibraryData.shared.media(top, model: model).still, to: RefSet.curateURL) }   // the large Curate shows it (S365)
             glance.curateID = top.vault_id
             glance.curateLabel = String((top.name ?? top.sub ?? top.vault_id).prefix(60))
         }
@@ -234,6 +237,7 @@ import UserNotifications
             case "draft.approve": ok = (try? await Console.post("api/drafts/moderate", ["draft_id": a.target, "action": "approve"], model: model)) != nil
             case "draft.hold": ok = (try? await Console.post("api/drafts/moderate", ["draft_id": a.target, "action": "hold"], model: model)) != nil
             case "draft.reject": ok = (try? await Console.post("api/drafts/moderate", ["draft_id": a.target, "action": "reject"], model: model)) != nil
+            case "task.done": ok = (try? await Console.post("api/day-plan/complete", ["id": a.target, "status": "done"], model: model)) != nil
             case "curate.keep": ok = await LibraryData.shared.post(["id": a.target, "v": "keep"], model: model)
             case "curate.cut": ok = await LibraryData.shared.post(["id": a.target, "v": "cut"], model: model)
             case "practice.tick": ok = (try? await Practice.post("habits/\(a.target)/tick", model: model)) != nil
@@ -244,5 +248,18 @@ import UserNotifications
         var g = SharedState.readApple() ?? AppleGlance()
         g.queued = AppleActionQueue.all().count
         SharedState.writeApple(g)
+    }
+}
+
+/// The widgets cannot fetch: the app saves a picture for them, shrunk to 900 px so a widget stays inside its memory (S365).
+enum RefImages {
+    static func save(_ from: URL?, to: URL?) async {
+        guard let to else { return }
+        guard let from, let (data, r) = try? await URLSession.shared.data(from: from), (r as? HTTPURLResponse)?.statusCode == 200,
+              let img = UIImage(data: data) else { try? FileManager.default.removeItem(at: to); return }   // no picture: the tile shows none, never a stale one
+        let scale = min(1, 900 / max(img.size.width, img.size.height))
+        let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+        let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        try? small.jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic)
     }
 }

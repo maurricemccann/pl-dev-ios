@@ -11,6 +11,8 @@ extension PLDevKinds {
     static let refWaiting = "com.psychedluxuries.dev.ref.waiting"
     static let refDrop = "com.psychedluxuries.dev.ref.drop"
     static let refPace = "com.psychedluxuries.dev.ref.pace"
+    static let refCurate = "com.psychedluxuries.dev.ref.curate"
+    static let refTasks = "com.psychedluxuries.dev.ref.tasks"
 }
 
 struct RefEntry: TimelineEntry { let date: Date }
@@ -44,24 +46,24 @@ struct RefPieceWidget: Widget {
 struct RefMonthWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: PLDevKinds.refMonth, provider: RefProvider()) { _ in
-            RefMonthTile(g: SharedState.readPaint()).refFrame("pldev://section/paint")
+            RefMonthView().refFrame("pldev://section/paint")
         }
         .configurationDisplayName("This month")
         .description("Every day this month, the marked ones in gold, today brightest.")
         .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemMedium, .systemSmall])
     }
 }
 
 struct RefApproveWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: PLDevKinds.refApprove, provider: RefProvider()) { _ in
-            RefApproveTile(g: SharedState.readApple()).refFrame("pldev://section/house/approvals")
+            RefApproveView().refFrame("pldev://section/house/approvals")
         }
         .configurationDisplayName("Approve or deny")
-        .description("The draft on top of the queue, with Approve and Deny.")
+        .description("The draft on top of the queue, its picture, with Approve and Deny.")
         .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
-        .supportedFamilies([.systemMedium])
+        .supportedFamilies([.systemLarge, .systemMedium])
     }
 }
 
@@ -101,6 +103,50 @@ struct RefPaceWidget: Widget {
     }
 }
 
+/// Two sizes from one widget: the family picks the tile (his "every widget in 2 sizes", S365).
+struct RefMonthView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View {
+        if family == .systemSmall { RefMonthTile(g: SharedState.readPaint()) } else { RefMonthWideTile(g: SharedState.readPaint()) }
+    }
+}
+
+struct RefApproveView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View {
+        if family == .systemLarge { RefApproveLargeTile(g: SharedState.readApple()) } else { RefApproveTile(g: SharedState.readApple()) }
+    }
+}
+
+struct RefCurateView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View { RefCurateTile(g: SharedState.readApple(), lib: SharedState.readLibrary(), large: family == .systemLarge) }
+}
+
+struct RefCurateWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: PLDevKinds.refCurate, provider: RefProvider()) { _ in
+            RefCurateView().refFrame("pldev://section/curate")
+        }
+        .configurationDisplayName("Curate")
+        .description("The next piece waiting for your mark, with Keep and Cut.")
+        .contentMarginsDisabled()
+        .supportedFamilies([.systemLarge, .systemMedium])
+    }
+}
+
+struct RefTasksWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: PLDevKinds.refTasks, provider: RefProvider()) { _ in
+            RefTasksTile(g: SharedState.readHouse()).refFrame("pldev://section/house/founder")
+        }
+        .configurationDisplayName("Today's tasks")
+        .description("The next tasks on your shift; tick one from here.")
+        .contentMarginsDisabled()
+        .supportedFamilies([.systemMedium])
+    }
+}
+
 /// The third group (a bundle's builder takes ten at a time).
 struct PLDevRefSetWidgets: WidgetBundle {
     var body: some Widget {
@@ -110,5 +156,7 @@ struct PLDevRefSetWidgets: WidgetBundle {
         RefWaitingWidget()
         RefDropWidget()
         RefPaceWidget()
+        RefCurateWidget()
+        RefTasksWidget()
     }
 }

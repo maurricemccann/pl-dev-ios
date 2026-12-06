@@ -1,4 +1,5 @@
 import Foundation
+import ActivityKit
 
 /// The reference set's money tiles (S365): the year's paid total, the line it is measured against and the next Friday
 /// drop, from pl-cron `api/widget/performance` (the same read as the Performance page). At most once every 30 minutes.
@@ -24,5 +25,13 @@ import Foundation
                                                  lineAmount: line?.amount, lineLabel: line?.label,
                                                  dropAt: r.next_drop.flatMap { ISO8601DateFormatter().date(from: $0.at) },
                                                  dropWeek: r.next_drop?.week, dropProducts: r.next_drop?.products ?? [], updatedAt: .now))
+        await endDropDays()
+    }
+
+    /// Drop day ends once its time has passed: it says "On the shop now" for an hour, then leaves (S365).
+    nonisolated static func endDropDays() async {
+        for a in Activity<DropDayAttributes>.activities where a.attributes.at <= .now && !a.content.state.live {
+            await a.end(.init(state: .init(live: true), staleDate: nil), dismissalPolicy: .after(.now.addingTimeInterval(3600)))
+        }
     }
 }

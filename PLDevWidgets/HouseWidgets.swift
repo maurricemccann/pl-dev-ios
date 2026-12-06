@@ -4,92 +4,7 @@ import WidgetKit
 
 // MARK: - House widget: drafts waiting and the shift, from the app's last read
 
-struct HouseEntry: TimelineEntry {
-    let date: Date
-    let glance: HouseGlance?
-}
-
-struct HouseProvider: TimelineProvider {
-    func placeholder(in context: Context) -> HouseEntry {
-        HouseEntry(date: .now, glance: HouseGlance(drafts: 12, done: 3, total: 8, next: "Approve the morning drafts", nextTime: "6:00 PM", updatedAt: .now))
-    }
-    func getSnapshot(in context: Context, completion: @escaping (HouseEntry) -> Void) {
-        completion(HouseEntry(date: .now, glance: SharedState.readHouse() ?? placeholder(in: context).glance))
-    }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<HouseEntry>) -> Void) {
-        // the app reloads this kind when its numbers change; the half-hour refresh only keeps the "updated" age honest
-        completion(Timeline(entries: [HouseEntry(date: .now, glance: SharedState.readHouse())], policy: .after(.now.addingTimeInterval(1800))))
-    }
-}
-
-struct HouseWidgetView: View {
-    let entry: HouseEntry
-    @Environment(\.widgetFamily) private var family
-
-    var body: some View {
-        if let g = entry.glance {
-            switch family {
-            case .accessoryRectangular:
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("PLOS").font(.headline).widgetAccentable()
-                    Text("\(g.drafts) drafts · \(g.done)/\(g.total) shift")
-                    if let n = g.next { Text(n).lineLimit(1) }
-                }
-            case .accessoryCircular:
-                Gauge(value: Double(g.done), in: 0...Double(max(g.total, 1))) { Image(systemName: "house") } currentValueLabel: { Text("\(g.drafts)") }
-                    .gaugeStyle(.accessoryCircularCapacity)
-            default:
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Label("PLOS", systemImage: "house.fill").font(.caption.bold()).widgetAccentable()
-                        Spacer()
-                        Text(g.updatedAt, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    // the drafts lead to what needs approving, the next task to what needs him (his note 11-13; Links work in medium and up)
-                    Link(destination: URL(string: "pldev://section/house/approvals")!) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(g.drafts)").font(.system(.largeTitle, design: .rounded, weight: .bold)).contentTransition(.numericText())
-                            Text("to approve").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    ProgressView(value: Double(g.done), total: Double(max(g.total, 1))) {
-                        Text("Shift \(g.done) of \(g.total)").font(.caption)
-                    }
-                    .widgetAccentable()
-                    if family != .systemSmall, let n = g.next {
-                        Link(destination: URL(string: "pldev://section/house/founder")!) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(n).font(.callout).lineLimit(2)
-                                if let t = g.nextTime { Text(t).font(.caption2).foregroundStyle(.secondary) }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("PLOS", systemImage: "house").font(.headline)
-                Text("Open PLOS once to fill this.").font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-struct HouseWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: PLDevKinds.houseWidget, provider: HouseProvider()) { entry in
-            HouseWidgetView(entry: entry)
-                .widgetURL(URL(string: "pldev://section/house"))
-                .containerBackground(.fill.tertiary, for: .widget)
-        }
-        .configurationDisplayName("PLOS")
-        .description("Drafts waiting and how far the shift has come.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
-    }
-}
-
-// MARK: - The shift as a Live Activity
-
+// The PLOS home widget was removed on his word (S365·38fd widget review); the shift's live activity stays.
 struct ShiftLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ShiftAttributes.self) { ctx in
@@ -133,3 +48,32 @@ struct SmallFamilyFit: ViewModifier {
     }
 }
 extension View { func smallFamilyFit() -> some View { modifier(SmallFamilyFit()) } }
+
+/// Drop day (his StandBy pick, S365): the countdown to the Friday drop.
+struct DropDayLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: DropDayAttributes.self) { ctx in
+            RefDropDayTile(week: ctx.attributes.week, at: ctx.attributes.at, products: ctx.attributes.products, live: ctx.state.live)
+                .activityBackgroundTint(RefSet.ground)
+                .activitySystemActionForegroundColor(RefSet.gold)
+                .widgetURL(URL(string: "pldev://section/shop"))
+        } dynamicIsland: { ctx in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { Image(systemName: "hanger").foregroundStyle(RefSet.gold) }
+                DynamicIslandExpandedRegion(.trailing) { Text("Week \(ctx.attributes.week)").font(RefSet.jost(15, 500)) }
+                DynamicIslandExpandedRegion(.bottom) {
+                    if ctx.state.live { Text("On the shop now").font(RefSet.jost(17, 600)).foregroundStyle(RefSet.gold) }
+                    else { Text(timerInterval: Date.now...max(ctx.attributes.at, Date.now), countsDown: true).font(RefSet.jost(24, 600)).monospacedDigit() }
+                }
+            } compactLeading: {
+                Image(systemName: "hanger").foregroundStyle(RefSet.gold)
+            } compactTrailing: {
+                if ctx.state.live { Text("Live").font(.caption.weight(.semibold)) }
+                else { Text(timerInterval: Date.now...max(ctx.attributes.at, Date.now), countsDown: true).font(.caption.weight(.semibold)).monospacedDigit().frame(maxWidth: 52) }
+            } minimal: {
+                Image(systemName: "hanger").foregroundStyle(RefSet.gold)
+            }
+            .widgetURL(URL(string: "pldev://section/shop"))
+        }
+    }
+}

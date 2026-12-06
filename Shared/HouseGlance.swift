@@ -13,6 +13,9 @@ struct HouseGlance: Codable, Equatable, Sendable {
     var next: String?
     var nextTime: String?
     var updatedAt: Date
+    /// The next open tasks for Today's tasks (S365); optional so an older saved glance still reads.
+    var upcoming: [Line]? = nil
+    struct Line: Codable, Equatable, Sendable { var id: String; var title: String; var time: String? }
 }
 
 extension PLDevKinds {
@@ -25,7 +28,7 @@ extension SharedState {
         var before = readHouse()
         before?.updatedAt = g.updatedAt
         store.set(data, forKey: "house")
-        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.houseWidget) }
+        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: "com.psychedluxuries.dev.ref.tasks") }   // the PLOS widget was removed S365; Today's tasks reads this
     }
 
     static func readHouse() -> HouseGlance? {
