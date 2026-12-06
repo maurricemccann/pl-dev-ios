@@ -22,6 +22,23 @@ enum Band: Int, CaseIterable, Codable {
     var key: String { title.lowercased() }
     var oneUp: Band { Band(rawValue: rawValue + 1) ?? .lit }
 }
+/// Twelve named stops on the curve (his pick 12-06, "12 moods" over the seven), lowest first. Each feeds the nearest of the seven
+/// bands, which the look and his history keep using; the stop's own name is saved with the check-in as its word. Names are his to rewrite.
+enum Mood: Int, CaseIterable {
+    case afraid, grieving, ashamed, angry, worried, doubtful, overwhelmed, bored, content, hopeful, excited, joyful
+    var title: String { ["Afraid", "Grieving", "Ashamed", "Angry", "Worried", "Doubtful", "Overwhelmed", "Bored", "Content", "Hopeful", "Excited", "Joyful"][rawValue] }
+    var band: Band { [Band.heavy, .heavy, .heavy, .hot, .low, .low, .stuck, .stuck, .steady, .steady, .rising, .lit][rawValue] }
+    /// Where it sits on his line: the same 0...60 span the seven bands used (band n at point n x 10).
+    var point: Int { Int((Double(rawValue) * 60 / 11).rounded()) }
+    static func near(point i: Int) -> Mood { Mood(rawValue: min(11, max(0, Int((Double(i) * 11 / 60).rounded())))) ?? .bored }
+    /// A check-in's stop: its saved word when that is a stop's name, else the middle of its band.
+    static func of(_ c: CheckIn) -> Mood {
+        if let w = c.word, let m = allCases.first(where: { $0.title == w }) { return m }
+        let inBand = allCases.filter { $0.band == c.band }
+        return inBand[inBand.count / 2]
+    }
+}
+
 extension Band: Comparable { static func < (a: Band, b: Band) -> Bool { a.rawValue < b.rawValue } }
 
 struct CheckIn: Codable {
@@ -646,33 +663,33 @@ private struct HisCurve: Shape {
 /// pl dev"). The curve is the slider: Heavy at its low left end, Lit at the top right. It glows while there is a question.
 struct RisingCurve: View {
     @State private var rising = RisingScale.shared
-    @State private var dragging: Band?
+    @State private var dragging: Mood?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
     private static let size = CGSize(width: 190, height: 89)   // his shape's own 2.13 : 1
 
     private static func at(_ i: Int) -> CGPoint { CurvePoints.at(i, in: CGRect(origin: .zero, size: size)) }
-    private static func band(near p: CGPoint) -> Band {
+    private static func mood(near p: CGPoint) -> Mood {
         let i = CurvePoints.line.indices.min { a, b in
             hypot(at(a).x - p.x, at(a).y - p.y) < hypot(at(b).x - p.x, at(b).y - p.y)
         } ?? 30
-        return Band(rawValue: Int((Double(i) / 10).rounded())) ?? .stuck
+        return Mood.near(point: i)
     }
 
     var body: some View {
         // the knob: where the finger is, else his last answer (hidden while a new question waits)
-        let shown = dragging ?? (rising.asking ? nil : rising.current?.band)
+        let shown = dragging ?? (rising.asking ? nil : rising.current.map(Mood.of))
         // the colour: the feeling chosen, and it keeps that colour while it asks again (his ruling 11-25)
-        let tint = (dragging ?? rising.current?.band).map(RisingScale.tint) ?? PLTone.accent
+        let tint = (dragging?.band ?? rising.current?.band).map(RisingScale.tint) ?? PLTone.accent
         ZStack(alignment: .topLeading) {
             Color.clear
                 .glassEffect(.regular.tint(tint.opacity(0.55)), in: HisCurve())
                 .shadow(color: tint.opacity(rising.asking ? 1 : 0), radius: rising.asking ? (pulse ? 16 : 5) : 0)
             if let shown {
                 Color.clear.frame(width: 30, height: 30)
-                    .glassEffect(.regular.tint(RisingScale.tint(shown)).interactive(), in: Circle())   // the dot is the state's colour
+                    .glassEffect(.regular.tint(RisingScale.tint(shown.band)).interactive(), in: Circle())   // the dot is the state's colour
                     .overlay(Circle().stroke(Color.white.opacity(0.95), lineWidth: 2))   // and stands off the curve of the same colour
-                    .position(Self.at(shown.rawValue * 10))
+                    .position(Self.at(shown.point))
                     .animation(.snappy, value: shown)
             }
             Text(shown?.title ?? "How do you feel")
@@ -684,10 +701,12 @@ struct RisingCurve: View {
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .highPriorityGesture(DragGesture(minimumDistance: 0)   // the finger stays on the curve; the pages do not swipe under it
-            .onChanged { dragging = Self.band(near: $0.location) }
+            .onChanged { dragging = Self.mood(near: $0.location) }
             .onEnded { v in
                 dragging = nil
-                rising.tap(Self.band(near: v.location))
+                let m = Self.mood(near: v.location)
+                rising.tap(m.band)
+                rising.refine(word: m.title)   // the stop's own name rides with the check-in
                 rising.asking = false
                 rising.showWords = true
             })
@@ -698,10 +717,10 @@ struct RisingCurve: View {
         }
         .accessibilityElement()
         .accessibilityLabel("How you feel")
-        .accessibilityValue(rising.current?.band.title ?? "Not set")
+        .accessibilityValue(rising.current.map { Mood.of($0).title } ?? "Not set")
         .accessibilityAdjustableAction { d in
-            let now = rising.current?.band.rawValue ?? 3
-            if let b = Band(rawValue: now + (d == .increment ? 1 : -1)) { rising.tap(b); rising.asking = false; rising.showWords = true }
+            let now = rising.current.map(Mood.of)?.rawValue ?? Mood.bored.rawValue
+            if let m = Mood(rawValue: now + (d == .increment ? 1 : -1)) { rising.tap(m.band); rising.refine(word: m.title); rising.asking = false; rising.showWords = true }
         }
     }
 }
