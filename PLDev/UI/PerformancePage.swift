@@ -658,7 +658,9 @@ struct PerformancePage: View {
             else if line.hasPrefix("YOURS|") { rows.append((false, String(line.dropFirst(6)))) }
             else if line.hasPrefix("CALL|") { rows.append((true, String(line.dropFirst(5)))) }
         }
-        SharedState.writeBoardYours(rows.count)   // Buddy's widget counts these (his pick 12-06)
+        // Buddy's widget counts these (his pick 12-06). The board folds its checks into one row ("2 checks waiting..."): count each.
+        let folded = rows.reduce(0) { $0 + max(0, (Int($1.text.split(separator: " ").first ?? "") ?? 1) - 1) * ($1.text.contains("checks waiting") ? 1 : 0) }
+        SharedState.writeBoardYours(rows.count + folded)
         return BoardRows(pulled: pulled, link: link, rows: rows)
     }
 
