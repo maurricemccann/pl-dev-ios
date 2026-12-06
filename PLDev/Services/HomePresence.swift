@@ -33,6 +33,7 @@ import Observation
     func start() {
         guard !started else { return }
         started = true
+        if d.string(forKey: "simConfig") != nil { return }   // the screens workflow: no home watch, so no system prompt covers the renders (12-06)
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         if d.string(forKey: "pldev.home.badBuild") == build { note = "The home watch is off on this build after a crash; a fix is coming."; return }
         if let last = d.string(forKey: "pldev.home.step"), last != "ok" {
