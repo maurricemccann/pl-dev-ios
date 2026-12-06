@@ -35,9 +35,9 @@ import WidgetKit
     private static func saveDropPictures(_ d: Reply.Drop?) async {
         guard let d else { return }
         let key = "pldev.ref.dropPicturesWeek", have = UserDefaults.standard.integer(forKey: key)
-        let missing = (0..<min(3, d.products.count)).contains { i in RefSet.dropURL(i).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true }
+        let missing = (0..<min(6, d.products.count)).contains { i in RefSet.dropURL(i).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true }
         guard have != d.week || missing else { return }
-        for (i, u) in (d.images ?? []).prefix(3).enumerated() { await RefImages.save(URL(string: u), to: RefSet.dropURL(i)) }
+        for (i, u) in (d.images ?? []).prefix(6).enumerated() { await RefImages.save(URL(string: u), to: RefSet.dropURL(i)) }
         UserDefaults.standard.set(d.week, forKey: key)
     }
 

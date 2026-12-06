@@ -53,7 +53,7 @@ struct RefDropDayTile: View {
                 Text(timerInterval: Date.now...max(at, Date.now), countsDown: true)
                     .font(RefSet.jost(34, 600)).monospacedDigit().foregroundStyle(RefSet.text)
             }
-            RefDropPictures(count: products.count, height: 40, images: pictures)   // the pieces (his pick S365)
+            RefDropPictures(count: products.count, height: 40, images: pictures, perRow: 6)   // the pieces (his pick S365)
         }
         .padding(14)   // Apple's Lock Screen margin for Live Activities (HIG)
     }

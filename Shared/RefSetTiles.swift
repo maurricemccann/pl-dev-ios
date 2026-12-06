@@ -340,16 +340,23 @@ extension RefSet {
 /// The next drop's piece pictures, saved by the app (RefSetFeed); an empty seat where Square had none.
 struct RefDropPictures: View {
     let count: Int
-    var height: CGFloat
+    var height: CGFloat              // the side of each square
     var images: [Image]? = nil
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<max(1, min(3, count)), id: \.self) { i in
-                ZStack {
-                    RefSet.seat
-                    if let img = images?[safe: i] ?? RefSet.stored(RefSet.dropURL(i)) { img.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit().padding(3) }
+    var perRow = 3
+    var body: some View {   // his ruling round 5: no boxes; each piece its own square, up to 6, rows of perRow
+        let n = max(1, min(6, count))
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(0..<((n + perRow - 1) / perRow), id: \.self) { r in
+                HStack(spacing: 8) {
+                    ForEach((r * perRow)..<min(n, (r + 1) * perRow), id: \.self) { i in
+                        Group {
+                            if let img = images?[safe: i] ?? RefSet.stored(RefSet.dropURL(i)) { img.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
+                            else { RefSet.seat }
+                        }
+                        .frame(width: height, height: height).clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity).frame(height: height).clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
     }
@@ -401,7 +408,7 @@ struct RefDropTile: View {
             }
             .padding(.top, 8)
             Spacer(minLength: 6)
-            RefDropPictures(count: g?.dropProducts.count ?? 0, height: 46, images: pictures)   // the pieces themselves (his pick S365)
+            RefDropPictures(count: g?.dropProducts.count ?? 0, height: 105, images: pictures)   // large tile, his ruling round 5: bigger pictures   // the pieces themselves (his pick S365)
         }
         .padding(RefSet.pad)
     }
@@ -840,7 +847,7 @@ enum RefSetSample {
     }
     static let money = RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k",
                                       dropAt: Calendar.current.date(byAdding: .hour, value: 137, to: .now), dropWeek: 2,
-                                      dropProducts: ["Black Field Hoodie", "Gold Line Hoodie", "Curve Jersey"], updatedAt: .now)
+                                      dropProducts: ["Black Field Hoodie", "Gold Line Hoodie", "Curve Jersey", "Field Tee", "Mend Cap"], updatedAt: .now)
     static let capture = CaptureGlance(drafts: 12, pins: 2, tasks: 3, shiftOpen: 1, captures: 0, queued: 0, lastLabel: "GlyphBot answers", updatedAt: .now)
 
     /// Each tile as the widget draws it: the family's size, the corner, the ground. The renderer and the widgets share this frame.
@@ -849,7 +856,7 @@ enum RefSetSample {
          ("month-small", RefSetSize.small, AnyView(RefMonthTile(g: paint, today: 4, daysInMonth: 31))),
          ("approve-medium", RefSetSize.medium, AnyView(RefApproveTile(g: apple))),
          ("waiting-large", RefSetSize.large, AnyView(RefWaitingTile(g: capture))),
-         ("drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money, pictures: [art, art, art]))),
+         ("drop-large", RefSetSize.large, AnyView(RefDropTile(g: money, pictures: [art, art, art, art, art]))),
          ("pace-large", RefSetSize.large, AnyView(RefPaceTile(g: money))),
          ("approve-large", RefSetSize.large, AnyView(RefApproveLargeTile(g: apple, image: art))),
          ("curate-large", RefSetSize.large, AnyView(RefCurateTile(g: apple, lib: LibraryGlance(unmarked: 37, kept: 210, batch: "Dec 5", batchNew: 12, updatedAt: .now), image: art))),

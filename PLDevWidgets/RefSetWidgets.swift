@@ -96,9 +96,9 @@ struct RefDropWidget: Widget {
             RefDropTile(g: SharedState.readRefMoney(), now: e.date).refFrame("pldev://section/shop")
         }
         .configurationDisplayName("The drop")
-        .description("The next Friday drop: when, which week, how long until it opens.")
+        .description("See the next Friday drop: its pieces, the week, and how long until it opens.")
         .contentMarginsDisabled()
-        .supportedFamilies([.systemMedium])
+        .supportedFamilies([.systemLarge])
     }
 }
 
