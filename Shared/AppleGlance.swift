@@ -19,6 +19,10 @@ struct AppleGlance: Codable, Equatable, Sendable {
     var habitsLeft = 0
     var queued = 0                  // button taps waiting for the app to send
     var updatedAt = Date()
+    var nextDrafts: [Peek]? = nil   // the drafts after the top one, so Approve or Deny on the widget brings the next one up (his ask 12-06)
+    var nextCurates: [Peek]? = nil  // the same for Curate's Keep or Cut
+
+    struct Peek: Codable, Equatable, Sendable { var id: String; var platform: String?; var caption: String? }
 }
 
 extension PLDevKinds {
@@ -74,8 +78,16 @@ enum AppleActionQueue {
         save(Array(list.suffix(40)))
         var g = SharedState.readApple() ?? AppleGlance()
         g.queued = list.count
-        if kind.hasPrefix("draft."), g.draftID == target { g.draftID = nil; g.draftCaption = nil; g.draftPlatform = nil; g.draftCount = max(0, g.draftCount - 1) }
-        if kind.hasPrefix("curate."), g.curateID == target { g.curateID = nil; g.curateLabel = nil }
+        if kind.hasPrefix("draft."), g.draftID == target {   // the next draft comes up at once; the app sends the decision at its next refresh
+            let n = g.nextDrafts?.first
+            g.nextDrafts = Array((g.nextDrafts ?? []).dropFirst())
+            g.draftID = n?.id; g.draftCaption = n?.caption; g.draftPlatform = n?.platform; g.draftCount = max(0, g.draftCount - 1)
+        }
+        if kind.hasPrefix("curate."), g.curateID == target {
+            let n = g.nextCurates?.first
+            g.nextCurates = Array((g.nextCurates ?? []).dropFirst())
+            g.curateID = n?.id; g.curateLabel = n?.caption
+        }
         if kind == "practice.tick", g.habitID == target { g.habitID = nil; g.habitLabel = nil; g.habitsLeft = max(0, g.habitsLeft - 1) }
         SharedState.writeApple(g)
         onAdd?()

@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import AVFoundation
 import UserNotifications
 
 /// The apple lane (11-13): every event across the house that deserves a notice and has no section to raise it, in one place.
@@ -111,7 +112,7 @@ import UserNotifications
             async let chosenR = try? Console.q("chosen", [ChosenRow].self, model: model)
             async let reportsR = try? Console.q("reports", [ReportRow].self, model: model)
             async let healthR = try? Console.get("run/stack-health/latest", Health.self, model: model)
-            async let draftsR = try? Console.get("api/drafts/pending", Drafts.self, model: model, query: ["limit": "1"])
+            async let draftsR = try? Console.get("api/drafts/pending", Drafts.self, model: model, query: ["limit": "6"])   // the top and the next five (12-06)
             async let commentsR = try? OS.get("comments", Comments.self, model: model)
             let (contact, threads, cost, chosen, reports, health, drafts, comments) =
                 await (contactR, threadsR, costR, chosenR, reportsR, healthR, draftsR, commentsR)
@@ -151,13 +152,15 @@ import UserNotifications
                 let failed = (run.results ?? [:]).filter { $0.value.pass == false }.keys.sorted()
                 out.append(notice("apple.stack", "Stack health failed", failed.isEmpty ? "A check failed." : "Failing: " + failed.joined(separator: ", ") + ".", room: "health"))
             }
-            if let top = drafts?.drafts?.first {
-                if glance.draftID != top.id { await RefImages.save(top.media_url.flatMap(URL.init(string:)), to: RefSet.draftURL) }   // the large Approve shows it (S365)
+            if let list = drafts?.drafts, let top = list.first {
+                for x in list { await RefImages.saveOnce(x.media_url.flatMap(URL.init(string:)), to: RefSet.draftURL(x.id)) }   // the large Approve shows each in turn
+                RefImages.prune("draft-", keep: list.map(\.id))
                 glance.draftID = top.id
                 glance.draftPlatform = top.platform
                 glance.draftCaption = String((top.caption ?? "").prefix(140))
+                glance.nextDrafts = list.dropFirst().map { .init(id: $0.id, platform: $0.platform, caption: String(($0.caption ?? "").prefix(140))) }
             } else if drafts != nil {
-                glance.draftID = nil; glance.draftPlatform = nil; glance.draftCaption = nil
+                glance.draftID = nil; glance.draftPlatform = nil; glance.draftCaption = nil; glance.nextDrafts = []
             }
             if let stats = try? await Console.q("draftstats", HouseModel.DraftStats.self, model: model) { glance.draftCount = stats.pending ?? 0 }
         }
@@ -173,10 +176,13 @@ import UserNotifications
                 if newCount > 0 { out.append(notice("apple.curate", "New in Curate", "\(newCount) new in \(batch).", room: nil, section: "curate")) }
             }
         }
-        if let top = LibraryData.shared.items.first(where: { LibraryData.shared.marks[$0.vault_id] == nil }) {
-            if glance.curateID != top.vault_id { await RefImages.save(LibraryData.shared.media(top, model: model).still, to: RefSet.curateURL) }   // the large Curate shows it (S365)
+        let unmarked = Array(LibraryData.shared.items.filter { LibraryData.shared.marks[$0.vault_id] == nil }.prefix(6))
+        if let top = unmarked.first {
+            for x in unmarked { await RefImages.saveOnce(LibraryData.shared.media(x, model: model).still, to: RefSet.curateURL(x.vault_id)) }   // the large Curate shows each in turn
+            RefImages.prune("curate-", keep: unmarked.map(\.vault_id))
             glance.curateID = top.vault_id
             glance.curateLabel = String((top.name ?? top.sub ?? top.vault_id).prefix(60))
+            glance.nextCurates = unmarked.dropFirst().map { .init(id: $0.vault_id, platform: nil, caption: String(($0.name ?? $0.sub ?? $0.vault_id).prefix(60))) }
         }
         if let habits = try? await Practice.get("habits", [PracticeHabit].self, model: model) {
             let open = habits.filter { !$0.tickedToday }
@@ -261,5 +267,26 @@ enum RefImages {
         let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
         let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
         try? small.jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic)
+    }
+
+    /// Saves once per id: a picture already on the phone is kept. A video (a reel) gives its frame at one second.
+    static func saveOnce(_ from: URL?, to: URL?) async {
+        guard let to, !FileManager.default.fileExists(atPath: to.path) else { return }
+        if let from, ["mp4", "mov", "m4v"].contains(from.pathExtension.lowercased()) {
+            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: from)); gen.appliesPreferredTrackTransform = true
+            gen.maximumSize = CGSize(width: 900, height: 900)
+            if let frame = try? await gen.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image {
+                try? UIImage(cgImage: frame).jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic)
+            }
+            return
+        }
+        await save(from, to: to)
+    }
+
+    /// Removes saved pictures for items no longer waiting, so the app group holds only the next few.
+    static func prune(_ prefix: String, keep ids: [String]) {
+        guard let dir = SharedState.containerURL, let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return }
+        let kept = Set(ids.compactMap { (prefix == "draft-" ? RefSet.draftURL($0) : RefSet.curateURL($0))?.lastPathComponent })
+        for n in names where n.hasPrefix(prefix) && n.hasSuffix(".jpg") && !kept.contains(n) { try? FileManager.default.removeItem(at: dir.appendingPathComponent(n)) }
     }
 }

@@ -56,8 +56,14 @@ enum RefSet {
         return "\((h + 11) % 12 + 1):" + String(format: "%02d", m) + (h < 12 ? " AM" : " PM")
     }
 
-    static var draftURL: URL? { SharedState.containerURL?.appendingPathComponent("draft-top.jpg") }      // the app saves the top draft's picture (S365)
-    static var curateURL: URL? { SharedState.containerURL?.appendingPathComponent("curate-top.jpg") }    // and the next Curate piece's
+    /// Each waiting draft's and Curate piece's picture, saved by id, so the next one is ready when the widget moves on (12-06).
+    static func draftURL(_ id: String?) -> URL? { pic("draft", id) }
+    static func curateURL(_ id: String?) -> URL? { pic("curate", id) }
+    private static func pic(_ kind: String, _ id: String?) -> URL? {
+        guard let id, !id.isEmpty else { return nil }
+        let safe = String(id.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }.prefix(80))
+        return SharedState.containerURL?.appendingPathComponent("\(kind)-\(safe).jpg")
+    }
     static func dropURL(_ i: Int) -> URL? { SharedState.containerURL?.appendingPathComponent("drop-\(i).jpg") }       // the next drop's pieces (his pick S365)
     static func archiveURL(_ i: Int) -> URL? { SharedState.containerURL?.appendingPathComponent("archive-\(i).jpg") } // Your piece: six archive pieces a day, one an hour (his pick S365)
     static var archiveNamesURL: URL? { SharedState.containerURL?.appendingPathComponent("archive.json") }
@@ -556,10 +562,11 @@ struct TaskDoneIntent: AppIntent {
 
 struct RefApproveLargeTile: View {
     let g: AppleGlance?
-    var image: Image? = RefSet.stored(RefSet.draftURL)
+    var image: Image? = nil   // the simulator render's stand-in; the widget reads the saved file
 
     var body: some View {
         let g = g ?? AppleGlance()
+        let image = image ?? RefSet.stored(RefSet.draftURL(g.draftID))
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 RefSet.chip("Drafts")
@@ -572,7 +579,7 @@ struct RefApproveLargeTile: View {
                 if let image, g.draftID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
                 else { Image(systemName: g.draftID == nil ? "checkmark.seal" : "photo").font(.system(size: 30)).foregroundStyle(RefSet.goldDim) }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 12)).padding(.top, 12)   // the rest of the height, any phone
+            .frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(ContainerRelativeShape()).padding(.top, 12)   // the rest of the height, any phone; corners concentric with the widget's (HIG)
             Text(g.draftCaption ?? (g.draftCount > 0 ? "Open PL DEV to load the top draft." : "Nothing waits for your word."))
                 .font(RefSet.jost(15)).foregroundStyle(g.draftCaption == nil ? RefSet.muted : RefSet.text).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             if g.draftID != nil { Color.clear.frame(height: 8) }
@@ -604,15 +611,16 @@ struct RefCurateTile: View {
     let lib: LibraryGlance?
     var large = true
     var tall = false   // tall size: the piece near poster size (his pick S365)
-    var image: Image? = RefSet.stored(RefSet.curateURL)
+    var image: Image? = nil   // the simulator render's stand-in; the widget reads the saved file
 
     var body: some View {
         let g = g ?? AppleGlance()
+        let image = image ?? RefSet.stored(RefSet.curateURL(g.curateID))
         let waiting = lib?.unmarked ?? 0
         let art = RefSet.seat.overlay {   // overlay: the picture fills the frame without sizing it (it pushed past the tile top)
             if let image, g.curateID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
             else { Image(systemName: g.curateID == nil ? "checkmark.seal" : "photo").font(.system(size: 28)).foregroundStyle(RefSet.goldDim) }
-        }.clipShape(RoundedRectangle(cornerRadius: 12))
+        }.clipShape(ContainerRelativeShape())   // concentric with the widget's corner (HIG Widgets)
         let buttons = Group {
             if let id = g.curateID {
                 Button(intent: MarkCurateCardIntent(card: id, verdict: "cut")) { decision("Cut", "xmark", filled: false) }.buttonStyle(.plain)
@@ -855,7 +863,7 @@ enum RefSetSize {
     static let small = CGSize(width: 158, height: 158)
     static let medium = CGSize(width: 338, height: 158)
     static let large = CGSize(width: 338, height: 354)
-    static let tall = CGSize(width: 338, height: 514)   // systemExtraLargePortrait, iOS 27: 1.52 x width, measured off his Home Screen 12-06; HIG has no row yet
+    static let tall = CGSize(width: 338, height: 549)   // systemExtraLargePortrait: Apple iOS 27 UI Kit XL is 350 x 566 beside Large 350 x 365, scaled to his 354 pt large
 }
 
 enum RefSetSample {

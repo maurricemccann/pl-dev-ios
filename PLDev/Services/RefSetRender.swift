@@ -12,6 +12,7 @@ import SwiftUI
             let view = ZStack { RefSet.backdrop; tile }
                 .frame(width: size.width, height: size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .containerShape(RoundedRectangle(cornerRadius: 20, style: .continuous))   // so ContainerRelativeShape draws here as on the Home Screen
                 .environment(\.colorScheme, .dark)
             let r = ImageRenderer(content: view)
             r.scale = 3
