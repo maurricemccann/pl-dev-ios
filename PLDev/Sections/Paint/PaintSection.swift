@@ -67,7 +67,13 @@ struct PaintCanvasRequest: Identifiable { let id = UUID(); let work: String?; va
     /// The widget's numbers: the Daily Mark this month and today.
     private func publish() {
         let today = NativeDaily.key(), month = String(today.prefix(7))
-        SharedState.writePaint(PaintGlance(today: days[today] ?? 0, monthDays: days.keys.filter { $0.hasPrefix(month) }.count, works: works.count, updatedAt: .now))
+        let mine = days.keys.filter { $0.hasPrefix(month) }
+        let newest = works.first
+        if let t = newest?.thumb, let u = RefSet.pieceURL, SharedState.readPaint()?.lastAt != newest?.updated {
+            try? t.pngData()?.write(to: u, options: .atomic)   // the reference set's piece tile (S365); the widget cannot reach the works
+        }
+        SharedState.writePaint(PaintGlance(today: days[today] ?? 0, monthDays: mine.count, works: works.count, updatedAt: .now,
+                                           marked: mine.compactMap { Int($0.suffix(2)) }, streak: streak, lastAt: newest?.updated))
     }
 
     /// Consecutive days with a mark, ending today or yesterday.

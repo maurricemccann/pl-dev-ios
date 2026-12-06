@@ -7,6 +7,9 @@ struct PaintGlance: Codable, Equatable, Sendable {
     var monthDays: Int
     var works: Int
     var updatedAt: Date
+    var marked: [Int]?     // the days of this month with a mark (the reference set's month tile, S365)
+    var streak: Int?
+    var lastAt: Date?      // when the newest work last changed
 }
 
 extension PLDevKinds {
@@ -19,7 +22,7 @@ extension SharedState {
         var before = readPaint()
         before?.updatedAt = g.updatedAt
         store.set(data, forKey: "paint")
-        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.paintWidget) }
+        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.paintWidget); ["com.psychedluxuries.dev.ref.piece", "com.psychedluxuries.dev.ref.month"].forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }   // + the reference set (S365)
     }
 
     static func readPaint() -> PaintGlance? {

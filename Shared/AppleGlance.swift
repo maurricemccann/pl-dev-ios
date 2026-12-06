@@ -31,7 +31,7 @@ extension SharedState {
         var before = readApple()
         before?.updatedAt = g.updatedAt
         store.set(data, forKey: "apple")
-        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.appleWidget) }
+        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.appleWidget); ["com.psychedluxuries.dev.ref.approve"].forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }   // + the reference set (S365)
     }
 
     static func readApple() -> AppleGlance? {

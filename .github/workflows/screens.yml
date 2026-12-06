@@ -10,6 +10,10 @@ on:
         description: "Space-separated pldev:// paths after pldev:// (blank = every section and room)"
         type: string
         default: ""
+      widgets:
+        description: "yes = render the reference-set widgets to PNG only (the compare loop, S365)"
+        type: string
+        default: ""
       wait:
         description: "Seconds to wait on each screen"
         type: string
@@ -64,6 +68,13 @@ jobs:
            "keys":{"widgetRead":"sim-no-key","widgetWrite":"sim-no-key","paintSync":"sim-no-key","debug":"sim-no-key","vault":"sim-no-key","call":"sim-no-key","board":"sim-no-key","pldev":"sim-no-key","interview":"sim-no-key","composer":"sim-no-key"}}
           JSON
           CFG="$DATA/Documents/sim-config.json"
+          if [ "${{ inputs.widgets }}" = "yes" ]; then   # the compare loop (S365): tiles only, then stop
+            xcrun simctl launch "$DEV" "$BID" -simConfig "$CFG" -simRenderWidgets YES
+            for k in $(seq 1 30); do [ -f "$DATA/Documents/widget-renders/DONE" ] && break; sleep 2; done
+            [ -f "$DATA/Documents/widget-renders/DONE" ] || { echo "widget renders never finished"; ls -la "$DATA/Documents"; exit 1; }
+            cp "$DATA/Documents/widget-renders/"*.png shots/ && ls -la shots
+            exit 0
+          fi
           LINKS="${{ inputs.links }}"
           [ -z "$LINKS" ] && LINKS="home section/house section/status section/shop section/shop/curve section/congregation section/practice section/practice/affirmations section/practice/preview section/glyphbot section/glyphbot/record section/library section/library/curves section/library/live section/library/archive section/library/space section/library/kit section/library/forge section/library/labs section/library/worlds section/curate section/pick section/town section/town/lore section/capture section/paint section/house/calendar section/house/atlas settings"
           tmo() { perl -e 'alarm 90; exec @ARGV' "$@" || echo "TIMEOUT/FAIL: $*"; }   # a stuck simctl call never holds the run

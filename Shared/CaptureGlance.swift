@@ -27,7 +27,7 @@ extension SharedState {
         var before = readCapture()
         before?.updatedAt = g.updatedAt
         store.set(data, forKey: "capture")
-        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.captureWidget) }
+        if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.captureWidget); ["com.psychedluxuries.dev.ref.waiting"].forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }   // + the reference set (S365)
     }
 
     static func readCapture() -> CaptureGlance? {

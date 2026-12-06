@@ -233,6 +233,7 @@ import UserNotifications
             switch a.kind {
             case "draft.approve": ok = (try? await Console.post("api/drafts/moderate", ["draft_id": a.target, "action": "approve"], model: model)) != nil
             case "draft.hold": ok = (try? await Console.post("api/drafts/moderate", ["draft_id": a.target, "action": "hold"], model: model)) != nil
+            case "draft.reject": ok = (try? await Console.post("api/drafts/moderate", ["draft_id": a.target, "action": "reject"], model: model)) != nil
             case "curate.keep": ok = await LibraryData.shared.post(["id": a.target, "v": "keep"], model: model)
             case "curate.cut": ok = await LibraryData.shared.post(["id": a.target, "v": "cut"], model: model)
             case "practice.tick": ok = (try? await Practice.post("habits/\(a.target)/tick", model: model)) != nil

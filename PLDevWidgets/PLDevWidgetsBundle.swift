@@ -10,6 +10,7 @@ struct PLDevWidgetsBundle: WidgetBundle {
         PLDevControls().body
         PLDevLiveActivities().body
         PLDevMoreWidgets().body
+        PLDevRefSetWidgets().body
     }
 }
 
