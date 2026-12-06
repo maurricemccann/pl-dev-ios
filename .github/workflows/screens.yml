@@ -68,6 +68,8 @@ jobs:
            "keys":{"widgetRead":"sim-no-key","widgetWrite":"sim-no-key","paintSync":"sim-no-key","debug":"sim-no-key","vault":"sim-no-key","call":"sim-no-key","board":"sim-no-key","pldev":"sim-no-key","interview":"sim-no-key","composer":"sim-no-key"}}
           JSON
           CFG="$DATA/Documents/sim-config.json"
+          # 12-06: a system permission prompt (contacts, for the Home address) covered every render; grant them up front
+          for s in contacts location photos microphone speech-recognition calendar reminders; do xcrun simctl privacy "$DEV" grant "$s" "$BID" 2>/dev/null || true; done
           if [ "${{ inputs.widgets }}" = "yes" ]; then   # the compare loop (S365): tiles only, then stop
             xcrun simctl launch "$DEV" "$BID" -simConfig "$CFG" -simRenderWidgets YES
             for k in $(seq 1 30); do [ -f "$DATA/Documents/widget-renders/DONE" ] && break; sleep 2; done
