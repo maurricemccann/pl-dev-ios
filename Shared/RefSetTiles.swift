@@ -13,7 +13,7 @@ enum RefSet {
     static let gold = Color(red: 0xc9 / 255, green: 0xa8 / 255, blue: 0x4c / 255)         // --pl-gold
     static let goldDim = Color(red: 0x8a / 255, green: 0x72 / 255, blue: 0x35 / 255)      // --pl-gold-dim
     static let muted = text.opacity(0.55)
-    static let seat = Color(red: 0x2f / 255, green: 0x2b / 255, blue: 0x24 / 255)
+    static let seat = Color(red: 0x3a / 255, green: 0x35 / 255, blue: 0x2c / 255)   // stands ~39 levels above the card, as the reference's seats do (round 3)
     static let pad: CGFloat = 17   // measured on the reference: 18-19 px at 1.094 px a point
 
     static func jost(_ size: CGFloat, _ weight: Int = 400) -> Font {
@@ -24,7 +24,7 @@ enum RefSet {
 
     /// The reference's red airline chip, in gold.
     static func chip(_ s: String) -> some View {
-        Text(s).font(jost(12, 600)).foregroundStyle(ground).padding(.horizontal, 6).padding(.vertical, 0)   // 16 pt tall, the reference's logo (round 1)
+        Text(s).font(jost(11, 600)).foregroundStyle(ground).padding(.horizontal, 6).padding(.vertical, 0)   // 16 pt tall, the reference's logo (round 1)
             .background(gold, in: RoundedRectangle(cornerRadius: 2))
     }
 
@@ -79,9 +79,9 @@ struct RefPieceTile: View {
             RefSet.label("Last mark")
             HStack(alignment: .firstTextBaseline) {
                 let t = RefSet.time(g?.lastAt)
-                RefSet.value(t.0, unit: t.1)
+                RefSet.value(t.0, unit: t.1, size: 18)   // the reference's value row is 13 pt of ink (round 3)
                 Spacer(minLength: 4)
-                RefSet.value("\(g?.works ?? 0)", size: 19)
+                RefSet.value("\(g?.works ?? 0)", size: 18)
             }
         }
         .padding([.horizontal, .top], RefSet.pad).padding(.bottom, RefSet.pad - 5)   // Jost's descender space: the reference's values sit 21 pt off the bottom edge (round 1)
