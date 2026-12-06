@@ -52,6 +52,7 @@ enum Quiet {
 
     private var loop: Task<Void, Never>?
     private var refreshing = false
+    private var startedAt = Date.distantPast
 
     private init() {
         assert(Quiet.selfCheck(), "quiet hours arithmetic")
@@ -117,17 +118,23 @@ enum Quiet {
     /// One pass over the ready sections. With no config loaded this does nothing at all: no request leaves the phone.
     func refreshAll() async {
         let model = AppModel.shared
-        guard model.config != nil, !refreshing else { return }
+        // a run left marked by a suspended app no longer blocks forever: after two minutes a new run may start
+        guard model.config != nil, !(refreshing && Date().timeIntervalSince(startedAt) < 120) else { return }
         refreshing = true
+        startedAt = Date()
         defer { refreshing = false }
+        // the widgets' reads go first, beside the sections, so a slow section never leaves the Home Screen empty (12-06)
+        async let apple = AppleWatch.pass(model: model)
+        async let money: Void = RefSetFeed.refresh(model: model)
+        async let waiting: Void = CaptureSection.state.loadWaiting(model: model)
         for entry in model.sections where entry.readiness.isReady {
             guard let section = SectionRegistry.section(entry.id) else { continue }
             let result = await section.refresh(model: model)
             model.setBadge(result.badge, for: entry.id)
             for notice in result.notify { await raise(notice) }
         }
-        for notice in await AppleWatch.pass(model: model) { await raise(notice) }   // the apple lane: events no section owns
-        await RefSetFeed.refresh(model: model)   // the reference set's pace and drop tiles (S365)
+        for notice in await apple { await raise(notice) }   // the apple lane: events no section owns
+        _ = await (money, waiting)   // the reference set's pace and drop tiles (S365), and Waiting on you
         await model.drainInbox()
         model.writeSnapshot()
     }

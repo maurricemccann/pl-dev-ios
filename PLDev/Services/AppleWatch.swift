@@ -259,13 +259,16 @@ import UserNotifications
 
 /// The widgets cannot fetch: the app saves a picture for them, shrunk to 900 px so a widget stays inside its memory (S365).
 enum RefImages {
-    static func save(_ from: URL?, to: URL?) async {
+    /// side: the longest edge in pixels. Draft and Curate default to 800 (the large card); smaller cards pass less.
+    static func save(_ from: URL?, to: URL?, side: CGFloat = 800) async {
         guard let to else { return }
         guard let from, let (data, r) = try? await URLSession.shared.data(from: from), (r as? HTTPURLResponse)?.statusCode == 200,
               let img = UIImage(data: data) else { try? FileManager.default.removeItem(at: to); return }   // no picture: the tile shows none, never a stale one
-        let scale = min(1, 900 / max(img.size.width, img.size.height))
+        let scale = min(1, side / max(img.size.width * img.scale, img.size.height * img.scale))
         let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
-        let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1   // pixels, not points: 3x would triple the size back
+        let small = UIGraphicsImageRenderer(size: CGSize(width: size.width * img.scale, height: size.height * img.scale), format: format)
+            .image { _ in img.draw(in: CGRect(origin: .zero, size: CGSize(width: size.width * img.scale, height: size.height * img.scale))) }
         try? small.jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic)
     }
 
@@ -274,7 +277,7 @@ enum RefImages {
         guard let to, !FileManager.default.fileExists(atPath: to.path) else { return }
         if let from, ["mp4", "mov", "m4v"].contains(from.pathExtension.lowercased()) {
             let gen = AVAssetImageGenerator(asset: AVURLAsset(url: from)); gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = CGSize(width: 900, height: 900)
+            gen.maximumSize = CGSize(width: 800, height: 800)
             if let frame = try? await gen.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image {
                 try? UIImage(cgImage: frame).jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic)
             }

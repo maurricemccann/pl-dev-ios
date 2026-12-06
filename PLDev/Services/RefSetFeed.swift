@@ -34,22 +34,22 @@ import WidgetKit
     /// The next drop's pictures into the app group, once per week (the widgets cannot fetch).
     private static func saveDropPictures(_ d: Reply.Drop?) async {
         guard let d else { return }
-        let key = "pldev.ref.dropPicturesWeek", have = UserDefaults.standard.integer(forKey: key)
+        let key = "pldev.ref.dropPicturesWeek.300", have = UserDefaults.standard.integer(forKey: key)
         let missing = (0..<min(6, d.products.count)).contains { i in RefSet.dropURL(i).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true }
         guard have != d.week || missing else { return }
-        for (i, u) in (d.images ?? []).prefix(6).enumerated() { await RefImages.save(URL(string: u), to: RefSet.dropURL(i)) }
+        for (i, u) in (d.images ?? []).prefix(6).enumerated() { await RefImages.save(URL(string: u), to: RefSet.dropURL(i), side: 300) }   // a 94 pt thumbnail
         UserDefaults.standard.set(d.week, forKey: key)
     }
 
     /// Your piece (his pick S365, "Random archive piece"): six of his archive works a day, the widget shows a new one each hour.
     private static func pickArchive(model: AppModel) async {
-        let key = "pldev.ref.archiveDay", today = String(ISO8601DateFormatter().string(from: .now).prefix(10))
+        let key = "pldev.ref.archiveDay.460", today = String(ISO8601DateFormatter().string(from: .now).prefix(10))
         guard UserDefaults.standard.string(forKey: key) != today else { return }
         let works = LibraryData.shared.items.filter { $0.class == "archive-work" }.shuffled().prefix(6)
         guard !works.isEmpty else { return }   // the archive list is not loaded yet: try at the next refresh
         var names: [String] = []
         for (i, w) in works.enumerated() {
-            await RefImages.save(LibraryData.shared.media(w, model: model).still, to: RefSet.archiveURL(i))
+            await RefImages.save(LibraryData.shared.media(w, model: model).still, to: RefSet.archiveURL(i), side: 460)   // the small card, 474 px
             names.append(String((w.name ?? w.sub ?? "Archive piece").prefix(40)))
         }
         if let u = RefSet.archiveNamesURL, let data = try? JSONEncoder().encode(names) { try? data.write(to: u, options: .atomic) }
