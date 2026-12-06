@@ -889,7 +889,7 @@ enum RefSetSample {
          ("waiting-tall", RefSetSize.tall, AnyView(RefWaitingTile(g: capture, tall: true, apple: apple, house: HouseGlance(drafts: 12, done: 3, total: 10, next: "Fold the week 2 hoodies", nextTime: "9:30 PM", updatedAt: .now,
              upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM"),
                         .init(id: "d", title: "Pack the Etsy order", time: "11:45 PM"), .init(id: "e", title: "Answer the drop questions", time: "12:30 AM"), .init(id: "f", title: "Curate tonight's batch", time: "1:15 AM"), .init(id: "g", title: "Write the Friday note", time: "2:00 AM")])))),
-         ("drop-tall", RefSetSize.tall, AnyView(RefDropTile(g: money, pictures: [art, art, art, art, art], tall: true))),
+         ("drop-tall", RefSetSize.tall, AnyView(RefDropTile(g: money, tall: true, pictures: [art, art, art, art, art]))),
          ("curate-tall", RefSetSize.tall, AnyView(RefCurateTile(g: apple, lib: LibraryGlance(unmarked: 37, kept: 210, batch: "Dec 5", batchNew: 12, updatedAt: .now), tall: true, image: art))),
          ("dropday-standby", CGSize(width: 364, height: 160), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false, pictures: [art, art, art]))),
          ("act-small", RefSetSize.small, AnyView(RefActTile(g: apple, size: .small))),

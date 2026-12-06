@@ -92,7 +92,7 @@ struct RefWaitingView: View {
 struct RefDropView: View {
     @Environment(\.widgetFamily) private var family
     let now: Date
-    var body: some View { RefDropTile(g: SharedState.readRefMoney(), now: now, tall: refIsTall(family)) }
+    var body: some View { RefDropTile(g: SharedState.readRefMoney(), tall: refIsTall(family), now: now) }
 }
 
 struct RefTasksView: View {
