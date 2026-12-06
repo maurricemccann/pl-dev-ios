@@ -50,7 +50,7 @@ struct GlyphHeader: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("GlyphBot \u{00B7} Oracle").siteLabel(11)
+                Text("GlyphBot \u{00B7} " + ["Oracle", "Interviewer", "Record"][min(index, 2)]).siteLabel(11)   // names the tab he is on (12-06)
                 Spacer()
                 HStack(spacing: 6) {
                     Circle().fill(online ? Bone.teal : Bone.amber).frame(width: 6, height: 6)
@@ -80,14 +80,14 @@ struct GlyphCard<Content: View>: View {
                     HStack {
                         Text(title).siteLabel(11)
                         Spacer()
-                        Image(systemName: "chevron.down").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkFaint(scheme)).rotationEffect(.degrees(open ? 0 : -90))
+                        Image(systemName: "chevron.down").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkSoft(scheme)).rotationEffect(.degrees(open ? 0 : -90))
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(open ? "Open" : "Closed")
             } else { Text(title).siteLabel(11).accessibilityAddTraits(.isHeader) }
             if !folds || open { content() }
-            if let note, !folds || open { Text(note).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkFaint(scheme)).fixedSize(horizontal: false, vertical: true) }
+            if let note, !folds || open { Text(note).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkSoft(scheme)).fixedSize(horizontal: false, vertical: true) }
         }
         .siteCard()
     }

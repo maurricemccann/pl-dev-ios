@@ -59,7 +59,7 @@ struct AskTab: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
                                         GlyphBubble(mine: false) { Text(t.answer).font(SiteFont.body(15)).foregroundStyle(Bone.inkSoft(scheme)).lineSpacing(4).textSelection(.enabled) }
-                                        Text(GlyphBot.viaWords(t.via)).font(SiteFont.body(11, relativeTo: .caption)).foregroundStyle(Bone.inkFaint(scheme))
+                                        Text(GlyphBot.viaWords(t.via)).font(SiteFont.body(11, relativeTo: .caption)).foregroundStyle(Bone.inkSoft(scheme))
                                     }
                                     Spacer(minLength: 40)
                                 }
@@ -182,7 +182,7 @@ struct SourcesSheet: View {
         var id: String { rawValue }
         var title: String { switch self { case .interview: "Conversation"; case .mastermind: "Mastermind" } }
     }
-    struct Line: Identifiable { let id = UUID(); let mine: Bool; let text: String; let seat: String? }
+    struct Line: Identifiable { let id = UUID(); let mine: Bool; let text: String; let seat: String?; var domain: String? = nil }
 
     var mode: Mode = .interview
     var domain = ""                   // empty: GlyphBot chooses
@@ -264,7 +264,7 @@ struct SourcesSheet: View {
             if visible { answers += 1 }
             done = r.done == true
             if let q = r.reply, !q.isEmpty {
-                lines.append(Line(mine: false, text: q, seat: r.seat))
+                lines.append(Line(mine: false, text: q, seat: r.seat, domain: r.domain))
                 let d = UserDefaults.standard
                 d.set(sid ?? 0, forKey: "glyphbot.sid"); d.set(q, forKey: "glyphbot.lastQ"); d.set(r.seat ?? "", forKey: "glyphbot.lastSeat"); d.set(mode.rawValue, forKey: "glyphbot.mode")
                 d.set(Date().timeIntervalSince1970, forKey: "glyphbot.at")   // when he left off: a sitting is continued only while this is recent
@@ -295,7 +295,8 @@ struct SitTab: View {
     @State private var talk = InterviewTalk()
     @FocusState private var answering: Bool   // the keyboard is up for the answer box
     @State private var opened = false          // the first visit opened a sitting already; ending one shows the setup, not another
-    @State private var showSettings = false    // the sitting's knobs sit behind one button (12-06, the research: the question comes first)
+    @State private var showSettings = false    // the sitting's knobs, in a half-height panel (12-06 research)
+    @State private var showDoors = false       // the subject tag on a question opens the Doors and the 501 (12-06)
 
     var body: some View {
         Group {
@@ -304,6 +305,10 @@ struct SitTab: View {
             } else if sitting.active { thread } else { setup }
         }
         .sensoryFeedback(PLHaptic.select, trigger: sitting.lines.count)
+        .sheet(isPresented: $showSettings) { settingsPanel }
+        .sheet(isPresented: $showDoors) { doorsPanel }
+        // 12-06 research (Claude's app): voice is its own full screen; Done returns to typing
+        .fullScreenCover(isPresented: Binding(get: { talk.on && sitting.active }, set: { if !$0 { talk.setOn(false) } })) { voiceScreen }
         .onAppear {
             sitting.refreshSaved()
             // 12-06 his ask: open on a question already asked. A recent sitting picks up where it left off (no server call);
@@ -326,6 +331,67 @@ struct SitTab: View {
         Binding(get: { SittingModel.Mode.allCases.firstIndex(of: sitting.mode) ?? 0 }, set: { sitting.mode = SittingModel.Mode.allCases[$0] })
     }
 
+    // MARK: panels (12-06): settings, the doors, the voice screen
+
+    private var settingsPanel: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    GlyphUsageRow(model: model)
+                    if sitting.mode == .interview { thisSitting.tint(Bone.gold) }
+                    voiceCard
+                }
+                .padding(20)
+            }
+            .background { SiteGround() }
+            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var doorsPanel: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let b = state.interview?.bank, (b.total ?? 0) > 0 { bankCard(b) }
+                    doors
+                    Text("A door starts a new sitting on that subject.").siteBody(13)
+                }
+                .padding(20)
+            }
+            .background { SiteGround() }
+            .navigationTitle("Doors").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showDoors = false } } }
+            .onChange(of: sitting.started) { _, _ in showDoors = false }   // a door was taken
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// Only the question, the gold, what it hears, and Done.
+    private var voiceScreen: some View {
+        VStack(spacing: 24) {
+            HStack {
+                Spacer()
+                Button("Done") { talk.setOn(false) }.font(SiteFont.body(17, weight: .semibold)).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44)
+            }
+            Spacer()
+            if let q = sitting.lines.last(where: { !$0.mine }) {
+                Text(q.text).font(SiteFont.display(26)).foregroundStyle(Bone.ink(scheme)).multilineTextAlignment(.center).lineSpacing(6)
+                    .minimumScaleFactor(0.6)
+            }
+            if sitting.busy { PLThinkingOrb(size: 34) }
+            Spacer()
+            Text(talk.heard.isEmpty ? " " : talk.heard).font(SiteFont.body(17)).foregroundStyle(Bone.inkSoft(scheme)).multilineTextAlignment(.center).lineLimit(5)
+            InterviewOrb(talk: talk)
+            Text(talk.statusLine).font(SiteFont.body(11, relativeTo: .caption, weight: .medium)).textCase(.uppercase).tracking(2.4)
+                .foregroundStyle(talk.note == nil ? Bone.inkSoft(scheme) : Color(hex: 0xe08a8a))
+            if sitting.done { Text("The sitting is over: \(sitting.answers) answer\(sitting.answers == 1 ? "" : "s"), kept word for word.").siteBody(13) }
+        }
+        .padding(24)
+        .background { SiteGround().ignoresSafeArea() }
+    }
+
     // MARK: setup: the page opens like the Congregation's, then the cards
 
     private var setup: some View {
@@ -346,12 +412,7 @@ struct SitTab: View {
                         upNext
                         answered
                     }
-                    SiteAction(title: showSettings ? "Hide settings" : "Settings", tone: .faint) { withAnimation(.snappy) { showSettings.toggle() } }
-                    if showSettings {
-                        GlyphUsageRow(model: model)
-                        if interview { thisSitting }
-                        voiceCard
-                    }
+                    SiteAction(title: "Settings", tone: .faint) { showSettings = true }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 28)
             }
@@ -412,7 +473,7 @@ struct SitTab: View {
                     ForEach(Array(recent.prefix(3).enumerated()), id: \.element.id) { i, r in
                         if i > 0 { SiteRule() }
                         VStack(alignment: .leading, spacing: 4) {
-                            if let q = r.question { Text(q).font(SiteFont.body(13, relativeTo: .footnote)).foregroundStyle(Bone.inkFaint(scheme)).lineLimit(2) }
+                            if let q = r.question { Text(q).font(SiteFont.body(13, relativeTo: .footnote)).foregroundStyle(Bone.inkSoft(scheme)).lineLimit(2) }
                             Text(r.answer).font(SiteFont.body(14)).foregroundStyle(Bone.inkSoft(scheme)).lineSpacing(3).lineLimit(3)
                         }
                         .padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
@@ -429,15 +490,15 @@ struct SitTab: View {
           Button { Task { await sitting.begin(model: model, walk: true) } } label: {   // 12-06 his ask: the 501 gets its own door
            VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("\(b.asked ?? 0) of \(b.total ?? 0) asked").font(SiteFont.body(14)).monospacedDigit().foregroundStyle(Bone.ink(scheme))
+                Text("\(b.asked ?? 0) of \(b.total ?? 0) bank questions asked").font(SiteFont.body(14)).monospacedDigit().foregroundStyle(Bone.ink(scheme))
                 Spacer()
-                Text(b.next_round.map { "Next: \($0.capitalized)" } ?? "All asked").font(SiteFont.body(13, relativeTo: .footnote)).foregroundStyle(Bone.inkFaint(scheme))
+                Text(b.next_round.map { "Next: \($0.capitalized)" } ?? "All asked").font(SiteFont.body(13, relativeTo: .footnote)).foregroundStyle(Bone.inkSoft(scheme))
             }
             ProgressView(value: Double(b.asked ?? 0), total: Double(max(1, b.total ?? 1))).tint(Bone.gold)
             HStack {
                 Text("Walk the 501 in order").font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme))
                 Spacer()
-                Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkFaint(scheme))
+                Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkSoft(scheme))
             }
             .frame(minHeight: 44)
            }
@@ -459,8 +520,8 @@ struct SitTab: View {
                         HStack {
                             Text(GlyphBot.domainTitle(d)).font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme))
                             Spacer()
-                            Text((cov[d] ?? 0) == 0 ? "Untouched" : "\(cov[d] ?? 0) answer\((cov[d] ?? 0) == 1 ? "" : "s")").font(SiteFont.body(13, relativeTo: .footnote)).foregroundStyle(Bone.inkFaint(scheme))
-                            Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkFaint(scheme))
+                            Text((cov[d] ?? 0) == 0 ? "Untouched" : "\(cov[d] ?? 0) answer\((cov[d] ?? 0) == 1 ? "" : "s")").font(SiteFont.body(13, relativeTo: .footnote)).foregroundStyle(Bone.inkSoft(scheme))
+                            Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkSoft(scheme))
                         }
                         .frame(minHeight: 44).contentShape(Rectangle())
                     }
@@ -500,7 +561,7 @@ struct SitTab: View {
             }
             SiteRule()
             NavigationLink { InterviewSettingsView(sitting: sitting) } label: {
-                GlyphRow(title: "Voice and answers") { Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkFaint(scheme)) }.contentShape(Rectangle())
+                GlyphRow(title: "Voice and answers") { Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkSoft(scheme)) }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -512,7 +573,7 @@ struct SitTab: View {
             if sitting.savedSitting {
                 Button("Continue the last sitting") { sitting.resume() }.buttonStyle(SitePill(gold: true))
                 if let at = sitting.savedAt {
-                    Text("Left off " + at.formatted(.relative(presentation: .named))).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkFaint(scheme))
+                    Text("Left off " + at.formatted(.relative(presentation: .named))).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkSoft(scheme))
                 }
                 Button("Start a new sitting") { Task { await sitting.begin(model: model) } }.buttonStyle(SiteGhost())
             } else {
@@ -524,20 +585,6 @@ struct SitTab: View {
 
     // MARK: the sitting itself
 
-    /// The page's orb: the gold button, what it hears, and a way back to typing.
-    private var orbPanel: some View {
-        VStack(spacing: 8) {
-            Text(talk.heard.isEmpty ? " " : talk.heard).font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme)).lineLimit(3).frame(maxWidth: .infinity, minHeight: 22)
-            InterviewOrb(talk: talk)
-            Text(talk.statusLine).font(SiteFont.body(11, relativeTo: .caption, weight: .medium)).textCase(.uppercase).tracking(2.4)
-                .foregroundStyle(talk.note == nil ? Bone.inkFaint(scheme) : Color(hex: 0xe08a8a))
-            HStack(spacing: 18) {
-                Button("Type instead") { talk.setOn(false) }
-                NavigationLink { InterviewSettingsView(sitting: sitting) } label: { Text("Voice settings") }
-            }.font(Font.pl(.footnote))
-        }
-    }
-
     private var thread: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -546,7 +593,15 @@ struct SitTab: View {
                         SiteEmpty(title: "You start", detail: "Say what is on your mind. Nothing is sent until you press send.")
                     }
                     ForEach(sitting.lines) { l in
-                        if l.mine { GlyphUserBubble(text: l.text).id(l.id) }
+                        if l.mine {
+                            VStack(alignment: .trailing, spacing: 3) {
+                                GlyphUserBubble(text: l.text)
+                                if let i = sitting.lines.firstIndex(where: { $0.id == l.id }), sitting.lines[(i + 1)...].contains(where: { !$0.mine }) {
+                                    Label("Saved word for word", systemImage: "checkmark").font(SiteFont.body(11, relativeTo: .caption)).foregroundStyle(Bone.goldDim)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing).id(l.id)
+                        }
                         else {
                             // the question is the point of the screen: the latest one is set large, in the site's display face
                             let newest = l.id == sitting.lines.last?.id
@@ -555,7 +610,17 @@ struct SitTab: View {
                                     GlyphBubble(mine: false) {
                                         Text(l.text).font(newest ? SiteFont.display(21) : SiteFont.body(15)).foregroundStyle(Bone.ink(scheme)).lineSpacing(newest ? 5 : 4).textSelection(.enabled)
                                     }
-                                    Label(GlyphBot.seatTitle(l.seat), systemImage: GlyphBot.seatSymbol(l.seat)).font(SiteFont.body(11, relativeTo: .caption)).foregroundStyle(Bone.inkFaint(scheme))
+                                    HStack(spacing: 10) {
+                                        Label(GlyphBot.seatTitle(l.seat), systemImage: GlyphBot.seatSymbol(l.seat)).font(SiteFont.body(11, relativeTo: .caption)).foregroundStyle(Bone.inkSoft(scheme))
+                                        if newest, sitting.mode == .interview {   // the subject tag opens the Doors and the 501 (12-06)
+                                            Button { showDoors = true } label: {
+                                                Text(l.domain.flatMap { GlyphBot.domains.contains($0) ? GlyphBot.domainTitle($0) : nil } ?? "Doors")
+                                                    .font(SiteFont.body(11, relativeTo: .caption, weight: .medium)).foregroundStyle(Bone.gold)
+                                                    .padding(.horizontal, 10).frame(minHeight: 28).overlay(Capsule().strokeBorder(Bone.goldDim))
+                                            }
+                                            .buttonStyle(.plain).frame(minHeight: 44).accessibilityHint("Opens the doors and the 501")
+                                        }
+                                    }
                                 }
                                 Spacer(minLength: 24)
                             }
@@ -587,7 +652,7 @@ struct SitTab: View {
         .background { SiteGround() }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
-                if talk.on { orbPanel } else {
+                if talk.on { Button("Open the voice screen") { talk.setOn(true) }.font(Font.pl(.footnote)).frame(minHeight: 44) } else {
                     HStack(alignment: .bottom, spacing: 8) {
                         TextField("Your answer", text: $sitting.draft, axis: .vertical).lineLimit(1...3).siteField().focused($answering)   // grows to 3 lines, then scrolls inside, so the question keeps its room
                         Button { Task { await sitting.send(model: model) } } label: { Image(systemName: "arrow.up.circle.fill").font(Font.pl(.largeTitle)).foregroundStyle(Bone.gold).frame(minWidth: 44, minHeight: 44) }
