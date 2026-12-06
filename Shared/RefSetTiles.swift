@@ -246,7 +246,8 @@ struct RefWaitingTile: View {
                 Text("\(g.owed)").font(RefSet.jost(28, 500)).foregroundStyle(RefSet.text)
             }
             .padding(.top, 14)
-            Spacer(minLength: 6)   // the description line came out: the large tile overflowed its 382 pt (round 5)
+            // the description line came out: the large tile overflowed its 382 pt (round 5); tall: rows sit under the total (round 7)
+            if tall { Color.clear.frame(height: 18) } else { Spacer(minLength: 6) }
             VStack(spacing: 0) {
                 let next = house?.upcoming?.first
                 row("Drafts", g.drafts, "pldev://section/house/approvals", detail: tall ? apple?.draftCaption : nil)
@@ -422,8 +423,9 @@ struct RefDropTile: View {
                 .buttonStyle(.plain).accessibilityLabel("Follow the drop on the Lock Screen")
             }
             .padding(.top, 8)
-            Spacer(minLength: 6)
+            if tall { Color.clear.frame(height: 22) } else { Spacer(minLength: 6) }   // tall: pieces sit under the countdown (round 7)
             RefDropPictures(count: g?.dropProducts.count ?? 0, height: 105, images: pictures, names: tall ? g?.dropProducts : nil)   // large tile, his ruling round 5: bigger pictures   // the pieces themselves (his pick S365)
+            if tall { Spacer(minLength: 0) }
         }
         .padding(RefSet.pad)
     }
@@ -662,7 +664,7 @@ struct RefTasksTile: View {
                 Spacer(minLength: 4)
                 RefSet.value("\(g?.done ?? 0)", unit: "of \(g?.total ?? 0)", size: 17)
             }
-            Spacer(minLength: 6)
+            if limit > 3 { Color.clear.frame(height: 22) } else { Spacer(minLength: 6) }   // tall: the list starts under the header (round 7)
             if lines.isEmpty {
                 Text(g == nil ? "Open PL DEV to load the shift." : "Every task is done.").font(RefSet.jost(15)).foregroundStyle(RefSet.muted)
                 Spacer(minLength: 0)
