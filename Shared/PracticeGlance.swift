@@ -58,7 +58,7 @@ struct RehearsalAttributes: ActivityAttributes {
 /// done. The face changes on a right answer (his open grin), a wrong one (the clench) and at rest; tapping opens the Path. Local only.
 struct BuddyAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        var face: String        // "rest", "open", "clench"
+        var face: String        // "rest", "open", "think", "star", "proud" (his drawn faces, S365); "clench" reads as rest
         var line: String        // "Today's lesson is waiting", "Right.", "Done for today."
     }
     var day: String

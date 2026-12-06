@@ -33,6 +33,7 @@ struct PLDevControls: WidgetBundle {
         HouseControl()
         GlyphBotControl()
         BoardControl()
+        MoodControl()
     }
 }
 

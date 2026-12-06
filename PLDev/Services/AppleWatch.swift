@@ -87,7 +87,7 @@ import UserNotifications
         struct Run: Decodable { let id: String?; let all_pass: Bool?; let results: [String: R]? }
         let data: Run?
     }
-    private struct Drafts: Decodable { struct D: Decodable { let id: String; let platform: String?; let caption: String? }; let drafts: [D]? }
+    private struct Drafts: Decodable { struct D: Decodable { let id: String; let platform: String?; let caption: String?; let media_url: String? }; let drafts: [D]? }
     private struct Comments: Decodable { let items: [Item]; struct Item: Decodable { let id: String } }
     private struct PC: Decodable {
         struct Reading: Decodable { let temp_c: String?; let free_ram_gb: String? }

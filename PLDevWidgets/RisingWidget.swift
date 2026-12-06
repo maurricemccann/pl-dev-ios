@@ -91,29 +91,30 @@ struct RisingLiveActivity: Widget {
                 } currentValueLabel: {
                     Text(String(ctx.state.band.prefix(1))).font(.headline)
                 }
-                .gaugeStyle(.accessoryCircularCapacity)
+                .gaugeStyle(.accessoryCircularCapacity).tint(RefSet.gold)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ctx.state.band).font(.headline.weight(.semibold))
-                    Text(ctx.state.step).font(.subheadline).lineLimit(1)
+                    Text(ctx.state.band).font(RefSet.jost(17, 600)).foregroundStyle(RefSet.text)
+                    Text(ctx.state.step).font(RefSet.jost(15)).foregroundStyle(RefSet.text).lineLimit(1)
                     Text(ctx.isStale ? "New shift. Tap to check in." : "Checked in \(ctx.state.at.formatted(date: .omitted, time: .shortened)). Tap to check in again.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
                 }
                 Spacer(minLength: 0)
             }
             .padding(16)
-            .activityBackgroundTint(Color.black.opacity(0.35))
+            .activityBackgroundTint(RefSet.ground)
             .smallFamilyFit()
+            .activitySystemActionForegroundColor(RefSet.gold)
             .widgetURL(URL(string: "pldev://home"))
         } dynamicIsland: { ctx in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(ctx.state.band, systemImage: "arrow.up.heart").font(.headline.weight(.semibold))
+                    Label(ctx.state.band, systemImage: "arrow.up.heart").font(RefSet.jost(17, 600)).foregroundStyle(RefSet.text)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(ctx.state.at, style: .time).font(.headline.weight(.medium)).monospacedDigit()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(ctx.state.step + ". Tap to check in again.").font(.subheadline).lineLimit(2)
+                    Text(ctx.state.step + ". Tap to check in again.").font(RefSet.jost(15)).foregroundStyle(RefSet.text).lineLimit(2)
                 }
             } compactLeading: {
                 Image(systemName: "arrow.up.heart")

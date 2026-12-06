@@ -661,6 +661,140 @@ struct RefTasksTile: View {
     }
 }
 
+// MARK: - Act from here, restyled, small to large (his "restyle and add a larger one", S365)
+
+struct RefActTile: View {
+    enum Size { case small, medium, large }
+    let g: AppleGlance?
+    var size: Size = .medium
+
+    var body: some View {
+        let g = g ?? AppleGlance()
+        VStack(alignment: .leading, spacing: size == .large ? 14 : 10) {
+            HStack {
+                Text("Act from here").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
+                Spacer(minLength: 4)
+                if g.queued > 0 { RefSet.label("\(g.queued) sending") }
+            }
+            row("Drafts", g.draftCount > 0 ? "\(g.draftCount)" : nil, g.draftCaption ?? "Nothing waits for your word.", g.draftID.map { id in
+                AnyView(HStack(spacing: 8) {
+                    Button(intent: HoldDraftIntent(draft: id)) { pill("Hold", filled: false) }.buttonStyle(.plain).accessibilityLabel("Hold this draft")
+                    Button(intent: ApproveDraftIntent(draft: id)) { pill("Approve", filled: true) }.buttonStyle(.plain).accessibilityLabel("Approve this draft")
+                })
+            })
+            if size != .small {
+                Rectangle().fill(RefSet.seat).frame(height: 1)
+                HStack(alignment: .top, spacing: 14) {
+                    row("Curate", nil, g.curateLabel ?? "Nothing waits.", g.curateID.map { id in
+                        AnyView(HStack(spacing: 8) {
+                            Button(intent: MarkCurateCardIntent(card: id, verdict: "cut")) { pill("Cut", filled: false) }.buttonStyle(.plain)
+                            Button(intent: MarkCurateCardIntent(card: id, verdict: "keep")) { pill("Keep", filled: true) }.buttonStyle(.plain)
+                        })
+                    })
+                    if size == .medium { habit(g) }
+                }
+                if size == .large { Rectangle().fill(RefSet.seat).frame(height: 1); habit(g) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(RefSet.pad)
+    }
+
+    private func habit(_ g: AppleGlance) -> some View {
+        row("Practice", g.habitsLeft > 0 ? "\(g.habitsLeft)" : nil, g.habitLabel ?? (g.habitsLeft == 0 ? "Every habit is ticked." : "Open Practice once."), g.habitID.map { id in
+            AnyView(Button(intent: TickHabitIntent(habit: id)) { pill("Tick", filled: true) }.buttonStyle(.plain))
+        })
+    }
+
+    private func row(_ name: String, _ count: String?, _ line: String, _ buttons: AnyView?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) { RefSet.label(name); if let count { Text(count).font(RefSet.jost(13, 600)).foregroundStyle(RefSet.gold) } }
+            Text(line).font(RefSet.jost(size == .large ? 15 : 13)).foregroundStyle(RefSet.text).lineLimit(size == .large ? 2 : 1)
+            if let buttons { buttons.frame(height: size == .large ? 38 : 30) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func pill(_ s: String, filled: Bool) -> some View {
+        Text(s).font(RefSet.jost(13, 600)).foregroundStyle(filled ? RefSet.ground : RefSet.text)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(filled ? RefSet.gold : RefSet.seat, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+// MARK: - the restyled glances (his "restyle" on PL DEV, Practice, GlyphBot, Colourway vote, S365): one shape in the house set
+
+struct RefGlanceTile<Art: View>: View {
+    let title: String
+    let value: String
+    let unit: String
+    var progress: Double? = nil          // 0...1, a gold bar
+    var progressLabel: String? = nil
+    var line: String? = nil
+    var wide = false
+    @ViewBuilder var art: () -> Art
+
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
+                Spacer(minLength: 6)
+                RefSet.value(value, unit: unit, size: wide ? 34 : 28)
+                if let progress {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(RefSet.seat)
+                            Capsule().fill(RefSet.gold).frame(width: max(6, geo.size.width * min(1, max(0, progress))))
+                        }
+                    }
+                    .frame(height: 6).padding(.top, 8)
+                }
+                if let progressLabel { RefSet.label(progressLabel).padding(.top, 6) }
+                if wide, let line { Text(line).font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(2).padding(.top, 8) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if wide { art() }
+        }
+        .padding(RefSet.pad)
+    }
+}
+
+extension RefGlanceTile where Art == EmptyView {
+    init(title: String, value: String, unit: String, progress: Double? = nil, progressLabel: String? = nil, line: String? = nil, wide: Bool = false) {
+        self.init(title: title, value: value, unit: unit, progress: progress, progressLabel: progressLabel, line: line, wide: wide) { EmptyView() }
+    }
+}
+
+enum RefGlances {
+    static func snapshot(_ s: WidgetSnapshot?) -> some View {
+        let n = s?.inboxCount ?? 0
+        let t = RefSet.time(s?.updatedAt)
+        return RefGlanceTile(title: "PL DEV", value: "\(n)", unit: "waiting", progressLabel: s == nil ? "Open to start" : "Updated \(t.0) \(t.1)",
+                             line: s?.statusLine)
+    }
+    static func practice(_ g: PracticeGlance?, wide: Bool) -> some View {
+        let total = 2 + (g?.habitsTotal ?? 0)
+        let done = (g?.morning == true ? 1 : 0) + (g?.evening == true ? 1 : 0) + (g?.habitsDone ?? 0)
+        return RefGlanceTile(title: "Practice", value: "\(g?.monthDays ?? 0)", unit: "days", progress: g == nil ? nil : Double(done) / Double(max(total, 1)),
+                             progressLabel: g == nil ? "Open Practice once" : "Today \(done) of \(total)", line: g?.line ?? g?.lessonTitle, wide: wide)
+    }
+    static func glyphbot(_ g: GlyphBotGlance?, wide: Bool) -> some View {
+        RefGlanceTile(title: "GlyphBot", value: "\(g?.answers ?? 0)", unit: "answers", progress: g.map { Double($0.asked) / Double(max($0.total, 1)) },
+                      progressLabel: g.map { "Bank \($0.asked) of \($0.total)" } ?? "Open GlyphBot once",
+                      line: g?.thinnest.map { "Thinnest: \($0), \(g?.thinnestCount ?? 0) answers" }, wide: wide)
+    }
+    static func pick(_ g: PickGlance?, wide: Bool) -> some View {
+        RefGlanceTile(title: "Colourway", value: g?.leader ?? "None", unit: g?.leader == nil ? "" : "leads",
+                      progress: g.map { Double($0.leaderVotes) / Double(max($0.total, 1)) },
+                      progressLabel: g.map { "\($0.leaderVotes) of \($0.total) picks" } ?? "Open Pick once",
+                      line: g?.mine.map { "You picked \($0)." }, wide: wide) {
+            if let g, let gr = g.ground, let k = g.key, let a = g.accent, let t = g.text {
+                PickSwatchArt(ground: gr, text: t, key: k, accent: a).frame(width: 110).clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+    }
+}
+
 // MARK: - the Deny button's intent (the app sends it as a reject, the same as Deny inside PL DEV)
 
 struct DenyDraftIntent: AppIntent {
@@ -691,7 +825,7 @@ enum RefSetSample {
                                    lastAt: Calendar.current.date(bySettingHour: 4, minute: 12, second: 0, of: .now))
     static let apple = AppleGlance(draftCount: 12, draftID: "sample", draftPlatform: "instagram",
                                    draftCaption: "Creation precedes visibility. What is made becomes real. Watch this.",
-                                   curateID: "sample-curate", curateLabel: "Gold Line, study 3", queued: 0)
+                                   curateID: "sample-curate", curateLabel: "Gold Line, study 3", habitID: "h1", habitLabel: "Read ten pages", habitsLeft: 2, queued: 0)
     /// A stand-in picture for the simulator render (his art never ships in this public repo): warm ground, gold rings.
     static var art: Image {
         let size = CGSize(width: 600, height: 600)
@@ -723,6 +857,14 @@ enum RefSetSample {
              upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM")])))),
          ("month-medium", RefSetSize.medium, AnyView(RefMonthWideTile(g: paint))),
          ("dropday-standby", CGSize(width: 364, height: 160), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false))),
+         ("act-small", RefSetSize.small, AnyView(RefActTile(g: apple, size: .small))),
+         ("act-medium", RefSetSize.medium, AnyView(RefActTile(g: apple, size: .medium))),
+         ("act-large", RefSetSize.large, AnyView(RefActTile(g: apple, size: .large))),
+         ("snapshot-small", RefSetSize.small, AnyView(RefGlances.snapshot(WidgetSnapshot(updatedAt: .now, inboxCount: 12, badges: [:], statusLine: "12 drafts, 2 Pins")))),
+         ("practice-medium", RefSetSize.medium, AnyView(RefGlances.practice(PracticeGlance(monthDays: 4, totalDays: 62, weekDays: 4, morning: true, evening: false, habitsDone: 1, habitsTotal: 3,
+             lessonTitle: "Prepared for Luxury", line: "I am prepared for every opportunity that comes my way now.", updatedAt: .now), wide: true))),
+         ("glyphbot-small", RefSetSize.small, AnyView(RefGlances.glyphbot(GlyphBotGlance(asked: 118, total: 501, answers: 342, thinnest: "Legacy", thinnestCount: 9, waiting: 0, updatedAt: .now), wide: false))),
+         ("pick-medium", RefSetSize.medium, AnyView(RefGlances.pick(PickGlance(leader: "ember", leaderVotes: 7, total: 19, ground: "#0e0c08", key: "#c9a84c", accent: "#d9702a", text: "#efe6d2", mine: nil, updatedAt: .now), wide: true))),
          ("shift-standby", CGSize(width: 364, height: 160), AnyView(RefShiftTile(task: "Fold the week 2 hoodies", time: "9:30 PM", done: 3, total: 7)))]
     }
 }

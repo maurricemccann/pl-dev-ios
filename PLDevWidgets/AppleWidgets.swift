@@ -39,73 +39,9 @@ struct AppleWidgetView: View {
                 else if let h = g.habitLabel { Text("Next habit: \(h)").font(.caption2).lineLimit(2) }
                 else { Text("Up to date").font(.caption2) }
             }
-        case .systemMedium:
-            HStack(alignment: .top, spacing: 14) {
-                draftBlock(g).frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 10) {
-                    curateBlock(g)
-                    habitBlock(g)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        default:
-            draftBlock(g)   // also StandBy: a small widget is what the night clock shows
-        }
-    }
-
-    private func queuedNote(_ g: AppleGlance) -> some View {
-        Group {
-            if g.queued > 0 { Text("\(g.queued) sending when PL DEV next refreshes").font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(2) }
-        }
-    }
-
-    @ViewBuilder private func draftBlock(_ g: AppleGlance) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(g.draftCount > 0 ? "\(g.draftCount) drafts" : "Drafts", systemImage: "tray.full").font(.caption.bold()).widgetAccentable()
-            if let id = g.draftID, let c = g.draftCaption {
-                Text(c).font(.caption).lineLimit(3)
-                HStack(spacing: 8) {
-                    Button(intent: HoldDraftIntent(draft: id)) { Image(systemName: "pause.fill") }
-                        .accessibilityLabel("Hold this draft")
-                    Button(intent: ApproveDraftIntent(draft: id)) { Image(systemName: "checkmark") }
-                        .accessibilityLabel("Approve this draft")
-                }
-                .buttonStyle(.bordered).controlSize(.small)
-            } else {
-                Text(g.draftCount > 0 ? "Open PLOS to see them." : "Nothing waits for your word.").font(.caption).foregroundStyle(.secondary)
-            }
-            queuedNote(g)
-        }
-    }
-
-    @ViewBuilder private func curateBlock(_ g: AppleGlance) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label("Curate", systemImage: "rectangle.stack").font(.caption.bold()).widgetAccentable()
-            if let id = g.curateID {
-                Text(g.curateLabel ?? "Top card").font(.caption2).lineLimit(2)
-                HStack(spacing: 8) {
-                    Button(intent: MarkCurateCardIntent(card: id, verdict: "cut")) { Image(systemName: "xmark") }
-                        .accessibilityLabel("Cut this card")
-                    Button(intent: MarkCurateCardIntent(card: id, verdict: "keep")) { Image(systemName: "heart") }
-                        .accessibilityLabel("Keep this card")
-                }
-                .buttonStyle(.bordered).controlSize(.mini)
-            } else {
-                Text("Open Curate once.").font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder private func habitBlock(_ g: AppleGlance) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label("Practice", systemImage: "sun.horizon").font(.caption.bold()).widgetAccentable()
-            if let id = g.habitID, let h = g.habitLabel {
-                Text(h).font(.caption2).lineLimit(2)
-                Button(intent: TickHabitIntent(habit: id)) { Label("Tick", systemImage: "checkmark.circle") }
-                    .buttonStyle(.bordered).controlSize(.mini)
-            } else {
-                Text(g.habitsLeft == 0 ? "Every habit is ticked." : "Open Practice once.").font(.caption2).foregroundStyle(.secondary)
-            }
+        case .systemLarge: RefActTile(g: g, size: .large)   // restyled in the house set, and a large one (S365)
+        case .systemMedium: RefActTile(g: g, size: .medium)
+        default: RefActTile(g: g, size: .small)   // also StandBy: a small widget is what the night clock shows
         }
     }
 }
@@ -113,10 +49,11 @@ struct AppleWidgetView: View {
 struct AppleActionsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: PLDevKinds.appleWidget, provider: AppleProvider()) { e in
-            AppleWidgetView(entry: e).widgetURL(URL(string: "pldev://section/house/approvals")).containerBackground(.fill.tertiary, for: .widget)
+            AppleWidgetView(entry: e).widgetURL(URL(string: "pldev://section/house/approvals")).containerBackground(RefSet.ground, for: .widget)
         }
         .configurationDisplayName("Act from here")
         .description("Approve or hold the draft on top, keep or cut the top Curate card, tick the next habit.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+        .contentMarginsDisabled()
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }

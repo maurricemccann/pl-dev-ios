@@ -32,6 +32,7 @@ struct SnapshotWidget: Widget {
         StaticConfiguration(kind: PLDevKinds.snapshotWidget, provider: SnapshotProvider()) { entry in
             SnapshotWidgetView(entry: entry)
         }
+        .contentMarginsDisabled()
         .configurationDisplayName("PL DEV")
         .description("Shows what is waiting and the last status.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .systemSmall])
@@ -61,7 +62,7 @@ struct SnapshotWidgetView: View {
 
     var body: some View {
         content
-            .containerBackground(.fill.tertiary, for: .widget)
+            .containerBackground(RefSet.ground, for: .widget)
             .widgetURL(DeepLink.home.url)
     }
 
@@ -96,28 +97,7 @@ struct SnapshotWidgetView: View {
         case .accessoryInline:
             Label(title, systemImage: symbol)
         default:
-            small
+            RefGlances.snapshot(entry.snapshot)   // restyled in the house set (S365)
         }
-    }
-
-    /// The Home Screen and StandBy square.
-    private var small: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.headline)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(detail)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-            Spacer(minLength: 0)
-            if let updated = entry.snapshot?.updatedAt {
-                Text("Updated \(updated, style: .time)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

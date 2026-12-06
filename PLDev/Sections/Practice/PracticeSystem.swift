@@ -163,7 +163,7 @@ extension Date {
 
     nonisolated private static func endToday() async {
         for a in Activity<BuddyAttributes>.activities {
-            await a.end(.init(state: .init(face: "open", line: "Done for today."), staleDate: nil), dismissalPolicy: .after(.now.addingTimeInterval(60)))
+            await a.end(.init(state: .init(face: "proud", line: "Done for today."), staleDate: nil), dismissalPolicy: .after(.now.addingTimeInterval(60)))
         }
     }
 }

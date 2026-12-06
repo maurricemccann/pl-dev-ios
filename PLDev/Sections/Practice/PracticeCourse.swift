@@ -420,8 +420,8 @@ struct LessonView: View {
             ExerciseBody(exercise: e, locked: answered != nil, model: model) { result in
                 let ok = result || !Self.graded(e)   // Codex: kept work never records a miss or plays the wrong sound
                 answered = ok
-                if ok { if Self.graded(e) { right += 1 }; streak += 1; buddy.react(streak % 3 == 0 ? .streak : .right); Task { await BuddyIsland.show("open", Self.graded(e) ? "Right." : "Kept.") } }
-                else { record.miss(e.item); streak = 0; buddy.react(.wrong); Task { await BuddyIsland.show("rest", "It comes back later.") } }
+                if ok { if Self.graded(e) { right += 1 }; streak += 1; buddy.react(streak % 3 == 0 ? .streak : .right); Task { await BuddyIsland.show(streak % 3 == 0 ? "star" : "open", Self.graded(e) ? "Right." : "Kept.") } }
+                else { record.miss(e.item); streak = 0; buddy.react(.wrong); Task { await BuddyIsland.show("think", "It comes back later.") } }
                 PracticeSound.play(ok ? .right : .wrong)   // his picks by ear 11-15
                 if Self.graded(e) { SpacedReview.record(e.item, right: ok) }
             }

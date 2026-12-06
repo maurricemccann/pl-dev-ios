@@ -39,28 +39,10 @@ struct GlyphBotWidgetView: View {
                 Gauge(value: Double(g.asked), in: 0...Double(max(g.total, 1))) { Image(systemName: "bubbles.and.sparkles") } currentValueLabel: { Text("\(g.asked)") }
                     .gaugeStyle(.accessoryCircularCapacity)
             default:
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Label("GlyphBot", systemImage: "bubbles.and.sparkles.fill").font(.caption.bold()).widgetAccentable()
-                        Spacer()
-                        Text(g.updatedAt, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(g.answers)").font(.system(.largeTitle, design: .rounded, weight: .bold)).contentTransition(.numericText())
-                        Text("answers").font(.caption).foregroundStyle(.secondary)
-                    }
-                    ProgressView(value: Double(g.asked), total: Double(max(g.total, 1))) { Text("Bank \(g.asked) of \(g.total)").font(.caption) }
-                        .widgetAccentable()
-                    if family != .systemSmall, let t = g.thinnest {
-                        Text("Thinnest: \(t), \(g.thinnestCount) answers").font(.callout).lineLimit(2)
-                    }
-                }
+                RefGlances.glyphbot(g, wide: family != .systemSmall)   // restyled in the house set (S365)
             }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("GlyphBot", systemImage: "bubbles.and.sparkles").font(.headline)
-                Text("Open GlyphBot once to fill this.").font(.caption).foregroundStyle(.secondary)
-            }
+            RefGlances.glyphbot(nil, wide: false)
         }
     }
 }
@@ -70,8 +52,9 @@ struct GlyphBotWidget: Widget {
         StaticConfiguration(kind: PLDevKinds.glyphbotWidget, provider: GlyphBotProvider()) { entry in
             GlyphBotWidgetView(entry: entry)
                 .widgetURL(URL(string: "pldev://section/glyphbot/record"))
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(RefSet.ground, for: .widget)
         }
+        .contentMarginsDisabled()
         .configurationDisplayName("GlyphBot")
         .description("How many bank questions are asked, how many answers are kept, and the thinnest domain.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
@@ -84,30 +67,30 @@ struct SittingLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SittingAttributes.self) { ctx in
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "bubbles.and.sparkles").font(.title2).foregroundStyle(HouseTint.key)
+                Image(systemName: "bubbles.and.sparkles").font(.title2).foregroundStyle(RefSet.gold)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ctx.isStale ? "Open GlyphBot" : ctx.attributes.mode).font(.headline.weight(.semibold))
-                    Text("\(ctx.state.answers) answers · \(ctx.state.seat)").font(.caption).foregroundStyle(.secondary)
+                    Text(ctx.isStale ? "Open GlyphBot" : ctx.attributes.mode).font(RefSet.jost(17, 600)).foregroundStyle(RefSet.text)
+                    Text("\(ctx.state.answers) answers · \(ctx.state.seat)").font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
                 }
                 Spacer(minLength: 0)
-                Text(ctx.attributes.started, style: .timer).font(.title3.monospacedDigit()).frame(width: 72, alignment: .trailing)
+                Text(ctx.attributes.started, style: .timer).font(RefSet.jost(22, 600)).monospacedDigit().foregroundStyle(RefSet.text).frame(width: 72, alignment: .trailing)
             }
             .padding(16)
-            .activityBackgroundTint(Color.black.opacity(0.35))
+            .activityBackgroundTint(RefSet.ground)
             .smallFamilyFit()
-            .activitySystemActionForegroundColor(HouseTint.key)
+            .activitySystemActionForegroundColor(RefSet.gold)
             .widgetURL(URL(string: "pldev://section/glyphbot/interview"))
         } dynamicIsland: { ctx in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Label("\(ctx.state.answers)", systemImage: "text.bubble").font(.headline.weight(.semibold)).foregroundStyle(HouseTint.key) }
-                DynamicIslandExpandedRegion(.trailing) { Text(ctx.attributes.started, style: .timer).font(.headline.monospacedDigit()).frame(width: 64, alignment: .trailing) }
-                DynamicIslandExpandedRegion(.bottom) { Text("\(ctx.attributes.mode) · \(ctx.state.seat)").font(.headline.weight(.semibold)) }
+                DynamicIslandExpandedRegion(.leading) { Label("\(ctx.state.answers)", systemImage: "text.bubble").font(RefSet.jost(17, 600)).foregroundStyle(RefSet.text).foregroundStyle(RefSet.gold) }
+                DynamicIslandExpandedRegion(.trailing) { Text(ctx.attributes.started, style: .timer).font(RefSet.jost(17, 600)).monospacedDigit().frame(width: 64, alignment: .trailing) }
+                DynamicIslandExpandedRegion(.bottom) { Text("\(ctx.attributes.mode) · \(ctx.state.seat)").font(RefSet.jost(17, 600)).foregroundStyle(RefSet.text) }
             } compactLeading: {
-                Image(systemName: "bubbles.and.sparkles").foregroundStyle(HouseTint.key)
+                Image(systemName: "bubbles.and.sparkles").foregroundStyle(RefSet.gold)
             } compactTrailing: {
                 Text("\(ctx.state.answers)").font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)   // iOS 27: the island in landscape cannot grow wider
             } minimal: {
-                Image(systemName: "bubbles.and.sparkles").foregroundStyle(HouseTint.key)
+                Image(systemName: "bubbles.and.sparkles").foregroundStyle(RefSet.gold)
             }
             .widgetURL(URL(string: "pldev://section/glyphbot/interview"))
         }

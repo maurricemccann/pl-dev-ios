@@ -47,3 +47,14 @@ struct GlyphBotControl: ControlWidget {
         .displayName("GlyphBot").description("Opens GlyphBot to ask or to sit.")
     }
 }
+
+/// Mood (his "add a slider for the mood", S365): Control Center has only buttons and toggles (Apple's control templates,
+/// read 12-05), so this opens Home, where the Rising slider waits.
+struct MoodControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.psychedluxuries.dev.control.mood") {
+            ControlWidgetButton(action: OpenSectionIntent(section: "home")) { Label("Mood", systemImage: "slider.horizontal.below.sun.max") }
+        }
+        .displayName("Mood").description("Opens the mood slider on Home.")
+    }
+}
