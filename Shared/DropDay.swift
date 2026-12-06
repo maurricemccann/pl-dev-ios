@@ -25,7 +25,7 @@ struct FollowDropIntent: LiveActivityIntent {
         let attrs = DropDayAttributes(week: week, at: at, products: m.dropProducts)
         let content = ActivityContent(state: DropDayAttributes.ContentState(live: false), staleDate: at.addingTimeInterval(3600), relevanceScore: 90)
         let start = at.addingTimeInterval(-8 * 3600)
-        if start > .now { _ = try? Activity.request(attributes: attrs, content: content, pushType: nil, start: start) }
+        if start > .now { _ = try? Activity.request(attributes: attrs, content: content, pushType: nil, style: .standard, alertConfiguration: nil, start: start) }
         else { _ = try? Activity.request(attributes: attrs, content: content) }
         return .result()
     }
