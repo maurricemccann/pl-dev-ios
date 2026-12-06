@@ -243,9 +243,7 @@ struct RefWaitingTile: View {
                 Text("\(g.owed)").font(RefSet.jost(28, 500)).foregroundStyle(RefSet.text)
             }
             .padding(.top, 14)
-            Text(g.owed == 0 ? "Nothing waits on you." : "Things that need your word across the house.")
-                .font(RefSet.jost(15)).foregroundStyle(RefSet.muted).padding(.top, 8)
-            Spacer(minLength: 10)
+            Spacer(minLength: 6)   // the description line came out: the large tile overflowed its 382 pt (round 5)
             VStack(spacing: 0) {
                 row("Drafts", g.drafts, "pldev://section/house/approvals")
                 row("Pins", g.pins, "pldev://section/house/approvals")
@@ -256,8 +254,8 @@ struct RefWaitingTile: View {
             HStack(spacing: 8) {   // capture, moved here from the old Waiting on you widget (his "replace with new", S365)
                 capture("Thought", "bubble.left", "thought"); capture("Task", "checklist", "task"); capture("Quote", "quote.opening", "quote")
             }
-            .padding(.top, 10)
-            Spacer(minLength: 10)
+            .padding(.top, 8)
+            Spacer(minLength: 6)
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "square.and.pencil").font(.system(size: 15)).foregroundStyle(RefSet.text)
                 Text(g.lastLabel ?? "Capture a thought").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
@@ -429,8 +427,11 @@ struct RefPaceTile: View {
                 Text(line > 0 ? RefSet.money(line) : "-").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text)
             }
             .padding(.top, 14)
-            Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(RefSet.gold).padding(.top, 14)
-            Text(share.formatted(.number.precision(.significantDigits(1...2))) + "%").font(RefSet.jost(17, 500)).foregroundStyle(RefSet.gold).padding(.top, 2)
+            HStack(spacing: 6) {   // arrow beside its number, not above it (round 5)
+                Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(RefSet.gold)
+                Text(share.formatted(.number.precision(.significantDigits(1...2))) + "%").font(RefSet.jost(17, 500)).foregroundStyle(RefSet.gold)
+            }
+            .padding(.top, 14)
             Text(g?.lineLabel ?? "Toward the line").font(RefSet.jost(13)).foregroundStyle(RefSet.muted).padding(.top, 2)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -575,8 +576,7 @@ struct RefCurateTile: View {
     var body: some View {
         let g = g ?? AppleGlance()
         let waiting = lib?.unmarked ?? 0
-        let art = ZStack {
-            RefSet.seat
+        let art = RefSet.seat.overlay {   // overlay: the picture fills the frame without sizing it (it pushed past the tile top)
             if let image, g.curateID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
             else { Image(systemName: g.curateID == nil ? "checkmark.seal" : "photo").font(.system(size: 28)).foregroundStyle(RefSet.goldDim) }
         }.clipShape(RoundedRectangle(cornerRadius: 12))
