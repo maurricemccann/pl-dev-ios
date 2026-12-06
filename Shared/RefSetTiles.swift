@@ -311,13 +311,13 @@ struct RefDropTile: View {
                 RefSet.label(g?.dropWeek.map { "Week \($0)" } ?? "")
             }
             HStack(alignment: .center, spacing: 8) {
-                Text("STUDIO").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text)
+                Text("STUDIO").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text).fixedSize()   // the words keep their width; the dashed lines give way (round 2)
                 Circle().fill(RefSet.text).frame(width: 4, height: 4)
                 Line().stroke(RefSet.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
                 Image(systemName: "hanger").font(.system(size: 18, weight: .semibold)).foregroundStyle(RefSet.text)
                 Line().stroke(RefSet.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
                 Circle().fill(RefSet.text).frame(width: 4, height: 4)
-                Text("SHOP").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text)
+                Text("SHOP").font(RefSet.jost(28, 600)).foregroundStyle(RefSet.text).fixedSize()   // the words keep their width; the dashed lines give way (round 2)
             }
             .padding(.top, 4)
             HStack {
