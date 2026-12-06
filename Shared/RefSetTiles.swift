@@ -71,7 +71,7 @@ struct RefPieceTile: View {
         let art = image ?? RefSet.stored(RefSet.archiveURL(i))
         let title = name ?? (names.isEmpty ? nil : names[i])
         ZStack(alignment: .bottomLeading) {
-            if let art { art.resizable().scaledToFill() }
+            if let art { art.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
             else { RefSet.ground; Image(systemName: "scribble.variable").font(.system(size: 30)).foregroundStyle(RefSet.gold) }
             LinearGradient(colors: [.clear, RefSet.ground.opacity(0.85)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 2) {
@@ -92,6 +92,7 @@ struct RefCalendar: View {
     var today = Calendar.current.component(.day, from: .now)
     var cell: CGFloat = 16
     var gap: CGFloat = 3
+    var weekdays = true   // the small size drops the letters to keep 11 pt numbers inside 170 pt (Apple's floor, HIG Widgets)
 
     var body: some View {
         let cal = Calendar.current
@@ -100,12 +101,12 @@ struct RefCalendar: View {
         let days = cal.range(of: .day, in: .month, for: first)?.count ?? 31
         let rows = (lead + days + 6) / 7
         VStack(spacing: gap) {
-            HStack(spacing: gap) {
+            if weekdays { HStack(spacing: gap) {
                 ForEach(0..<7, id: \.self) { c in
                     Text(String(cal.veryShortStandaloneWeekdaySymbols[(c + cal.firstWeekday - 1) % 7]))
-                        .font(RefSet.jost(cell * 0.6, 500)).foregroundStyle(RefSet.muted).frame(width: cell)
+                        .font(RefSet.jost(11, 500)).foregroundStyle(RefSet.muted).frame(width: cell)
                 }
-            }
+            } }
             ForEach(0..<rows, id: \.self) { r in
                 HStack(spacing: gap) {
                     ForEach(0..<7, id: \.self) { c in
@@ -114,7 +115,7 @@ struct RefCalendar: View {
                             if d >= 1 && d <= days {
                                 RoundedRectangle(cornerRadius: cell * 0.25)
                                     .fill(d == today ? RefSet.gold : marked.contains(d) ? RefSet.goldDim : RefSet.seat)
-                                Text("\(d)").font(RefSet.jost(cell * 0.55, d == today ? 600 : 400))
+                                Text("\(d)").font(RefSet.jost(max(11, cell * 0.58), d == today ? 600 : 400))
                                     .foregroundStyle(d == today ? RefSet.ground : marked.contains(d) ? RefSet.text : RefSet.muted)
                             }
                         }
@@ -138,7 +139,7 @@ struct RefMonthTile: View {
                 Spacer(minLength: 4)
                 RefSet.value("\(g?.monthDays ?? 0)", size: 15)
             }
-            RefCalendar(marked: Set(g?.marked ?? []), today: today, cell: 17, gap: 2)
+            RefCalendar(marked: Set(g?.marked ?? []), today: today, cell: 19, gap: 2, weekdays: false)
         }
         .padding(RefSet.pad - 4)
     }
@@ -153,7 +154,7 @@ struct RefMonthWideTile: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            RefCalendar(marked: Set(g?.marked ?? []), today: today, cell: 19, gap: 3)
+            RefCalendar(marked: Set(g?.marked ?? []), today: today, cell: 18, gap: 3)
             VStack(alignment: .trailing, spacing: 0) {
                 Text("This month").font(RefSet.jost(17)).foregroundStyle(RefSet.text).lineLimit(1)
                 Text(Date.now.formatted(.dateTime.month(.wide))).font(RefSet.jost(13)).foregroundStyle(RefSet.muted)
@@ -348,7 +349,7 @@ struct RefDropPictures: View {
             ForEach(0..<max(1, min(3, count)), id: \.self) { i in
                 ZStack {
                     RefSet.seat
-                    if let img = images?[safe: i] ?? RefSet.stored(RefSet.dropURL(i)) { img.resizable().scaledToFit().padding(3) }
+                    if let img = images?[safe: i] ?? RefSet.stored(RefSet.dropURL(i)) { img.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit().padding(3) }
                 }
                 .frame(maxWidth: .infinity).frame(height: height).clipShape(RoundedRectangle(cornerRadius: 8))
             }
@@ -535,7 +536,7 @@ struct RefApproveLargeTile: View {
             }
             ZStack {
                 RefSet.seat
-                if let image, g.draftID != nil { image.resizable().scaledToFill() }
+                if let image, g.draftID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
                 else { Image(systemName: g.draftID == nil ? "checkmark.seal" : "photo").font(.system(size: 30)).foregroundStyle(RefSet.goldDim) }
             }
             .frame(maxWidth: .infinity).frame(height: 168).clipShape(RoundedRectangle(cornerRadius: 12)).padding(.top, 12)
@@ -576,7 +577,7 @@ struct RefCurateTile: View {
         let waiting = lib?.unmarked ?? 0
         let art = ZStack {
             RefSet.seat
-            if let image, g.curateID != nil { image.resizable().scaledToFill() }
+            if let image, g.curateID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
             else { Image(systemName: g.curateID == nil ? "checkmark.seal" : "photo").font(.system(size: 28)).foregroundStyle(RefSet.goldDim) }
         }.clipShape(RoundedRectangle(cornerRadius: 12))
         let buttons = Group {
@@ -856,7 +857,7 @@ enum RefSetSample {
          ("tasks-medium", RefSetSize.medium, AnyView(RefTasksTile(g: HouseGlance(drafts: 12, done: 3, total: 7, next: nil, nextTime: nil, updatedAt: .now,
              upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM")])))),
          ("month-medium", RefSetSize.medium, AnyView(RefMonthWideTile(g: paint))),
-         ("dropday-standby", CGSize(width: 364, height: 190), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false, pictures: [art, art, art]))),
+         ("dropday-standby", CGSize(width: 364, height: 160), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false, pictures: [art, art, art]))),
          ("act-small", RefSetSize.small, AnyView(RefActTile(g: apple, size: .small))),
          ("act-medium", RefSetSize.medium, AnyView(RefActTile(g: apple, size: .medium))),
          ("act-large", RefSetSize.large, AnyView(RefActTile(g: apple, size: .large))),

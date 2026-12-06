@@ -48,7 +48,7 @@ struct RefPieceWidget: Widget {
             RefPieceTile(g: SharedState.readPaint(), slot: Calendar.current.component(.hour, from: e.date)).refFrame("pldev://section/library")
         }
         .configurationDisplayName("Your piece")
-        .description("A piece from your archive, a new one each hour, and the day of your streak.")
+        .description("See a piece from your archive, a new one each hour, with the day of your streak.")
         .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
         .supportedFamilies([.systemSmall])
     }
@@ -60,7 +60,7 @@ struct RefMonthWidget: Widget {
             RefMonthView().refFrame("pldev://section/paint")
         }
         .configurationDisplayName("This month")
-        .description("Every day this month, the marked ones in gold, today brightest.")
+        .description("See this month's calendar, the days you marked in gold.")
         .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
         .supportedFamilies([.systemMedium, .systemSmall])
     }
@@ -72,7 +72,7 @@ struct RefApproveWidget: Widget {
             RefApproveView().refFrame("pldev://section/house/approvals")
         }
         .configurationDisplayName("Approve or deny")
-        .description("The draft on top of the queue, its picture, with Approve and Deny.")
+        .description("Approve or deny the draft on top of the queue, with its picture.")
         .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
         .supportedFamilies([.systemLarge, .systemMedium])
     }
@@ -140,7 +140,7 @@ struct RefCurateWidget: Widget {
             RefCurateView().refFrame("pldev://section/curate")
         }
         .configurationDisplayName("Curate")
-        .description("The next piece waiting for your mark, with Keep and Cut.")
+        .description("Keep or cut the next piece waiting for your mark.")
         .contentMarginsDisabled()
         .supportedFamilies([.systemLarge, .systemMedium])
     }
@@ -152,7 +152,7 @@ struct RefTasksWidget: Widget {
             RefTasksTile(g: SharedState.readHouse()).refFrame("pldev://section/house/founder")
         }
         .configurationDisplayName("Today's tasks")
-        .description("The next tasks on your shift; tick one from here.")
+        .description("Tick off the next tasks on your shift.")
         .contentMarginsDisabled()
         .supportedFamilies([.systemMedium])
     }

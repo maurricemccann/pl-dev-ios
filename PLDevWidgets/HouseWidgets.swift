@@ -70,8 +70,9 @@ struct DropDayLiveActivity: Widget {
             } compactTrailing: {
                 if ctx.state.live { Text("Live").font(.caption.weight(.semibold)) }
                 else { Text(timerInterval: Date.now...max(ctx.attributes.at, Date.now), countsDown: true).font(.caption.weight(.semibold)).monospacedDigit().frame(maxWidth: 52) }
-            } minimal: {
-                Image(systemName: "hanger").foregroundStyle(RefSet.gold)
+            } minimal: {   // live information, not a logo (HIG: the Timer shows its time here)
+                if ctx.state.live { Image(systemName: "hanger").foregroundStyle(RefSet.gold) }
+                else { Text(timerInterval: Date.now...max(ctx.attributes.at, Date.now), countsDown: true, showsHours: false).font(.caption2.weight(.semibold)).monospacedDigit().frame(maxWidth: 40) }
             }
             .widgetURL(URL(string: "pldev://section/shop"))
         }

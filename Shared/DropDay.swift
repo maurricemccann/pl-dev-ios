@@ -21,8 +21,12 @@ struct FollowDropIntent: LiveActivityIntent {
         guard let m = SharedState.readRefMoney(), let at = m.dropAt, at > .now, let week = m.dropWeek,
               ActivityAuthorizationInfo().areActivitiesEnabled,
               !Activity<DropDayAttributes>.activities.contains(where: { $0.attributes.week == week }) else { return .result() }
-        _ = try? Activity.request(attributes: DropDayAttributes(week: week, at: at, products: m.dropProducts),
-                                  content: .init(state: .init(live: false), staleDate: at.addingTimeInterval(3600), relevanceScore: 90))
+        // A Live Activity runs about 8 hours (Apple HIG); tapped earlier, it is booked to start 8 hours before the drop (ActivityKit, iOS 26).
+        let attrs = DropDayAttributes(week: week, at: at, products: m.dropProducts)
+        let content = ActivityContent(state: DropDayAttributes.ContentState(live: false), staleDate: at.addingTimeInterval(3600), relevanceScore: 90)
+        let start = at.addingTimeInterval(-8 * 3600)
+        if start > .now { _ = try? Activity.request(attributes: attrs, content: content, pushType: nil, start: start) }
+        else { _ = try? Activity.request(attributes: attrs, content: content) }
         return .result()
     }
 }
@@ -37,7 +41,7 @@ struct RefDropDayTile: View {
 
     var body: some View {
         let t = RefSet.time(at)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 RefSet.label("Drop day · Week \(week)")
                 Spacer()
@@ -47,11 +51,11 @@ struct RefDropDayTile: View {
                 Text("On the shop now").font(RefSet.jost(34, 600)).foregroundStyle(RefSet.gold)
             } else {
                 Text(timerInterval: Date.now...max(at, Date.now), countsDown: true)
-                    .font(RefSet.jost(40, 600)).monospacedDigit().foregroundStyle(RefSet.text)
+                    .font(RefSet.jost(34, 600)).monospacedDigit().foregroundStyle(RefSet.text)
             }
-            RefDropPictures(count: products.count, height: 52, images: pictures)   // the pieces (his pick S365)
+            RefDropPictures(count: products.count, height: 40, images: pictures)   // the pieces (his pick S365)
         }
-        .padding(RefSet.pad)
+        .padding(14)   // Apple's Lock Screen margin for Live Activities (HIG)
     }
 }
 #endif
