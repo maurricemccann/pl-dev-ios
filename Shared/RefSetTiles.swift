@@ -397,7 +397,7 @@ struct RefDropPictures: View {
                                 else { RefSet.seat }
                             }
                             .frame(width: height, height: height).clipShape(RoundedRectangle(cornerRadius: 10))
-                            if let name = names?[safe: i] { Text(name).font(RefSet.jost(12)).foregroundStyle(RefSet.text).lineLimit(1).frame(width: height, alignment: .leading) }
+                            if let name = names?[safe: i] { Text(name).font(RefSet.jost(12)).foregroundStyle(RefSet.text).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(width: height, alignment: .leading) }
                         }
                     }
                     Spacer(minLength: 0)
@@ -467,7 +467,7 @@ struct RefDropTile: View {
             } else {
             let oneRow = tall || (g?.dropProducts.count ?? 0) <= 3   // large with two rows has no room for names or the gap (354 pt)
             Color.clear.frame(height: oneRow ? 22 : 6)   // pieces sit under the countdown, every size (round 7; large too, his pick 12-06)
-            if (g?.dropProducts.count ?? 0) > 0 { RefDropPictures(count: g?.dropProducts.count ?? 0, height: tall ? 94 : 92, images: pictures, names: oneRow ? g?.dropProducts : nil) }   // three across inside 338 pt (iPhone 15 Pro, Apple's size table)
+            if (g?.dropProducts.count ?? 0) > 0 { RefDropPictures(count: g?.dropProducts.count ?? 0, height: tall ? 94 : (oneRow ? 96 : 92), images: pictures, names: oneRow ? g?.dropProducts : nil) }   // three across inside 338 pt (iPhone 15 Pro, Apple's size table)
             else {   // no drop set: say so and where to set it, not an empty tile (his 12-06 shot)
                 VStack(spacing: 8) {
                     Image(systemName: "hanger").font(.system(size: 30, weight: .light)).foregroundStyle(RefSet.goldDim)
@@ -477,6 +477,14 @@ struct RefDropTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Spacer(minLength: 0)
+            if oneRow && !tall && at != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(day).font(RefSet.jost(15)).foregroundStyle(RefSet.text)
+                    Spacer(minLength: 4)
+                    RefSet.value(t.0, unit: t.1, size: 15)
+                    Text("\(g?.dropProducts.count ?? 0) pieces").font(RefSet.jost(15)).foregroundStyle(RefSet.muted)
+                }
+            }
             }
         }
         .padding(RefSet.pad)
