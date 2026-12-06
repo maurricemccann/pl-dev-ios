@@ -53,6 +53,7 @@ struct AskTab: View {
                     LazyVStack(spacing: 8) {
                         status
                         TipView(AnswerHoldTip())
+                        if thread.isEmpty { starters }   // an empty Ask tab offers a way in (12-06, Gemini's read of his phone)
                         ForEach(history) { t in
                             GlyphUserBubble(text: t.question).id("\(t.id)-q")
                             if !t.answer.isEmpty {
@@ -90,6 +91,26 @@ struct AskTab: View {
         .sensoryFeedback(PLHaptic.select, trigger: sent)
         .sheet(item: $sourcesFor) { t in SourcesSheet(turn: t) }
         .onDisappear { voice.stop() }
+    }
+
+    /// Three questions drawn from the doors he has answered most, so the first ask is one tap.
+    private var starters: some View {
+        let cov = state.interview?.coverage ?? [:]
+        let top = GlyphBot.domains.filter { (cov[$0] ?? 0) > 0 }.sorted { (cov[$0] ?? 0) > (cov[$1] ?? 0) }.prefix(3)
+        let asks = top.isEmpty ? ["What do the Three Truths say?", "What is a seed?", "Why the curve?"] : top.map { "What have I said about \(GlyphBot.domainTitle($0).lowercased())?" }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Start with").font(SiteFont.body(11, relativeTo: .caption)).textCase(.uppercase).tracking(3.3).foregroundStyle(Bone.inkSoft(scheme))
+            ForEach(asks, id: \.self) { q in
+                Button { text = q; Task { await ask() } } label: {
+                    Text(q).font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme)).multilineTextAlignment(.leading)
+                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Bone.goldDim))
+                }
+                .buttonStyle(.plain).disabled(loading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+        .task { if state.interview == nil { await state.loadState(model: model) } }
     }
 
     /// The stage: GlyphGuy seated at the left, the latest answer in his bubble (the web room's top block).
@@ -701,6 +722,8 @@ struct GlyphRecordTab: View {
                         }
                         .accessibilityElement(children: .combine)
                     }
+                    let other = cov.filter { !GlyphBot.domains.contains($0.key) }.values.reduce(0, +)
+                    if other > 0 { HStack { Text("Other"); Spacer(); Text("\(other)").monospacedDigit().foregroundStyle(.secondary) } }
                 } header: { Text("Coverage") } footer: { Text("Answers per domain. GlyphBot steers toward the thinnest.") }
                 if let recent = s.recent, !recent.isEmpty {
                     Section("Recent answers") {
