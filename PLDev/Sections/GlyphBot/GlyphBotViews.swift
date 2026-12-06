@@ -187,6 +187,7 @@ struct SourcesSheet: View {
     var mode: Mode = .interview
     var domain = ""                   // empty: GlyphBot chooses
     var settings = GlyphBot.Settings()
+    var walk = false                  // this sitting walks the 501 in order (its own door, 12-06)
     var lines: [Line] = []
     var sid: Int?
     var started: Date?
@@ -223,7 +224,8 @@ struct SourcesSheet: View {
         savedSitting = false; savedAt = nil
     }
 
-    func begin(model: AppModel) async {
+    func begin(model: AppModel, walk: Bool = false) async {
+        self.walk = walk
         clearSaved()   // "Start a new sitting" means new: nothing of the last one is offered or sent
         lines = []; sid = nil; answers = 0; done = false; error = nil; draft = ""
         started = Date()
@@ -256,6 +258,7 @@ struct SourcesSheet: View {
             let dom: String? = mode != .interview ? (sid == nil ? mode.rawValue : nil) : (sid == nil && !domain.isEmpty ? domain : nil)
             var engine = settings
             InterviewPrefs.apply(to: &engine)   // model, adventure, reply length and the bank, from Voice and answers
+            if walk { engine.bank = "walk" }
             let r = try await GlyphBot.turn(session: sid, text: text, domain: dom, settings: engine, model: model, context: mode == .mastermind ? GateStore.shared.summary : nil)
             sid = r.session_id ?? sid
             if visible { answers += 1 }
@@ -349,7 +352,7 @@ struct SitTab: View {
     /// The questions, before he sits down: the topics the interviewer draws from (the newest five unused) and the bank questions it may reword.
     private var upNext: some View {
         let s = state.interview
-        return GlyphCard(title: "Up next", note: "The interviewer sees these, newest first, and rewords them to fit where the talk is.") {
+        return GlyphCard(title: "Up next", note: "The interviewer sees these, newest first, and rewords them to fit where the talk is.", folds: true) {
             if let q = s?.queue, !q.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(q.enumerated()), id: \.element.id) { i, t in
@@ -392,7 +395,7 @@ struct SitTab: View {
     /// What he already answered, read only; the whole record is the Record tab.
     @ViewBuilder private var answered: some View {
         if let recent = state.interview?.recent, !recent.isEmpty {
-            GlyphCard(title: "Already answered", note: "Read only. Every answer is kept word for word.") {
+            GlyphCard(title: "Already answered", note: "Read only. Every answer is kept word for word.", folds: true) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(recent.prefix(3).enumerated()), id: \.element.id) { i, r in
                         if i > 0 { SiteRule() }
@@ -411,12 +414,24 @@ struct SitTab: View {
 
     private func bankCard(_ b: GlyphBot.StateReply.Bank) -> some View {
         GlyphCard(title: "The 501") {
+          Button { Task { await sitting.begin(model: model, walk: true) } } label: {   // 12-06 his ask: the 501 gets its own door
+           VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("\(b.asked ?? 0) of \(b.total ?? 0) asked").font(SiteFont.body(14)).monospacedDigit().foregroundStyle(Bone.ink(scheme))
                 Spacer()
                 Text(b.next_round.map { "Next: \($0.capitalized)" } ?? "All asked").font(SiteFont.body(13, relativeTo: .footnote)).foregroundStyle(Bone.inkFaint(scheme))
             }
             ProgressView(value: Double(b.asked ?? 0), total: Double(max(1, b.total ?? 1))).tint(Bone.gold)
+            HStack {
+                Text("Walk the 501 in order").font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme))
+                Spacer()
+                Image(systemName: "chevron.right").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkFaint(scheme))
+            }
+            .frame(minHeight: 44)
+           }
+           .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain).disabled(b.next_round == nil)
         }
         .accessibilityElement(children: .combine)
     }
@@ -447,7 +462,7 @@ struct SitTab: View {
         GlyphCard(title: "This sitting") {
             GlyphRow(title: "Domain") {
                 Picker("Domain", selection: $sitting.domain) {
-                    Text("Let GlyphBot choose").tag("")
+                    Text("GlyphBot picks").tag("")
                     ForEach(GlyphBot.domains, id: \.self) { Text(GlyphBot.domainTitle($0)).tag($0) }
                 }.labelsHidden().pickerStyle(.menu)
             }

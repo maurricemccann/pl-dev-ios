@@ -204,21 +204,31 @@ struct ControlAsk: View {
 }
 
 /// Claude Code's open approve/deny cards, the same ones Psyclaupse shows, read from the PC call server with no call
-/// running (his ask 12-03). Questions stay in the call app and the Claude window; only allow/deny cards come here.
+/// running (his ask 12-03). Since 12-06 (his "you used AskUserQuestion and it didn't show in Jarvis") Claude's questions come
+/// here too, with their options as buttons; a tap is typed into the question in the Claude window.
 struct ClaudeAsks: View {
     let model: AppModel
-    struct Ask: Identifiable { let id: String; let tool: String; let what: String; let detail: String? }
+    struct Ask: Identifiable { let id: String; let tool: String; let what: String; let detail: String?; var options: [String] = [] }
     @State private var asks: [Ask] = []
     @State private var note: String?
     @State private var busy = false
 
     var body: some View {
         Group {
-            HUDSection("Claude asks: approve or deny") {
+            HUDSection("Claude asks") {
                 if asks.isEmpty && note == nil { Text("Claude is not asking for anything.").font(.footnote).foregroundStyle(.secondary) }
                 Group {
                     if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-                    ForEach(asks) { a in
+                    ForEach(asks.filter { !$0.options.isEmpty }) { a in   // a question: one button per option
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Claude asks").font(.headline)
+                            Text(a.what).font(.subheadline)
+                            ForEach(a.options, id: \.self) { o in
+                                SwiftUI.Button { pick(a, o) } label: { Text(o).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.bordered)
+                            }
+                        }.disabled(busy).padding(.vertical, 4)
+                    }
+                    ForEach(asks.filter { $0.options.isEmpty }) { a in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(a.tool).font(.headline)
                             Text(a.what).font(.subheadline)
@@ -255,11 +265,32 @@ struct ClaudeAsks: View {
               let events = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["events"] as? [[String: Any]] else { return nil }
         let done = Set(events.filter { $0["type"] as? String == "permission_answered" }.compactMap { $0["requestId"] as? String })
         return events.compactMap { e in
-            guard e["isBlockingControl"] as? Bool == true, let id = e["requestId"] as? String, !done.contains(id), !id.hasPrefix("q-"),
+            guard e["isBlockingControl"] as? Bool == true, let id = e["requestId"] as? String, !done.contains(id),
                   let p = e["permissionRequest"] as? [String: Any] else { return nil }
             let input = p["input"] as? [String: Any] ?? [:]
             let detail = (input["command"] as? String) ?? (input["file_path"] as? String) ?? (input["url"] as? String)
-            return Ask(id: id, tool: p["tool_name"] as? String ?? "A tool", what: p["description"] as? String ?? "", detail: detail)
+            let options = ((p["questions"] as? [[String: Any]])?.first?["options"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String }
+            if id.hasPrefix("q-") && options.count < 2 { return nil }
+            return Ask(id: id, tool: p["tool_name"] as? String ?? "A tool", what: p["description"] as? String ?? "", detail: detail, options: id.hasPrefix("q-") ? options : [])
+        }
+    }
+
+    /// His pick on a question: the PC types it into the open question in the Claude window. False when it could not.
+    static func choose(_ id: String, _ label: String, model: AppModel) async -> Bool {
+        guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty else { return false }
+        let body = try? JSONSerialization.data(withJSONObject: ["request_id": id, "answers": [["options": [label]]]])
+        guard let d = try? await http.send(RequestPlan(origin: "call", method: "POST", path: "rc/api/sessions/call/dialog", headers: ["content-type": "application/json"], body: body),
+                                           idempotent: false, extraHeaders: ["X-Call-Key": key], timeout: 15),
+              let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return false }
+        return j["typed"] as? Bool ?? true
+    }
+
+    private func pick(_ a: Ask, _ label: String) {
+        busy = true
+        Task {
+            let typed = await Self.choose(a.id, label, model: model)
+            note = typed ? "Answered: " + label : "Could not type it into the Claude window: answer it there."   // fail loud
+            await load(); busy = false
         }
     }
 
@@ -288,7 +319,7 @@ extension Control {
         async let runs = try? Control.get("api/pldev/runs", Control.Runs.self, model: model).runs
         async let asks = ClaudeAsks.fetch(model: model)
         let cards = ((await runs) ?? []).filter { $0.state == "needs_you" }.map { Waiting(id: $0.id, kind: "run", words: $0.label + ": " + ($0.proof ?? "waits for you")) }
-        return cards + ((await asks) ?? []).map { Waiting(id: $0.id, kind: "ask", words: "Claude wants " + $0.tool + ($0.what.isEmpty ? "" : ": " + $0.what)) }
+        return cards + ((await asks) ?? []).filter { $0.options.isEmpty }.map { Waiting(id: $0.id, kind: "ask", words: "Claude wants " + $0.tool + ($0.what.isEmpty ? "" : ": " + $0.what)) }
     }
 
     /// His Lock Screen tap on one card: approve or cancel a Control Room card, allow or deny Claude's. Nil = done; else the problem.

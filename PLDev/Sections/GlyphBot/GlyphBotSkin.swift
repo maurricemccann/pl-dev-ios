@@ -69,13 +69,25 @@ struct GlyphHeader: View {
 struct GlyphCard<Content: View>: View {
     let title: String
     var note: String? = nil
+    var folds = false   // 12-06 his ask: long lists start closed; the title opens them
     @ViewBuilder var content: () -> Content
     @Environment(\.colorScheme) private var scheme
+    @State private var open = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).siteLabel(11).accessibilityAddTraits(.isHeader)
-            content()
-            if let note { Text(note).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkFaint(scheme)).fixedSize(horizontal: false, vertical: true) }
+            if folds {
+                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                    HStack {
+                        Text(title).siteLabel(11)
+                        Spacer()
+                        Image(systemName: "chevron.down").font(Font.pl(.caption2).weight(.bold)).foregroundStyle(Bone.inkFaint(scheme)).rotationEffect(.degrees(open ? 0 : -90))
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(open ? "Open" : "Closed")
+            } else { Text(title).siteLabel(11).accessibilityAddTraits(.isHeader) }
+            if !folds || open { content() }
+            if let note, !folds || open { Text(note).font(SiteFont.body(12, relativeTo: .caption)).foregroundStyle(Bone.inkFaint(scheme)).fixedSize(horizontal: false, vertical: true) }
         }
         .siteCard()
     }
@@ -88,7 +100,7 @@ struct GlyphRow<Trailing: View>: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         HStack(spacing: 12) {
-            Text(title).font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme))
+            Text(title).font(SiteFont.body(15)).foregroundStyle(Bone.ink(scheme)).layoutPriority(1)   // "Domain" broke one letter a line (12-06)
             Spacer(minLength: 8)
             // The picker keeps its natural width on one line. Without this, "Let GlyphBot choose"
             // wrapped to three lines and pushed into the row below (S357: the Domain/Pressure overlap).
