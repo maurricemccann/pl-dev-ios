@@ -78,27 +78,49 @@ struct RefApproveWidget: Widget {
     }
 }
 
+/// The tall Home Screen size, new in iOS 27 (WidgetFamily.systemExtraLargePortrait, Apple docs read S365); none on iOS 26.
+let refTall: [WidgetFamily] = { if #available(iOS 27, *) { return [.systemExtraLargePortrait] }; return [] }()
+func refIsTall(_ f: WidgetFamily) -> Bool { if #available(iOS 27, *) { return f == .systemExtraLargePortrait }; return false }
+
+struct RefWaitingView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View {
+        RefWaitingTile(g: SharedState.readCapture(), tall: refIsTall(family), apple: SharedState.readApple(), house: SharedState.readHouse())
+    }
+}
+
+struct RefDropView: View {
+    @Environment(\.widgetFamily) private var family
+    let now: Date
+    var body: some View { RefDropTile(g: SharedState.readRefMoney(), now: now, tall: refIsTall(family)) }
+}
+
+struct RefTasksView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View { RefTasksTile(g: SharedState.readHouse(), limit: refIsTall(family) ? 8 : 3) }
+}
+
 struct RefWaitingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: PLDevKinds.refWaiting, provider: RefProvider()) { _ in
-            RefWaitingTile(g: SharedState.readCapture()).refFrame("pldev://section/house")
+            RefWaitingView().refFrame("pldev://section/house")
         }
         .configurationDisplayName("Waiting on you")
         .description("Everything that needs your word across the house, each row one tap from it.")
         .contentMarginsDisabled()   // the tile keeps its own 17 pt, measured on the reference
-        .supportedFamilies([.systemLarge])
+        .supportedFamilies([.systemLarge] + refTall)
     }
 }
 
 struct RefDropWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: PLDevKinds.refDrop, provider: RefProvider()) { e in
-            RefDropTile(g: SharedState.readRefMoney(), now: e.date).refFrame("pldev://section/shop")
+            RefDropView(now: e.date).refFrame("pldev://section/shop")
         }
         .configurationDisplayName("The drop")
         .description("See the next Friday drop: its pieces, the week, and how long until it opens.")
         .contentMarginsDisabled()
-        .supportedFamilies([.systemLarge])
+        .supportedFamilies([.systemLarge] + refTall)
     }
 }
 
@@ -131,7 +153,7 @@ struct RefApproveView: View {
 
 struct RefCurateView: View {
     @Environment(\.widgetFamily) private var family
-    var body: some View { RefCurateTile(g: SharedState.readApple(), lib: SharedState.readLibrary(), large: family == .systemLarge) }
+    var body: some View { RefCurateTile(g: SharedState.readApple(), lib: SharedState.readLibrary(), large: family != .systemMedium, tall: refIsTall(family)) }
 }
 
 struct RefCurateWidget: Widget {
@@ -142,19 +164,19 @@ struct RefCurateWidget: Widget {
         .configurationDisplayName("Curate")
         .description("Keep or cut the next piece waiting for your mark.")
         .contentMarginsDisabled()
-        .supportedFamilies([.systemLarge, .systemMedium])
+        .supportedFamilies([.systemLarge, .systemMedium] + refTall)
     }
 }
 
 struct RefTasksWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: PLDevKinds.refTasks, provider: RefProvider()) { _ in
-            RefTasksTile(g: SharedState.readHouse()).refFrame("pldev://section/house/founder")
+            RefTasksView().refFrame("pldev://section/house/founder")
         }
         .configurationDisplayName("Today's tasks")
         .description("Tick off the next tasks on your shift.")
         .contentMarginsDisabled()
-        .supportedFamilies([.systemMedium])
+        .supportedFamilies([.systemMedium] + refTall)
     }
 }
 

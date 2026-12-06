@@ -229,6 +229,9 @@ struct RefApproveTile: View {
 
 struct RefWaitingTile: View {
     let g: CaptureGlance?
+    var tall = false            // tall size: the top item under each row that has one (his pick S365)
+    var apple: AppleGlance? = nil   // drafts: the top draft's caption
+    var house: HouseGlance? = nil   // tasks and shift: the next task and its time
 
     var body: some View {
         let g = g ?? CaptureGlance(drafts: 0, pins: 0, tasks: 0, shiftOpen: 0, captures: 0, queued: 0, lastLabel: nil, updatedAt: .now)
@@ -245,10 +248,11 @@ struct RefWaitingTile: View {
             .padding(.top, 14)
             Spacer(minLength: 6)   // the description line came out: the large tile overflowed its 382 pt (round 5)
             VStack(spacing: 0) {
-                row("Drafts", g.drafts, "pldev://section/house/approvals")
+                let next = house?.upcoming?.first
+                row("Drafts", g.drafts, "pldev://section/house/approvals", detail: tall ? apple?.draftCaption : nil)
                 row("Pins", g.pins, "pldev://section/house/approvals")
-                row("Tasks", g.tasks, "pldev://section/house/founder")
-                row("Shift", g.shiftOpen, "pldev://section/house")
+                row("Tasks", g.tasks, "pldev://section/house/founder", detail: tall ? next.map { [$0.title, $0.time].compactMap { $0 }.joined(separator: " · ") } : nil)
+                row("Shift", g.shiftOpen, "pldev://section/house", detail: tall ? house?.next.map { [$0, house?.nextTime].compactMap { $0 }.joined(separator: " · ") } : nil)
                 row("Captures", g.captures, "pldev://section/capture")
             }
             HStack(spacing: 8) {   // capture, moved here from the old Waiting on you widget (his "replace with new", S365)
@@ -274,12 +278,15 @@ struct RefWaitingTile: View {
         }
     }
 
-    private func row(_ name: String, _ n: Int, _ link: String) -> some View {
+    private func row(_ name: String, _ n: Int, _ link: String, detail: String? = nil) -> some View {
         Link(destination: URL(string: link)!) {
-            HStack {
-                Text(name).font(RefSet.jost(15)).foregroundStyle(n == 0 ? RefSet.muted : RefSet.text)
-                Spacer()
-                Text("\(n)").font(RefSet.jost(17, 500)).monospacedDigit().foregroundStyle(n == 0 ? RefSet.muted : RefSet.gold)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(name).font(RefSet.jost(15)).foregroundStyle(n == 0 ? RefSet.muted : RefSet.text)
+                    Spacer()
+                    Text("\(n)").font(RefSet.jost(17, 500)).monospacedDigit().foregroundStyle(n == 0 ? RefSet.muted : RefSet.gold)
+                }
+                if let detail, n > 0 { Text(detail).font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(1) }
             }
             .padding(.vertical, 6)
             .overlay(alignment: .bottom) { Rectangle().fill(RefSet.text.opacity(0.08)).frame(height: 1) }
@@ -343,6 +350,7 @@ struct RefDropPictures: View {
     var height: CGFloat              // the side of each square
     var images: [Image]? = nil
     var perRow = 3
+    var names: [String]? = nil   // tall drop: the piece's name under its square
     var body: some View {   // his ruling round 5: no boxes; each piece its own square, up to 6, rows of perRow
         // only pieces with a saved picture show (round 6: missing ones left empty squares); none saved yet = plain seats
         let found = (0..<min(6, count)).compactMap { images?[safe: $0] ?? RefSet.stored(RefSet.dropURL($0)) }
@@ -352,11 +360,14 @@ struct RefDropPictures: View {
             ForEach(0..<((n + perRow - 1) / perRow), id: \.self) { r in
                 HStack(spacing: 8) {
                     ForEach((r * perRow)..<min(n, (r + 1) * perRow), id: \.self) { i in
-                        Group {
-                            if let img = pics[i] { img.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
-                            else { RefSet.seat }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Group {
+                                if let img = pics[i] { img.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
+                                else { RefSet.seat }
+                            }
+                            .frame(width: height, height: height).clipShape(RoundedRectangle(cornerRadius: 10))
+                            if let name = names?[safe: i] { Text(name).font(RefSet.jost(12)).foregroundStyle(RefSet.text).lineLimit(1).frame(width: height, alignment: .leading) }
                         }
-                        .frame(width: height, height: height).clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                     Spacer(minLength: 0)
                 }
@@ -369,6 +380,7 @@ extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? sel
 
 struct RefDropTile: View {
     let g: RefMoneyGlance?
+    var tall = false   // tall size: each piece's name under its picture (his pick S365)
     var pictures: [Image]? = nil   // the simulator render's stand-ins; the widget reads the saved files
     var now = Date.now
 
@@ -411,7 +423,7 @@ struct RefDropTile: View {
             }
             .padding(.top, 8)
             Spacer(minLength: 6)
-            RefDropPictures(count: g?.dropProducts.count ?? 0, height: 105, images: pictures)   // large tile, his ruling round 5: bigger pictures   // the pieces themselves (his pick S365)
+            RefDropPictures(count: g?.dropProducts.count ?? 0, height: 105, images: pictures, names: tall ? g?.dropProducts : nil)   // large tile, his ruling round 5: bigger pictures   // the pieces themselves (his pick S365)
         }
         .padding(RefSet.pad)
     }
@@ -581,6 +593,7 @@ struct RefCurateTile: View {
     let g: AppleGlance?
     let lib: LibraryGlance?
     var large = true
+    var tall = false   // tall size: the piece near poster size (his pick S365)
     var image: Image? = RefSet.stored(RefSet.curateURL)
 
     var body: some View {
@@ -599,7 +612,7 @@ struct RefCurateTile: View {
         if large {
             VStack(alignment: .leading, spacing: 0) {
                 header(waiting)
-                art.frame(maxWidth: .infinity).frame(height: 214).padding(.top, 12)
+                art.frame(maxWidth: .infinity).frame(height: tall ? 410 : 214).padding(.top, 12)
                 Text(g.curateLabel ?? "Nothing waits for your mark.").font(RefSet.jost(15)).foregroundStyle(g.curateID == nil ? RefSet.muted : RefSet.text).lineLimit(1).padding(.top, 10)
                 Spacer(minLength: 8)
                 HStack(spacing: 10) { buttons }.frame(height: 48)
@@ -639,6 +652,7 @@ struct RefCurateTile: View {
 
 struct RefTasksTile: View {
     let g: HouseGlance?
+    var limit = 3   // tall size: the whole shift (his pick S365, the Apple Music way)
 
     var body: some View {
         let lines = g?.upcoming ?? []
@@ -653,8 +667,8 @@ struct RefTasksTile: View {
                 Text(g == nil ? "Open PL DEV to load the shift." : "Every task is done.").font(RefSet.jost(15)).foregroundStyle(RefSet.muted)
                 Spacer(minLength: 0)
             } else {
-                VStack(spacing: 8) {
-                    ForEach(lines.prefix(3), id: \.id) { t in
+                VStack(spacing: limit > 3 ? 14 : 8) {
+                    ForEach(lines.prefix(limit), id: \.id) { t in
                         HStack(spacing: 10) {
                             Button(intent: TaskDoneIntent(task: t.id)) {
                                 Circle().strokeBorder(RefSet.gold, lineWidth: 1.5).frame(width: 22, height: 22)
@@ -666,6 +680,7 @@ struct RefTasksTile: View {
                         }
                     }
                 }
+                if limit > 3 { Spacer(minLength: 0) }
             }
         }
         .padding(RefSet.pad)
@@ -829,6 +844,7 @@ enum RefSetSize {
     static let small = CGSize(width: 170, height: 170)
     static let medium = CGSize(width: 364, height: 170)
     static let large = CGSize(width: 364, height: 382)
+    static let tall = CGSize(width: 364, height: 586)   // systemExtraLargePortrait, iOS 27: ~1.53x large, measured off his Apple Music screenshot (S365); HIG has no spec yet
 }
 
 enum RefSetSample {
@@ -867,6 +883,14 @@ enum RefSetSample {
          ("tasks-medium", RefSetSize.medium, AnyView(RefTasksTile(g: HouseGlance(drafts: 12, done: 3, total: 7, next: nil, nextTime: nil, updatedAt: .now,
              upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM")])))),
          ("month-medium", RefSetSize.medium, AnyView(RefMonthWideTile(g: paint))),
+         ("tasks-tall", RefSetSize.tall, AnyView(RefTasksTile(g: HouseGlance(drafts: 12, done: 3, total: 10, next: "Fold the week 2 hoodies", nextTime: "9:30 PM", updatedAt: .now,
+             upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM"),
+                        .init(id: "d", title: "Pack the Etsy order", time: "11:45 PM"), .init(id: "e", title: "Answer the drop questions", time: "12:30 AM"), .init(id: "f", title: "Curate tonight's batch", time: "1:15 AM"), .init(id: "g", title: "Write the Friday note", time: "2:00 AM")]), limit: 8))),
+         ("waiting-tall", RefSetSize.tall, AnyView(RefWaitingTile(g: capture, tall: true, apple: apple, house: HouseGlance(drafts: 12, done: 3, total: 10, next: "Fold the week 2 hoodies", nextTime: "9:30 PM", updatedAt: .now,
+             upcoming: [.init(id: "a", title: "Fold the week 2 hoodies", time: "9:30 PM"), .init(id: "b", title: "Post the drop preview", time: "10:15 PM"), .init(id: "c", title: "Paint the daily mark", time: "11:00 PM"),
+                        .init(id: "d", title: "Pack the Etsy order", time: "11:45 PM"), .init(id: "e", title: "Answer the drop questions", time: "12:30 AM"), .init(id: "f", title: "Curate tonight's batch", time: "1:15 AM"), .init(id: "g", title: "Write the Friday note", time: "2:00 AM")])))),
+         ("drop-tall", RefSetSize.tall, AnyView(RefDropTile(g: money, pictures: [art, art, art, art, art], tall: true))),
+         ("curate-tall", RefSetSize.tall, AnyView(RefCurateTile(g: apple, lib: LibraryGlance(unmarked: 37, kept: 210, batch: "Dec 5", batchNew: 12, updatedAt: .now), tall: true, image: art))),
          ("dropday-standby", CGSize(width: 364, height: 160), AnyView(RefDropDayTile(week: 2, at: .now.addingTimeInterval(9 * 3600 + 1320), products: money.dropProducts, live: false, pictures: [art, art, art]))),
          ("act-small", RefSetSize.small, AnyView(RefActTile(g: apple, size: .small))),
          ("act-medium", RefSetSize.medium, AnyView(RefActTile(g: apple, size: .medium))),

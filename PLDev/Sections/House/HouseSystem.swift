@@ -118,7 +118,7 @@ enum HouseRoom: String, CaseIterable, Identifiable, Hashable {
                                            total: plan == nil ? before?.total ?? 0 : tasks.count,
                                            next: plan == nil ? before?.next : open?.title, nextTime: plan == nil ? before?.nextTime : open?.time_pt,
                                            updatedAt: .now,
-                                           upcoming: plan == nil ? before?.upcoming : tasks.filter { $0.status != "done" && $0.status != "skipped" }.prefix(3)
+                                           upcoming: plan == nil ? before?.upcoming : tasks.filter { $0.status != "done" && $0.status != "skipped" }.prefix(8)
                                                .map { HouseGlance.Line(id: $0.id, title: $0.title ?? "Task", time: $0.time_pt) }))
     }
 }
