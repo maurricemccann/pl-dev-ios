@@ -14,7 +14,7 @@ enum RefSet {
     static let goldDim = Color(red: 0x8a / 255, green: 0x72 / 255, blue: 0x35 / 255)      // --pl-gold-dim
     static let muted = text.opacity(0.55)
     static let seat = Color(red: 0x3a / 255, green: 0x35 / 255, blue: 0x2c / 255)   // stands ~39 levels above the card, as the reference's seats do (round 3)
-    static let pad: CGFloat = 17   // measured on the reference: 18-19 px at 1.094 px a point
+    static let pad: CGFloat = 16   // Apple's standard widget margin (HIG Widgets, "16 points for most widgets"); was 17 off the reference
 
     static func jost(_ size: CGFloat, _ weight: Int = 400) -> Font {
         .custom(weight >= 700 ? "Jost-Bold" : weight >= 600 ? "Jost-Semi" : weight >= 500 ? "Jost-Medium" : "Jost-Book", size: size)
@@ -48,6 +48,14 @@ enum RefSet {
         return (f.string(from: d), a.string(from: d))
     }
 
+    /// "15:30" from the shift plan as "3:30 PM" (his rule: 12-hour times); anything else passes through.
+    static func clock(_ s: String?) -> String? {
+        guard let s else { return nil }
+        let p = s.split(separator: ":")
+        guard p.count == 2, let h = Int(p[0]), let m = Int(p[1]), (0..<24).contains(h), (0..<60).contains(m), p[1].count == 2 else { return s }
+        return "\((h + 11) % 12 + 1):" + String(format: "%02d", m) + (h < 12 ? " AM" : " PM")
+    }
+
     static var draftURL: URL? { SharedState.containerURL?.appendingPathComponent("draft-top.jpg") }      // the app saves the top draft's picture (S365)
     static var curateURL: URL? { SharedState.containerURL?.appendingPathComponent("curate-top.jpg") }    // and the next Curate piece's
     static func dropURL(_ i: Int) -> URL? { SharedState.containerURL?.appendingPathComponent("drop-\(i).jpg") }       // the next drop's pieces (his pick S365)
@@ -76,7 +84,7 @@ struct RefPieceTile: View {
             LinearGradient(colors: [.clear, RefSet.ground.opacity(0.85)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 2) {
                 RefSet.label("From the archive")
-                Text(title ?? "Open PL DEV once").font(RefSet.jost(15, 500)).foregroundStyle(RefSet.text).lineLimit(1)
+                Text(title ?? "Loads in PL DEV").font(RefSet.jost(15, 500)).foregroundStyle(RefSet.text).lineLimit(2).minimumScaleFactor(0.85)
             }
             .padding(RefSet.pad)
         }
@@ -188,7 +196,7 @@ struct RefApproveTile: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Spacer(minLength: 0)
                     RefSet.label("On top")
-                    Text(g.draftCaption ?? "Nothing waits for your word.")
+                    Text(g.draftCaption ?? (g.draftCount > 0 ? "Open PL DEV to load the top draft." : "Nothing waits for your word."))
                         .font(RefSet.jost(15)).foregroundStyle(g.draftCaption == nil ? RefSet.muted : RefSet.text).lineLimit(2).padding(.top, 2)
                     Spacer(minLength: 0)
                     HStack(spacing: 0) {
@@ -245,15 +253,15 @@ struct RefWaitingTile: View {
                 RefSet.chip("PL")
                 Text("\(g.owed)").font(RefSet.jost(28, 500)).foregroundStyle(RefSet.text)
             }
-            .padding(.top, 14)
+            .padding(.top, tall ? 14 : 8)
             // the description line came out: the large tile overflowed its 382 pt (round 5); tall: rows sit under the total (round 7)
             if tall { Color.clear.frame(height: 18) } else { Spacer(minLength: 6) }
             VStack(spacing: 0) {
                 let next = house?.upcoming?.first
                 row("Drafts", g.drafts, "pldev://section/house/approvals", detail: tall ? apple?.draftCaption : nil)
                 row("Pins", g.pins, "pldev://section/house/approvals")
-                row("Tasks", g.tasks, "pldev://section/house/founder", detail: tall ? next.map { [$0.title, $0.time].compactMap { $0 }.joined(separator: " · ") } : nil)
-                row("Shift", g.shiftOpen, "pldev://section/house", detail: tall ? house?.next.map { [$0, house?.nextTime].compactMap { $0 }.joined(separator: " · ") } : nil)
+                row("Tasks", g.tasks, "pldev://section/house/founder", detail: tall ? next.map { [$0.title, RefSet.clock($0.time)].compactMap { $0 }.joined(separator: " · ") } : nil)
+                row("Shift", g.shiftOpen, "pldev://section/house", detail: tall ? house?.next.map { [$0, RefSet.clock(house?.nextTime)].compactMap { $0 }.joined(separator: " · ") } : nil)
                 row("Captures", g.captures, "pldev://section/capture")
             }
             HStack(spacing: 8) {   // capture, moved here from the old Waiting on you widget (his "replace with new", S365)
@@ -275,7 +283,7 @@ struct RefWaitingTile: View {
     private func capture(_ title: String, _ symbol: String, _ mode: String) -> some View {
         Link(destination: URL(string: "pldev://section/capture/add?mode=\(mode)")!) {
             Label(title, systemImage: symbol).font(RefSet.jost(13, 600)).foregroundStyle(RefSet.ground)
-                .frame(maxWidth: .infinity, minHeight: 30).background(RefSet.gold, in: RoundedRectangle(cornerRadius: 8))
+                .frame(maxWidth: .infinity, minHeight: tall ? 40 : 30).background(RefSet.gold, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -289,7 +297,7 @@ struct RefWaitingTile: View {
                 }
                 if let detail, n > 0 { Text(detail).font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(1) }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, tall ? 9 : 4)   // 338 x 354 on his 15 Pro: 6 overflowed and cut the title off (12-06); tall has room to breathe
             .overlay(alignment: .bottom) { Rectangle().fill(RefSet.text.opacity(0.08)).frame(height: 1) }
         }
     }
@@ -412,7 +420,7 @@ struct RefDropTile: View {
                 Rectangle().fill(RefSet.text.opacity(0.12)).frame(height: 1)
                 Button(intent: FollowDropIntent()) {   // tap: the countdown follows on the Lock Screen and in StandBy (Drop day, S365)
                     HStack(spacing: 0) {
-                        Text(RefSet.until(at, from: now)).font(RefSet.jost(17, 500)).padding(.horizontal, 12)
+                        Text(at == nil ? "Not set" : RefSet.until(at, from: now)).font(RefSet.jost(17, 500)).padding(.horizontal, 12)
                         Rectangle().fill(RefSet.ground.opacity(0.3)).frame(width: 1, height: 18)
                         Text(g?.dropProducts.first ?? "Shop").font(RefSet.jost(17, 500)).lineLimit(1).padding(.horizontal, 12)
                     }
@@ -424,7 +432,7 @@ struct RefDropTile: View {
             }
             .padding(.top, 8)
             if tall { Color.clear.frame(height: 22) } else { Spacer(minLength: 6) }   // tall: pieces sit under the countdown (round 7)
-            RefDropPictures(count: g?.dropProducts.count ?? 0, height: 105, images: pictures, names: tall ? g?.dropProducts : nil)   // large tile, his ruling round 5: bigger pictures   // the pieces themselves (his pick S365)
+            if (g?.dropProducts.count ?? 0) > 0 { RefDropPictures(count: g?.dropProducts.count ?? 0, height: tall ? 94 : 92, images: pictures, names: tall ? g?.dropProducts : nil) }   // three across inside 338 pt (iPhone 15 Pro, Apple's size table); none when no drop is set
             if tall { Spacer(minLength: 0) }
         }
         .padding(RefSet.pad)
@@ -564,10 +572,10 @@ struct RefApproveLargeTile: View {
                 if let image, g.draftID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
                 else { Image(systemName: g.draftID == nil ? "checkmark.seal" : "photo").font(.system(size: 30)).foregroundStyle(RefSet.goldDim) }
             }
-            .frame(maxWidth: .infinity).frame(height: 168).clipShape(RoundedRectangle(cornerRadius: 12)).padding(.top, 12)
-            Text(g.draftCaption ?? "Nothing waits for your word.")
-                .font(RefSet.jost(15)).foregroundStyle(g.draftCaption == nil ? RefSet.muted : RefSet.text).lineLimit(2).padding(.top, 10)
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 12)).padding(.top, 12)   // the rest of the height, any phone
+            Text(g.draftCaption ?? (g.draftCount > 0 ? "Open PL DEV to load the top draft." : "Nothing waits for your word."))
+                .font(RefSet.jost(15)).foregroundStyle(g.draftCaption == nil ? RefSet.muted : RefSet.text).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            if g.draftID != nil { Color.clear.frame(height: 8) }
             if let id = g.draftID {
                 HStack(spacing: 10) {
                     Button(intent: DenyDraftIntent(draft: id)) { decision("Deny", "xmark", filled: false) }.buttonStyle(.plain)
@@ -614,9 +622,9 @@ struct RefCurateTile: View {
         if large {
             VStack(alignment: .leading, spacing: 0) {
                 header(waiting)
-                art.frame(maxWidth: .infinity).frame(height: tall ? 410 : 214).padding(.top, 12)
+                art.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.top, 12)   // the rest of the height, any phone (214 fixed overflowed 354, 12-06)
                 Text(g.curateLabel ?? "Nothing waits for your mark.").font(RefSet.jost(15)).foregroundStyle(g.curateID == nil ? RefSet.muted : RefSet.text).lineLimit(1).padding(.top, 10)
-                Spacer(minLength: 8)
+                Color.clear.frame(height: 8)
                 HStack(spacing: 10) { buttons }.frame(height: 48)
             }
             .padding(RefSet.pad)
@@ -678,7 +686,7 @@ struct RefTasksTile: View {
                             .buttonStyle(.plain).accessibilityLabel("Mark \(t.title) done")
                             Text(t.title).font(RefSet.jost(15)).foregroundStyle(RefSet.text).lineLimit(1)
                             Spacer(minLength: 4)
-                            if let time = t.time { Text(time).font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(1) }
+                            if let time = RefSet.clock(t.time) { Text(time).font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(1) }
                         }
                     }
                 }
@@ -843,10 +851,11 @@ struct DenyDraftIntent: AppIntent {
 // MARK: - the families, at the reference's sizes, and sample data for the simulator renderer
 
 enum RefSetSize {
-    static let small = CGSize(width: 170, height: 170)
-    static let medium = CGSize(width: 364, height: 170)
-    static let large = CGSize(width: 364, height: 382)
-    static let tall = CGSize(width: 364, height: 586)   // systemExtraLargePortrait, iOS 27: ~1.53x large, measured off his Apple Music screenshot (S365); HIG has no spec yet
+    // his iPhone 15 Pro, 393 x 852 pt: Apple's HIG Widgets size table (was the 430 pt Pro Max row, so every tile overflowed on his phone, 12-06)
+    static let small = CGSize(width: 158, height: 158)
+    static let medium = CGSize(width: 338, height: 158)
+    static let large = CGSize(width: 338, height: 354)
+    static let tall = CGSize(width: 338, height: 514)   // systemExtraLargePortrait, iOS 27: 1.52 x width, measured off his Home Screen 12-06; HIG has no row yet
 }
 
 enum RefSetSample {
@@ -902,6 +911,15 @@ enum RefSetSample {
              lessonTitle: "Prepared for Luxury", line: "I am prepared for every opportunity that comes my way now.", updatedAt: .now), wide: true))),
          ("glyphbot-small", RefSetSize.small, AnyView(RefGlances.glyphbot(GlyphBotGlance(asked: 118, total: 501, answers: 342, thinnest: "Legacy", thinnestCount: 9, waiting: 0, updatedAt: .now), wide: false))),
          ("pick-medium", RefSetSize.medium, AnyView(RefGlances.pick(PickGlance(leader: "ember", leaderVotes: 7, total: 19, ground: "#0e0c08", key: "#c9a84c", accent: "#d9702a", text: "#efe6d2", mine: nil, updatedAt: .now), wide: true))),
-         ("shift-standby", CGSize(width: 364, height: 160), AnyView(RefShiftTile(task: "Fold the week 2 hoodies", time: "9:30 PM", done: 3, total: 7)))]
+         ("shift-standby", CGSize(width: 364, height: 160), AnyView(RefShiftTile(task: "Fold the week 2 hoodies", time: "9:30 PM", done: 3, total: 7))),
+         // his real shapes off his Home Screen 12-06: counts with no top draft, 24-hour task times, no drop set, no archive yet
+         ("real-waiting-large", RefSetSize.large, AnyView(RefWaitingTile(g: CaptureGlance(drafts: 53, pins: 0, tasks: 3, shiftOpen: 4, captures: 0, queued: 0, lastLabel: "Custom Procreate brushes", updatedAt: .now)))),
+         ("real-waiting-tall", RefSetSize.tall, AnyView(RefWaitingTile(g: CaptureGlance(drafts: 53, pins: 0, tasks: 3, shiftOpen: 4, captures: 0, queued: 0, lastLabel: "Custom Procreate brushes", updatedAt: .now), tall: true, apple: AppleGlance(draftCount: 53), house: HouseGlance(drafts: 53, done: 0, total: 4, next: "Clear the queue · 0 desk items", nextTime: "15:30", updatedAt: .now,
+             upcoming: [.init(id: "a", title: "Clear the queue · 0 desk items", time: "15:30"), .init(id: "b", title: "Craft 3 PL Feed drafts + 1 Pin", time: "17:00"), .init(id: "c", title: "Deep work: top founder item", time: "23:30")])))),
+         ("real-tasks-medium", RefSetSize.medium, AnyView(RefTasksTile(g: HouseGlance(drafts: 53, done: 0, total: 4, next: "Clear the queue · 0 desk items", nextTime: "15:30", updatedAt: .now,
+             upcoming: [.init(id: "a", title: "Clear the queue · 0 desk items", time: "15:30"), .init(id: "b", title: "Craft 3 PL Feed drafts + 1 Pin", time: "17:00"), .init(id: "c", title: "Deep work: top founder item", time: "23:30")])))),
+         ("real-approve-large", RefSetSize.large, AnyView(RefApproveLargeTile(g: AppleGlance(draftCount: 33), image: nil))),
+         ("real-drop-large", RefSetSize.large, AnyView(RefDropTile(g: RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k", dropAt: nil, dropWeek: nil, updatedAt: .now)))),
+         ("real-piece-small", RefSetSize.small, AnyView(RefPieceTile(g: PaintGlance(today: 0, monthDays: 0, works: 0, updatedAt: .now, marked: [], streak: 0, lastAt: nil))))]
     }
 }

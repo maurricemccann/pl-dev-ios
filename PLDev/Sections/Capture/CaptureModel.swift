@@ -207,9 +207,10 @@ struct CaptureState: Equatable {
     }
 
     func publishGlance(model: AppModel) {
-        let w = waiting
-        SharedState.writeCapture(CaptureGlance(drafts: w?.drafts ?? 0, pins: w?.pins ?? 0, tasks: w?.tasks ?? 0, shiftOpen: w?.shift_open ?? 0,
-                                               captures: w?.captures ?? 0, queued: model.inboxCount,
+        let w = waiting, old = SharedState.readCapture()   // counts not loaded yet keep the last ones (a capture before the load wrote zeros, 12-06)
+        SharedState.writeCapture(CaptureGlance(drafts: w?.drafts ?? old?.drafts ?? 0, pins: w?.pins ?? old?.pins ?? 0, tasks: w?.tasks ?? old?.tasks ?? 0,
+                                               shiftOpen: w?.shift_open ?? old?.shiftOpen ?? 0,
+                                               captures: w?.captures ?? old?.captures ?? 0, queued: model.inboxCount,
                                                lastLabel: log.first?.label, updatedAt: .now))
     }
 
