@@ -178,9 +178,9 @@ struct SourcesSheet: View {
 
 @MainActor @Observable final class SittingModel {
     enum Mode: String, CaseIterable, Identifiable {
-        case interview, free, mastermind
+        case interview, mastermind   // free talk merged into the interview (his ask 12-06): one conversation that asks and follows
         var id: String { rawValue }
-        var title: String { switch self { case .interview: "Interview"; case .free: "Free talk"; case .mastermind: "Mastermind" } }
+        var title: String { switch self { case .interview: "Conversation"; case .mastermind: "Mastermind" } }
     }
     struct Line: Identifiable { let id = UUID(); let mine: Bool; let text: String; let seat: String? }
 
@@ -228,7 +228,7 @@ struct SourcesSheet: View {
         lines = []; sid = nil; answers = 0; done = false; error = nil; draft = ""
         started = Date()
         SittingLive.start(mode: mode.title, started: started ?? .now)
-        guard mode == .interview else { return }   // free talk: he speaks first
+        guard mode == .interview else { return }   // mastermind: he speaks first
         await ask("[open]", visible: false, model: model)
     }
 
@@ -321,11 +321,10 @@ struct SitTab: View {
         let interview = sitting.mode == .interview
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SitePageHead(eyebrow: sitting.mode == .mastermind ? "The mastermind" : "The interview", lead: interview ? "GlyphBot asks," : "You start,",
-                             accent: interview ? "you answer." : sitting.mode == .mastermind ? "two minds make a third." : "it answers.",
-                             lede: interview ? "One question at a time. It pulls on what you say, and everything you answer is saved word for word."
-                                 : sitting.mode == .mastermind ? "Bring what you are calling in. GlyphBot sharpens it, names what is in the way, and holds you to it. It sees your Gate."
-                                 : "GlyphBot answers like someone who has read everything you ever said.")
+                SitePageHead(eyebrow: sitting.mode == .mastermind ? "The mastermind" : "The interview", lead: interview ? "GlyphBot asks," : "You start,",   // (12-06) the conversation: it opens, he can take it anywhere
+                             accent: interview ? "you talk." : "two minds make a third.",
+                             lede: interview ? "It opens with a question. Answer it, or say what is on your mind and it follows you. Each sitting is new; everything you say is saved word for word."
+                                 : "Bring what you are calling in. GlyphBot sharpens it, names what is in the way, and holds you to it. It sees your Gate.")
                 VStack(alignment: .leading, spacing: 16) {
                     GlyphUsageRow(model: model)
                     SiteSegment(titles: SittingModel.Mode.allCases.map(\.title), index: modeIndex)

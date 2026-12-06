@@ -19,7 +19,7 @@ import UserNotifications
     static func handle(link: DeepLink, model: AppModel) -> Bool {
         if case .section(_, let path, _) = link, let first = path.first, let room = GlyphBotRoom(rawValue: first) {
             state.tab = room.tab
-            if room == .freetalk { state.sitting.mode = .free } else if room == .interview { state.sitting.mode = .interview } else if room == .mastermind { state.sitting.mode = .mastermind }
+            if room == .freetalk || room == .interview { state.sitting.mode = .interview }   // free talk is the conversation now (12-06) else if room == .mastermind { state.sitting.mode = .mastermind }
         }
         return true
     }

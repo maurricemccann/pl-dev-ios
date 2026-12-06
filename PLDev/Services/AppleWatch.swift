@@ -262,27 +262,48 @@ enum RefImages {
     /// side: the longest edge in pixels. Draft and Curate default to 800 (the large card); smaller cards pass less.
     static func save(_ from: URL?, to: URL?, side: CGFloat = 800) async {
         guard let to else { return }
-        guard let from, let (data, r) = try? await URLSession.shared.data(from: from), (r as? HTTPURLResponse)?.statusCode == 200,
-              let img = UIImage(data: data) else { try? FileManager.default.removeItem(at: to); return }   // no picture: the tile shows none, never a stale one
+        guard let from else { fail(to, "This item has no picture"); return }
+        if ["mp4", "mov", "m4v"].contains(from.pathExtension.lowercased()) { await frame(from, to: to); return }
+        guard let (data, r) = try? await URLSession.shared.data(from: from) else { fail(to, "The picture did not download"); return }
+        let code = (r as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { fail(to, "The picture server answered \(code)"); return }
+        guard let img = UIImage(data: data) else { fail(to, "The phone cannot read this picture"); return }
         let scale = min(1, side / max(img.size.width * img.scale, img.size.height * img.scale))
         let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
         let format = UIGraphicsImageRendererFormat(); format.scale = 1   // pixels, not points: 3x would triple the size back
         let small = UIGraphicsImageRenderer(size: CGSize(width: size.width * img.scale, height: size.height * img.scale), format: format)
             .image { _ in img.draw(in: CGRect(origin: .zero, size: CGSize(width: size.width * img.scale, height: size.height * img.scale))) }
-        try? small.jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic)
+        do { try small.jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic); RefSet.setNote(to, nil) }
+        catch { fail(to, "The picture could not be saved on the phone") }
+    }
+
+    /// No picture: the card shows the reason, never a stale picture (his rule 12-06: fail loudly).
+    static func fail(_ to: URL, _ why: String) {
+        try? FileManager.default.removeItem(at: to)
+        RefSet.setNote(to, why)
+    }
+
+    /// A reel's frame at one second: the whole file is downloaded first, since the server does not answer range requests.
+    static func frame(_ from: URL, to: URL) async {
+        guard let (tmp, r) = try? await URLSession.shared.download(from: from) else { fail(to, "The video did not download"); return }
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let code = (r as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { fail(to, "The video server answered \(code)"); return }
+        let local = tmp.appendingPathExtension(from.pathExtension)
+        try? FileManager.default.moveItem(at: tmp, to: local)
+        defer { try? FileManager.default.removeItem(at: local) }
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: local)); gen.appliesPreferredTrackTransform = true
+        gen.maximumSize = CGSize(width: 800, height: 800)
+        var still = try? await gen.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image
+        if still == nil { still = try? await gen.image(at: .zero).image }   // a clip shorter than a second
+        guard let still else { fail(to, "No frame could be taken from the video"); return }
+        do { try UIImage(cgImage: still).jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic); RefSet.setNote(to, nil) }
+        catch { fail(to, "The frame could not be saved on the phone") }
     }
 
     /// Saves once per id: a picture already on the phone is kept. A video (a reel) gives its frame at one second.
     static func saveOnce(_ from: URL?, to: URL?) async {
         guard let to, !FileManager.default.fileExists(atPath: to.path) else { return }
-        if let from, ["mp4", "mov", "m4v"].contains(from.pathExtension.lowercased()) {
-            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: from)); gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = CGSize(width: 800, height: 800)
-            if let frame = try? await gen.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image {
-                try? UIImage(cgImage: frame).jpegData(compressionQuality: 0.85)?.write(to: to, options: .atomic)
-            }
-            return
-        }
         await save(from, to: to)
     }
 

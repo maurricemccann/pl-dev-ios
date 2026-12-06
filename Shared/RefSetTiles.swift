@@ -69,6 +69,22 @@ enum RefSet {
     static var archiveNamesURL: URL? { SharedState.containerURL?.appendingPathComponent("archive.json") }
     static func archiveNames() -> [String] { archiveNamesURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? [] }
     static func stored(_ u: URL?) -> Image? { u.flatMap { UIImage(contentsOfFile: $0.path) }.map { Image(uiImage: $0) } }
+
+    /// Why a card's picture is missing, written by the app when a save fails and cleared when one works (his rule 12-06:
+    /// "I need these to fail loudly"). Keyed by the picture's file name, so each card reads its own.
+    static func note(_ u: URL?) -> String? {
+        guard let u, let id = SharedState.groupID else { return nil }
+        return (UserDefaults(suiteName: id)?.dictionary(forKey: "picNotes") as? [String: String])?[u.lastPathComponent]
+    }
+    static func setNote(_ u: URL?, _ why: String?) {
+        guard let u, let id = SharedState.groupID, let s = UserDefaults(suiteName: id) else { return }
+        var all = s.dictionary(forKey: "picNotes") as? [String: String] ?? [:]
+        let f = DateFormatter(); f.dateFormat = "h:mm a"
+        all[u.lastPathComponent] = why.map { "\($0), \(f.string(from: .now))" }
+        s.set(all, forKey: "picNotes")
+    }
+    /// What an empty picture seat says: the saved reason, else that the app has not tried yet.
+    static func missing(_ u: URL?) -> String { note(u) ?? "No picture yet: open PL DEV" }
 }
 
 // MARK: - small: today's piece (the reference's "Your flight")
@@ -90,7 +106,7 @@ struct RefPieceTile: View {
             LinearGradient(colors: [.clear, RefSet.ground.opacity(0.85)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 2) {
                 RefSet.label("From the archive")
-                Text(title ?? "Loads in PL DEV").font(RefSet.jost(15, 500)).foregroundStyle(RefSet.text).lineLimit(2).minimumScaleFactor(0.85)
+                Text(title ?? RefSet.missing(RefSet.archiveURL(i))).font(RefSet.jost(15, 500)).foregroundStyle(RefSet.text).lineLimit(2).minimumScaleFactor(0.85)
             }
             .padding(RefSet.pad)
         }
@@ -387,6 +403,7 @@ struct RefDropPictures: View {
                     Spacer(minLength: 0)
                 }
             }
+            if found.isEmpty && count > 0 { Text(RefSet.missing(RefSet.dropURL(0))).font(RefSet.jost(12)).foregroundStyle(RefSet.muted).lineLimit(2) }   // fail loud (12-06)
         }
     }
 }
@@ -596,7 +613,13 @@ struct RefApproveLargeTile: View {
             }
             RefSet.seat.overlay {   // overlay: the picture fills the frame without sizing it (render 2, 12-06)
                 if let image, g.draftID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
-                else { Image(systemName: g.draftID == nil ? "checkmark.seal" : "photo").font(.system(size: 30)).foregroundStyle(RefSet.goldDim) }
+                else {
+                    VStack(spacing: 8) {
+                        Image(systemName: g.draftID == nil ? "checkmark.seal" : "photo").font(.system(size: 30)).foregroundStyle(RefSet.goldDim)
+                        if g.draftID != nil { Text(RefSet.missing(RefSet.draftURL(g.draftID))).font(RefSet.jost(12)).foregroundStyle(RefSet.muted).multilineTextAlignment(.center).lineLimit(3) }   // fail loud (12-06)
+                    }
+                    .padding(12)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(ContainerRelativeShape()).padding(.top, 12)   // the rest of the height, any phone; corners concentric with the widget's (HIG)
             Text(g.draftCaption ?? (g.draftCount > 0 ? "Open PL DEV to load the top draft." : "Nothing waits for your word."))
@@ -638,7 +661,13 @@ struct RefCurateTile: View {
         let waiting = lib?.unmarked ?? 0
         let art = RefSet.seat.overlay {   // overlay: the picture fills the frame without sizing it (it pushed past the tile top)
             if let image, g.curateID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
-            else { Image(systemName: g.curateID == nil ? "checkmark.seal" : "photo").font(.system(size: 28)).foregroundStyle(RefSet.goldDim) }
+            else {
+                VStack(spacing: 8) {
+                    Image(systemName: g.curateID == nil ? "checkmark.seal" : "photo").font(.system(size: 28)).foregroundStyle(RefSet.goldDim)
+                    if g.curateID != nil { Text(RefSet.missing(RefSet.curateURL(g.curateID))).font(RefSet.jost(12)).foregroundStyle(RefSet.muted).multilineTextAlignment(.center).lineLimit(3) }   // fail loud (12-06)
+                }
+                .padding(12)
+            }
         }.clipShape(ContainerRelativeShape())   // concentric with the widget's corner (HIG Widgets)
         let buttons = Group {
             if let id = g.curateID {

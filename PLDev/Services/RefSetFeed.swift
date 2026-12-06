@@ -39,14 +39,20 @@ import WidgetKit
         guard have != d.week || missing else { return }
         for (i, u) in (d.images ?? []).prefix(6).enumerated() { await RefImages.save(URL(string: u), to: RefSet.dropURL(i), side: 300) }   // a 94 pt thumbnail
         UserDefaults.standard.set(d.week, forKey: key)
+        WidgetCenter.shared.reloadTimelines(ofKind: "com.psychedluxuries.dev.ref.drop")   // the pictures came after the numbers' redraw (12-06)
     }
 
     /// Your piece (his pick S365, "Random archive piece"): six of his archive works a day, the widget shows a new one each hour.
     private static func pickArchive(model: AppModel) async {
         let key = "pldev.ref.archiveDay.460", today = String(ISO8601DateFormatter().string(from: .now).prefix(10))
         guard UserDefaults.standard.string(forKey: key) != today else { return }
+        if LibraryData.shared.items.isEmpty { try? await LibraryData.shared.load(model: model) }
         let works = LibraryData.shared.items.filter { $0.class == "archive-work" }.shuffled().prefix(6)
-        guard !works.isEmpty else { return }   // the archive list is not loaded yet: try at the next refresh
+        guard !works.isEmpty else {   // fail loud (12-06): the card says why, and the next refresh tries again
+            RefSet.setNote(RefSet.archiveURL(0), LibraryData.shared.items.isEmpty ? "The archive list did not load" : "No archive works in the list")
+            WidgetCenter.shared.reloadTimelines(ofKind: "com.psychedluxuries.dev.ref.piece")
+            return
+        }
         var names: [String] = []
         for (i, w) in works.enumerated() {
             await RefImages.save(LibraryData.shared.media(w, model: model).still, to: RefSet.archiveURL(i), side: 460)   // the small card, 474 px
