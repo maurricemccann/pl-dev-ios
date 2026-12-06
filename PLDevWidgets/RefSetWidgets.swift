@@ -236,7 +236,7 @@ struct BuddyProvider: TimelineProvider {
         completion(Timeline(entries: entries(from: .now, count: 60), policy: .atEnd))
     }
     private func entries(from start: Date, count: Int) -> [BuddyEntry] {
-        let owed = SharedState.readCapture()?.owed ?? 0
+        let owed = SharedState.readBoardYours() ?? 0   // his open-list rows, not the post queue (his pick 12-06)
         let drew = (SharedState.readPaint()?.today ?? 0) > 0
         let poke = SharedState.readPoke()
         let ping = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1]

@@ -182,6 +182,7 @@ struct CaptureState: Equatable {
         if let data = try? await http.send(RequestPlan(origin: "cron", path: "api/widget/waiting")),
            let w = try? JSONDecoder().decode(Waiting.self, from: data) {
             waiting = w
+            _ = await PerformancePage.readBoard(model)   // keeps Buddy's count fresh (12-06)
             model.writeSnapshot()
             publishGlance(model: model)
         }

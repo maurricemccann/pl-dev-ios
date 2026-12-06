@@ -30,6 +30,14 @@ extension SharedState {
         if before != g { WidgetCenter.shared.reloadTimelines(ofKind: PLDevKinds.captureWidget); ["com.psychedluxuries.dev.ref.waiting"].forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }   // + the reference set (S365)
     }
 
+    /// His open-list rows on the Standing Board: what Buddy's widget counts (his pick 12-06; the post queue is not his to clear).
+    static func writeBoardYours(_ n: Int) {
+        guard let id = groupID, let store = UserDefaults(suiteName: id), store.object(forKey: "boardYours") as? Int != n else { return }
+        store.set(n, forKey: "boardYours")
+        WidgetCenter.shared.reloadTimelines(ofKind: "com.psychedluxuries.dev.ref.buddy")
+    }
+    static func readBoardYours() -> Int? { groupID.flatMap { UserDefaults(suiteName: $0)?.object(forKey: "boardYours") as? Int } }
+
     static func readCapture() -> CaptureGlance? {
         guard let id = groupID, let data = UserDefaults(suiteName: id)?.data(forKey: "capture") else { return nil }
         return try? JSONDecoder().decode(CaptureGlance.self, from: data)

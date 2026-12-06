@@ -658,6 +658,7 @@ struct PerformancePage: View {
             else if line.hasPrefix("YOURS|") { rows.append((false, String(line.dropFirst(6)))) }
             else if line.hasPrefix("CALL|") { rows.append((true, String(line.dropFirst(5)))) }
         }
+        SharedState.writeBoardYours(rows.count)   // Buddy's widget counts these (his pick 12-06)
         return BoardRows(pulled: pulled, link: link, rows: rows)
     }
 

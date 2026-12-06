@@ -465,8 +465,9 @@ struct RefDropTile: View {
                     Text("\(g?.dropProducts.count ?? 0) pieces").font(RefSet.jost(15)).foregroundStyle(RefSet.muted)
                 }
             } else {
-            if tall { Color.clear.frame(height: 22) } else { Spacer(minLength: 6) }   // tall: pieces sit under the countdown (round 7)
-            if (g?.dropProducts.count ?? 0) > 0 { RefDropPictures(count: g?.dropProducts.count ?? 0, height: tall ? 94 : 92, images: pictures, names: tall ? g?.dropProducts : nil) }   // three across inside 338 pt (iPhone 15 Pro, Apple's size table)
+            let oneRow = tall || (g?.dropProducts.count ?? 0) <= 3   // large with two rows has no room for names or the gap (354 pt)
+            Color.clear.frame(height: oneRow ? 22 : 6)   // pieces sit under the countdown, every size (round 7; large too, his pick 12-06)
+            if (g?.dropProducts.count ?? 0) > 0 { RefDropPictures(count: g?.dropProducts.count ?? 0, height: tall ? 94 : 92, images: pictures, names: oneRow ? g?.dropProducts : nil) }   // three across inside 338 pt (iPhone 15 Pro, Apple's size table)
             else {   // no drop set: say so and where to set it, not an empty tile (his 12-06 shot)
                 VStack(spacing: 8) {
                     Image(systemName: "hanger").font(.system(size: 30, weight: .light)).foregroundStyle(RefSet.goldDim)
@@ -475,7 +476,7 @@ struct RefDropTile: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if tall { Spacer(minLength: 0) }
+            Spacer(minLength: 0)
             }
         }
         .padding(RefSet.pad)
@@ -1000,6 +1001,7 @@ enum RefSetSample {
          ("approve-medium", RefSetSize.medium, AnyView(RefApproveTile(g: apple))),
          ("waiting-large", RefSetSize.large, AnyView(RefWaitingTile(g: capture))),
          ("drop-large", RefSetSize.large, AnyView(RefDropTile(g: money, pictures: [art, art, art, art, art]))),
+         ("drop-large-3", RefSetSize.large, AnyView(RefDropTile(g: { var m = money; m.dropProducts = Array(m.dropProducts.prefix(3)); return m }(), pictures: [art, art, art]))),   // his phone 12-06: three pieces, names under
          ("pace-large", RefSetSize.large, AnyView(RefPaceTile(g: money))),
          ("approve-large", RefSetSize.large, AnyView(RefApproveLargeTile(g: apple, image: art))),
          ("curate-large", RefSetSize.large, AnyView(RefCurateTile(g: apple, lib: LibraryGlance(unmarked: 37, kept: 210, batch: "Dec 5", batchNew: 12, updatedAt: .now), image: art))),
