@@ -201,6 +201,7 @@ struct PLDevRefSetWidgets: WidgetBundle {
         RefCurateWidget()
         RefTasksWidget()
         RefReadingWidget()
+        BuddyWidget()
     }
 }
 
@@ -220,4 +221,48 @@ struct RefReadingWidget: Widget {
 struct RefReadingView: View {
     @Environment(\.widgetFamily) private var family
     var body: some View { RefReadingTile(g: SharedState.readCourse(), wide: family == .systemMedium) }
+}
+
+// MARK: - Buddy (his ask 12-06: "Buddy as a regular animated face"; StandBy ruled out by his word)
+
+struct BuddyEntry: TimelineEntry { let date: Date; let mood: BuddyMood; let frame: Int; let owed: Int }
+
+/// An entry a minute for the hour: each steps Buddy one frame through his mood (forward then back), so he moves while you look.
+/// Entries are free; the one reload an hour picks up the house's new state.
+struct BuddyProvider: TimelineProvider {
+    func placeholder(in context: Context) -> BuddyEntry { BuddyEntry(date: .now, mood: .calm, frame: 0, owed: 0) }
+    func getSnapshot(in context: Context, completion: @escaping (BuddyEntry) -> Void) { completion(entries(from: .now, count: 1)[0]) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<BuddyEntry>) -> Void) {
+        completion(Timeline(entries: entries(from: .now, count: 60), policy: .atEnd))
+    }
+    private func entries(from start: Date, count: Int) -> [BuddyEntry] {
+        let owed = SharedState.readCapture()?.owed ?? 0
+        let drew = (SharedState.readPaint()?.today ?? 0) > 0
+        let poke = SharedState.readPoke()
+        let ping = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1]
+        return (0..<count).map { i in
+            let d = start.addingTimeInterval(Double(i) * 60)
+            return BuddyEntry(date: d, mood: BuddyMood.now(at: d, owed: owed, drewToday: drew, poke: poke), frame: ping[i % ping.count], owed: owed)
+        }
+    }
+}
+
+struct BuddyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "com.psychedluxuries.dev.ref.buddy", provider: BuddyProvider()) { e in
+            BuddyView(e: e).refFrame(e.mood == .thinking ? "pldev://section/house/approvals" : e.mood == .starstruck ? "pldev://section/paint" : "pldev://home")
+        }
+        .configurationDisplayName("Buddy")
+        .description("Buddy keeps you company: his mood follows the house, and a tap gets a reaction.")
+        .contentMarginsDisabled()
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+struct BuddyView: View {
+    @Environment(\.widgetFamily) private var family
+    let e: BuddyEntry
+    var body: some View {
+        BuddyTile(mood: e.mood, frame: e.frame, detail: e.owed > 0 ? "\(e.owed) waiting on you. Tap the tile to see them." : "Nothing waits on you.", wide: family == .systemMedium)
+    }
 }

@@ -267,7 +267,7 @@ struct RefWaitingTile: View {
                 row("Drafts", g.drafts, "pldev://section/house/approvals", detail: tall ? apple?.draftCaption : nil)
                 row("Pins", g.pins, "pldev://section/house/approvals")
                 row("Tasks", g.tasks, "pldev://section/house/founder", detail: tall ? next.map { [$0.title, RefSet.clock($0.time)].compactMap { $0 }.joined(separator: " · ") } : nil)
-                row("Shift", g.shiftOpen, "pldev://section/house", detail: tall ? house?.next.map { [$0, RefSet.clock(house?.nextTime)].compactMap { $0 }.joined(separator: " · ") } : nil)
+                row("Shift", g.shiftOpen, "pldev://section/house", detail: tall && house?.next != next?.title ? house?.next.map { [$0, RefSet.clock(house?.nextTime)].compactMap { $0 }.joined(separator: " · ") } : nil)   // not a repeat of Tasks' line (render 2)
                 row("Captures", g.captures, "pldev://section/capture")
             }
             HStack(spacing: 8) {   // capture, moved here from the old Waiting on you widget (his "replace with new", S365)
@@ -594,8 +594,7 @@ struct RefApproveLargeTile: View {
                 Spacer(minLength: 4)
                 Text((g.draftPlatform ?? "queue").capitalized).font(RefSet.jost(15)).foregroundStyle(RefSet.muted).lineLimit(1)
             }
-            ZStack {
-                RefSet.seat
+            RefSet.seat.overlay {   // overlay: the picture fills the frame without sizing it (render 2, 12-06)
                 if let image, g.draftID != nil { image.resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }
                 else { Image(systemName: g.draftID == nil ? "checkmark.seal" : "photo").font(.system(size: 30)).foregroundStyle(RefSet.goldDim) }
             }
@@ -896,7 +895,7 @@ struct RefWaitingSmallTile: View {
             }
             .padding(.top, 8)
             Text(parts.isEmpty ? "Nothing waits for your word." : parts.prefix(3).map { "\($0.0) \($0.1)" }.joined(separator: ", "))
-                .font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(2).padding(.top, 8)
+                .font(RefSet.jost(13)).foregroundStyle(RefSet.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             Spacer(minLength: 4)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "square.and.pencil").font(.system(size: 13)).foregroundStyle(RefSet.text)
@@ -1009,6 +1008,10 @@ enum RefSetSample {
          ("sheet-drop-medium", RefSetSize.medium, AnyView(RefDropTile(g: money, medium: true))),
          ("sheet-drop-medium-unset", RefSetSize.medium, AnyView(RefDropTile(g: RefMoneyGlance(ytd: 49.99, month: 0, ordersYTD: 1, lineAmount: 65000, lineLabel: "Toward $65k", dropAt: nil, dropWeek: nil, updatedAt: .now), medium: true))),
          ("sheet-pace-small", RefSetSize.small, AnyView(RefPaceSmallTile(g: money))),
+         ("buddy-small-thinking", RefSetSize.small, AnyView(BuddyTile(mood: .thinking, frame: 2))),
+         ("buddy-small-sleepy", RefSetSize.small, AnyView(BuddyTile(mood: .sleepy, frame: 3))),
+         ("buddy-medium-starstruck", RefSetSize.medium, AnyView(BuddyTile(mood: .starstruck, frame: 4, detail: "Nothing waits on you.", wide: true))),
+         ("buddy-medium-thinking", RefSetSize.medium, AnyView(BuddyTile(mood: .thinking, frame: 1, detail: "60 waiting on you. Tap the tile to see them.", wide: true))),
          ("reading-small", RefSetSize.small, AnyView(RefReadingTile(g: CourseGlance(unit: 2, unitTitle: "Prepared for Luxury", next: "The first truth, read slowly", reading: true, done: 43, total: 96, updatedAt: .now)))),
          ("reading-medium", RefSetSize.medium, AnyView(RefReadingTile(g: CourseGlance(unit: 2, unitTitle: "Prepared for Luxury", next: "Lesson 3", reading: false, done: 43, total: 96, updatedAt: .now), wide: true))),
          ("reading-small-empty", RefSetSize.small, AnyView(RefReadingTile(g: nil))),
