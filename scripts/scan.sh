@@ -18,7 +18,8 @@ check() { # label, pattern, then any extra paths to leave out
   fi
 }
 # placeholders are not addresses: example.com (reserved for examples) and the your@email.com hint in a field (11-13)
-ALLOW='@example\.(com|org|net)|your@email\.com' check "email address"            '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' ':!*OFL.txt' ':!*LICENSE*'
+# his ruling 12-07: one historical test line of made-up addresses (commit 43a8be1), matched whole; the code no longer holds it
+ALLOW='@example\.(com|org|net)|your@email\.com|^[0-9]+:\+ +for bad in \["a@b\.com\?bcc=x@y\.com", "a@b\.com,x@y\.com", "a@b\.com%0Abcc:x", "nobody", "a b@c\.com"\] \{$' check "email address"            '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' ':!*OFL.txt' ':!*LICENSE*'
 check "tailnet hostname"         '\.ts\.net'
 check "tailscale address"        '(^|[^0-9])100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+'
 ALLOW='pub-4420dc4349624d6bbed7eb9555f42661\.r2\.dev' check "long hex (key or token)"  '[0-9a-fA-F]{32,}'   # the public archive bucket, his ruling 11-15
