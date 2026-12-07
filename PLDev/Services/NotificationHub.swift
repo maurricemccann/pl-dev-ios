@@ -10,8 +10,8 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate, @unchec
     static let generalType = "general"   // the per-type switch used by a notice with no category
     /// Notification buttons: action id → what it does. Sections fill it when they declare their categories.
     @MainActor static var actions: [String: @MainActor () async -> Void] = [:]
-    /// Notification buttons that carry typed text (a reply): action id → what it does with the words.
-    @MainActor static var textActions: [String: @MainActor (String) async -> Void] = [:]
+    /// Notification buttons that carry typed text (a reply): action id → what it does with the words and the notice's link.
+    @MainActor static var textActions: [String: @MainActor (String, DeepLink?) async -> Void] = [:]
     /// Notification buttons that act on the notice's own item: action id → what it does, given the notice's id.
     @MainActor static var itemActions: [String: @MainActor (String) async -> Void] = [:]
 
@@ -77,7 +77,9 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate, @unchec
         let typed = (response as? UNTextInputNotificationResponse)?.userText
         let noticeID = response.notification.request.identifier
         Task { @MainActor in
-            if let typed, let run = Self.textActions[action] { await run(typed); completionHandler(); return }   // a reply: send the words
+            if let typed, let run = Self.textActions[action] {   // a reply: keep the words as a draft
+                await run(typed, link.flatMap { URL(string: $0) }.flatMap { DeepLink(url: $0) }); completionHandler(); return
+            }
             if let run = Self.actions[action] { await run(); completionHandler(); return }   // a button: act, do not open
             if let run = Self.itemActions[action] { await run(noticeID); completionHandler(); return }   // a button on one item
             if let link, let url = URL(string: link), let target = DeepLink(url: url) {

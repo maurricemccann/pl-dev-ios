@@ -222,12 +222,21 @@ struct Kpi: View {
 
 // MARK: - Inbox (InboxPanel)
 
+/// The message a notice or a Reply button opens on: a member's email, or a support message's id.
+struct ReplyTarget: Identifiable, Hashable {
+    let id: String
+    let title: String
+    /// Where the unsent reply is kept on the phone. No dots in the key: @AppStorage does not see outside changes to a dotted key.
+    static func draftKey(_ id: String) -> String { "pldevReply_" + (id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id) }
+}
+
 struct InboxView: View {
     let model: AppModel
     struct Thread: Decodable, Identifiable { let email: String; let handle: String?; let last_body: String?; let last_at: String?; let unread: Int?; var id: String { email } }
     struct Out: Decodable { let threads: [Thread]? }
 
     var body: some View {
+        @Bindable var state = HouseSection.state
         Loaded(load: { try await Console.get("api/dm/threads", Out.self, model: model).threads ?? [] }) { threads, _ in
             List {
                 if threads.isEmpty { ContentUnavailableView("No messages", systemImage: "bubble.left.and.bubble.right", description: Text("When a member writes to you, it shows here.")) }
@@ -243,6 +252,7 @@ struct InboxView: View {
             }
         }
         .navigationTitle("Inbox")
+        .navigationDestination(item: $state.dmReply) { DMThreadView(model: model, email: $0.id, title: $0.title).id($0.id) }
     }
 }
 
@@ -253,9 +263,14 @@ struct DMThreadView: View {
     struct Msg: Decodable, Identifiable { let id: String; let sender: String; let body: String; let createdAt: String? }
     struct Out: Decodable { let messages: [Msg]? }
     @State private var messages: [Msg] = []
-    @State private var draft = ""
+    @AppStorage private var draft: String   // kept on the phone until it is sent
     @State private var result: String?
     @State private var sending = false
+
+    init(model: AppModel, email: String, title: String) {
+        self.model = model; self.email = email; self.title = title
+        _draft = AppStorage(wrappedValue: "", ReplyTarget.draftKey(email))
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -297,7 +312,7 @@ struct DMThreadView: View {
     private func send() async {
         sending = true; defer { sending = false }
         do { try await Console.post("api/dm/send", ["email": email, "body": draft.trimmingCharacters(in: .whitespacesAndNewlines)], model: model); draft = ""; result = nil; await load() }
-        catch { result = "Not sent. \(error.localizedDescription)" }
+        catch { result = "Not sent. Your reply is kept. \(error.localizedDescription)" }
     }
 }
 
@@ -312,6 +327,7 @@ struct SupportView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        @Bindable var state = HouseSection.state
         List {
             if let r = result { ResultLine(text: r) }
             if loaded && rows.isEmpty { ContentUnavailableView("No messages", systemImage: "lifepreserver", description: Text("The contact form is quiet.")) }
@@ -337,6 +353,12 @@ struct SupportView: View {
                         Ago(text: m.created_at)
                     }
                     .font(Font.pl(.caption)).foregroundStyle(.secondary)
+                    if m.email != nil {
+                        Button { state.supportReply = ReplyTarget(id: m.id, title: m.name ?? m.email ?? "Reply") } label: {
+                            Label("Reply", systemImage: "arrowshape.turn.up.left").frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                    }
                 }
                 .swipeActions {
                     Button(m.status == "resolved" ? "Reopen" : "Resolve") { Task { await toggle(m) } }.tint(m.status == "resolved" ? PLTone.house : .green)
@@ -344,6 +366,7 @@ struct SupportView: View {
             }
         }
         .navigationTitle("Support")
+        .navigationDestination(item: $state.supportReply) { to in SupportReplyView(id: to.id, message: rows.first { $0.id == to.id }).id(to.id) }
         .task { await load() }
         .refreshable { await load() }
     }
@@ -355,8 +378,47 @@ struct SupportView: View {
 
     private func toggle(_ m: Message) async {
         let to = m.status == "resolved" ? "new" : "resolved"
-        do { try await Console.post("api/pldev/x/contact", ["id": m.id, "status": to], model: model); await load() }
+        do { try await Console.post("api/pldev/x/contact", ["id": m.id, "status": to], model: model)
+            if to == "resolved" { UserDefaults.standard.removeObject(forKey: ReplyTarget.draftKey(m.id)) }   // answered: the draft has done its job
+            await load() }
         catch { result = "Not saved. \(error.localizedDescription)" }
+    }
+}
+
+/// A support reply is written here and sent from Mail: the house has no route that emails a customer.
+struct SupportReplyView: View {
+    let id: String
+    let message: SupportView.Message?   // nil while the list is loading, or offline
+    @AppStorage private var draft: String
+    @State private var result: String?
+    @Environment(\.openURL) private var openURL
+
+    init(id: String, message: SupportView.Message?) {
+        self.id = id; self.message = message
+        _draft = AppStorage(wrappedValue: "", ReplyTarget.draftKey(id))
+    }
+
+    private var mail: URL? {
+        message?.email.flatMap { MailLink.url(to: $0, subject: "Re: your message to Psyched Luxuries", body: draft.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if let m = message { Text(m.message ?? ""); Text(m.email ?? "No email on this message.").font(Font.pl(.caption)).foregroundStyle(.secondary) }
+                else { Text("The message has not loaded. Your reply is kept here; go back and pull to try again.").foregroundStyle(.secondary) }
+            }
+            Section {
+                TextField("Your reply", text: $draft, axis: .vertical).lineLimit(5...14)
+            }
+            Section {
+                Button { if let mail { openURL(mail) { if !$0 { result = "Mail did not open. Your reply is kept." } } } } label: { Label("Open in Mail", systemImage: "envelope").frame(minHeight: 44) }
+                    .disabled(mail == nil || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let r = result { ResultLine(text: r) }
+            } footer: { Text("Nothing is sent until you press Send in Mail.") }
+        }
+        .navigationTitle(message?.name ?? "Reply")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -36,30 +36,27 @@ import UserNotifications
 
     static func categories() -> Set<UNNotificationCategory> {
         registerActions()
-        let reply = UNTextInputNotificationAction(identifier: "apple.dm.reply", title: "Reply", options: [.authenticationRequired],
+        let reply = UNTextInputNotificationAction(identifier: "apple.reply", title: "Reply", options: [.foreground],   // opens the app on the message; nothing sends from here (his ruling 12-06)
                                                   icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
-                                                  textInputButtonTitle: "Send", textInputPlaceholder: "Your reply")
+                                                  textInputButtonTitle: "Draft", textInputPlaceholder: "Your reply, sent only in the app")
         let resolve = UNNotificationAction(identifier: "apple.support.resolve", title: "Mark resolved", options: [.authenticationRequired],
                                            icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
         let again = UNNotificationAction(identifier: "apple.stack.run", title: "Run the check again", options: [],
                                          icon: UNNotificationActionIcon(systemImageName: "arrow.clockwise"))
         func plain(_ id: String) -> UNNotificationCategory { UNNotificationCategory(identifier: id, actions: [], intentIdentifiers: []) }
         return [UNNotificationCategory(identifier: "apple.dm", actions: [reply], intentIdentifiers: []),
-                UNNotificationCategory(identifier: "apple.support", actions: [resolve], intentIdentifiers: []),
+                UNNotificationCategory(identifier: "apple.support", actions: [reply, resolve], intentIdentifiers: []),
                 UNNotificationCategory(identifier: "apple.stack", actions: [again], intentIdentifiers: []),
                 plain("apple.order"), plain("apple.drop"), plain("apple.comments"), plain("apple.reports"),
                 plain("apple.pc"), plain("apple.curate"), plain("composer")]
     }
 
     private static func registerActions() {
-        NotificationHub.textActions["apple.dm.reply"] = { text in
-            let model = AppModel.shared
-            await model.restoreIfNeeded()
+        NotificationHub.textActions["apple.reply"] = { text, link in
+            guard let link, case .section(_, _, let query) = link else { return }
             let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let email = d.string(forKey: "pldev.apple.dm.email"), !body.isEmpty else { return }
-            let said: String
-            if (try? await Console.post("api/dm/send", ["email": email, "body": body], model: model)) != nil { said = "Sent." } else { said = "Not sent. Open PLOS and try again." }
-            _ = await NotificationHub.shared.post(id: "apple.dm.sent", title: said, body: body, category: nil, link: nil)
+            if let id = query["reply"], !body.isEmpty { d.set(body, forKey: ReplyTarget.draftKey(id)) }
+            AppModel.shared.open(link)
         }
         NotificationHub.actions["apple.support.resolve"] = {
             let model = AppModel.shared
@@ -121,16 +118,15 @@ import UserNotifications
                 let open = contact.filter { $0.status != "resolved" }
                 if let n = rose("support", now: open.count), n > 0 {
                     if let newest = open.first?.id { d.set(newest, forKey: "pldev.apple.support.id") }
-                    out.append(notice("apple.support", "Support mail", n == 1 ? "A message needs an answer." : "\(n) new messages need an answer.", room: "support"))
+                    out.append(notice("apple.support", "Support mail", n == 1 ? "A message needs an answer." : "\(n) new messages need an answer.", room: "support", query: open.first?.id.map { ["reply": $0] } ?? [:]))
                 }
             }
             if let threads {
                 let unread = (threads.threads ?? []).reduce(0) { $0 + ($1.unread ?? 0) }
                 if let n = rose("dm", now: unread), n > 0 {
                     let top = (threads.threads ?? []).first { ($0.unread ?? 0) > 0 }
-                    if let e = top?.email { d.set(e, forKey: "pldev.apple.dm.email") }
                     let who = top?.handle ?? "a member"
-                    out.append(notice("apple.dm", "Message from \(who)", n == 1 ? "One new message in your inbox." : "\(n) new messages in your inbox.", room: "inbox"))
+                    out.append(notice("apple.dm", "Message from \(who)", n == 1 ? "One new message in your inbox." : "\(n) new messages in your inbox.", room: "inbox", query: top?.email.map { ["reply": $0, "who": top?.handle ?? $0] } ?? [:]))
                 }
             }
             if let count = cost?.orderCountAllTime, let n = rose("orders", now: count), n > 0 {
@@ -206,9 +202,9 @@ import UserNotifications
         return max(0, now - prev)
     }
 
-    private static func notice(_ type: String, _ title: String, _ body: String, room: String?, tab: String? = nil, section: String = "house") -> LocalNotice {
+    private static func notice(_ type: String, _ title: String, _ body: String, room: String?, tab: String? = nil, section: String = "house", query: [String: String] = [:]) -> LocalNotice {
         LocalNotice(id: type, title: title, body: body, category: type,
-                    link: .section(id: section, path: [room].compactMap { $0 }, query: [:]))
+                    link: .section(id: section, path: [room].compactMap { $0 }, query: query))
     }
 
     private static func readPC(model: AppModel) async -> PC? {

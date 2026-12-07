@@ -39,9 +39,14 @@ import UserNotifications
         return [UNNotificationCategory(identifier: "drafts", actions: [approve], intentIdentifiers: [])]
     }
     static func handle(link: DeepLink, model: AppModel) -> Bool {
-        if case .section(_, let path, _) = link, let first = path.first {
+        if case .section(_, let path, let query) = link, let first = path.first {
             if let tab = HouseModel.Tab(rawValue: first) { state.tab = tab; state.room = nil }   // a tab link lands on the tab, not on the room House was last left in
-            if let room = HouseRoom(rawValue: first) { state.room = room }
+            if let room = HouseRoom(rawValue: first) {
+                state.room = room
+                let to = query["reply"].map { ReplyTarget(id: $0, title: query["who"] ?? $0) }   // a mail notice opens on its own message
+                state.dmReply = room == .inbox ? to : nil
+                state.supportReply = room == .support ? to : nil
+            }
         }
         return true
     }
@@ -94,6 +99,8 @@ import UserNotifications
 
     var tab: Tab = .founder
     var room: HouseRoom?
+    var dmReply: ReplyTarget?
+    var supportReply: ReplyTarget?
     var live = false
     var stats: DraftStats?
     var walls: Declarations?
