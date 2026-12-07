@@ -11,7 +11,7 @@ final class MailLinkTests: XCTestCase {
     }
 
     func testAnAddressCannotAddPeopleOrFields() {
-        for bad in ["a@b.com?bcc=x@y.com", "a@b.com,x@y.com", "a@b.com%0Abcc:x", "nobody", "a b@c.com"] {
+        for bad in ["a@example.com?bcc=x@example.org", "a@example.com,x@example.org", "a@example.com%0Abcc:x", "nobody", "a b@example.com"] {
             XCTAssertNil(MailLink.url(to: bad, subject: "s", body: "b"), bad)
         }
     }
