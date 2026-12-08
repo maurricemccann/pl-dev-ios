@@ -40,6 +40,12 @@ import UIKit
         model = e
         armature = e.findEntity(named: "Armature"); bind = armature?.orientation(relativeTo: fit) ?? bind
         skin = Self.firstSkinned(e); hipsBind = skin?.jointTransforms.first?.rotation ?? hipsBind
+        await learn(clips.prefix(1), model: e)
+        play(.idle)
+        Task { [weak self] in await self?.learn(clips.dropFirst(), model: e) }   // the other moves arrive while the first place loads (they held the start up about 5 s)
+    }
+
+    private func learn(_ clips: ArraySlice<(Pose, String)>, model e: Entity) async {
         for (pose, name) in clips {
             if let u = await ModelStore.fetch("clip-\(name)"), let ce = await PLWLog.entity(contentsOf: u), let a = ce.availableAnimations.first {
                 anims[pose] = a
@@ -47,7 +53,6 @@ import UIKit
             }
         }
         PLWLog.note("hero moves: \(fitted.count) of \(anims.count) re-fitted onto his rig by RealityKit\(fitted.count == anims.count ? "" : "; the rest play with the holder correction")")
-        play(.idle)
     }
 
     /// The clip for this frame: in the air the jump; touching down after 0.35 s of air, the landing; stopping within 0.5 s of a run,

@@ -37,7 +37,7 @@ import simd
             "exit": Transform(translation: [0, 0, -(Tune.caveR + Tune.tunnelLen)]),                              // south tunnel end, faces -Z (out)
             "entry": Transform(rotation: simd_quatf(angle: .pi, axis: [0, 1, 0]), translation: [0, 0, Tune.caveR + Tune.tunnelLen]),   // north tunnel end, faces +Z (out)
         ]
-        route = [[0, 0, 16], [0, 0, 11], [6, 0, 9], [9.5, 0, 2], [9.5, 0, -8], [4, 0, -16], [0, 0, -24], [0, 0, -(Tune.caveR + Tune.tunnelLen)]]
+        route = [[0, 0, 16], [0, 0, 11.2], [2.5, 0, 13.2], [9.5, 0, 9.5], [13, 0, 2], [12, 0, -7], [6, 0, -14.5], [0, 0, -24], [0, 0, -(Tune.caveR + Tune.tunnelLen)]]
         let ramp = Self.rampPoint(0.97)
         glyphs = [
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 0), glyph: .glyphGuy, position: [-8.3, 1.3, -5.5]),
@@ -176,8 +176,8 @@ import simd
             sockets.merge(.sweep((0...40).map { k in let t = Float(k) / 40 * 2 * .pi; return [foot.x + sin(t) * 1.05, 0.93, foot.z + cos(t) * 1.05] }, section: P1Mesh.circle(8), scale: { _ in [0.11, 0.11] }, metres: 1))
         }
         try add(bands, mats.polished, name: "buttresses")
-        guard let sockRes = sockets.resource() else { throw P1Materials.Failure.missing("sockets") }
-        try add(sockets, mats.cream, shape: try await ShapeResource.generateConvex(from: sockRes), name: "sockets")
+        // a true mesh shape: a convex hull of the whole ring was one invisible block over the floor and the well (his play log 12-08)
+        try add(sockets, mats.cream, shape: try await staticShape(sockets), name: "sockets")
 
         // gold inlaid into the floor, round the well and sweeping out (the reference painting)
         var inlay = P1Mesh()

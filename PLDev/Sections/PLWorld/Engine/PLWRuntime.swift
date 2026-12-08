@@ -66,6 +66,7 @@ import simd
     @ObservationIgnored private var jumpRising = false              // a jump he made is still going up; letting go cuts it short
     @ObservationIgnored private var airLock: Float = 0
     @ObservationIgnored private var wasGrounded = true
+    @ObservationIgnored private var hitTimes: [String: ContinuousClock.Instant] = [:]
     @ObservationIgnored private var lastHit = ""            // step 1.7: the last solid thing he touched, so each new one is logged once
     @ObservationIgnored private var coasting: Float = 0      // seconds he has kept moving with the stick let go
     @ObservationIgnored private var facing: Float = 0
@@ -452,8 +453,10 @@ import simd
         let n = c.hitNormal, kind = n.y > 0.7 ? "floor" : n.y < -0.5 ? "ceiling" : "wall"
         let name = c.hitEntity.name.isEmpty ? "unnamed" : c.hitEntity.name
         let key = kind + " " + name
-        guard key != lastHit else { return }
         lastHit = key
+        let now = ContinuousClock.now
+        if let t = hitTimes[key], now - t < .seconds(2) { return }   // floor and wall alternate every frame against a wall: 500 lines in 3 s
+        hitTimes[key] = now
         PLWLog.note(String(format: "hit %@ at %.1f %.1f %.1f, normal y %.2f", key, c.hitPosition.x, c.hitPosition.y, c.hitPosition.z, n.y))
     }
 
