@@ -86,8 +86,8 @@ struct PLWControls: View {
                 }
                 ZStack(alignment: .bottomTrailing) {
                     Color.clear
-                    button("JUMP", size: 60) { input.jump($0) }.padding(.trailing, 26).padding(.bottom, 34)
-                    button("ACT", size: 52) { input.act($0) }.padding(.trailing, 26 + 60 + 22).padding(.bottom, 34 + 34)
+                    button("JUMP", size: 66) { input.jump($0) }.padding(.trailing, 26).padding(.bottom, 34)
+                    button("ACT", size: 58) { input.act($0) }.padding(.trailing, 26 + 66 + 20).padding(.bottom, 34 + 34)
                 }
             }
             .coordinateSpace(name: "plwpad")
@@ -103,7 +103,12 @@ private struct PLWHoldButton: View {
     let label: String, size: CGFloat, set: (Bool) -> Void
     @State private var down = false
     var body: some View {
-        Text(label).font(.system(size: 13, weight: .bold)).tracking(0.8).foregroundStyle(.white)
+        // his own glyph in house gold above the word (S366, the Louis the Game study: controls wear the brand): JUMP is Glyph Guy, ACT is Love Yourself
+        VStack(spacing: 1) {
+            PLIcon.symbol(label == "JUMP" ? "glyph-guy" : "love-yourself").renderingMode(.template).resizable().scaledToFit().frame(height: size * 0.36)
+                .foregroundStyle(Color(red: 0.84, green: 0.70, blue: 0.30))
+            Text(label).font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(.white)
+        }
             .frame(width: size, height: size)
             // white on 58% black reads at 4.5:1 or better over any ground, the cream road included; the press glows past the thumb
             .background(Circle().fill(.black.opacity(down ? 0.8 : 0.58))).overlay(Circle().strokeBorder(.white.opacity(down ? 1 : 0.85), lineWidth: down ? 3 : 1.5))
