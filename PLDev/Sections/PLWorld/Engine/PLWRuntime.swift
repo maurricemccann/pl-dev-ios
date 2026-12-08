@@ -24,6 +24,8 @@ import simd
     private(set) var botReport = ""
     private(set) var paused = false
     private(set) var look: PLWHeroLook = .gold
+    @ObservationIgnored private var skipped = false
+    func skipEnding() { skipped = true }
     func wear(_ l: PLWHeroLook) { look = l; figure.wear(l); store.commit { $0.look = l.rawValue } }
     func pause() { paused = true; input.reset(); sound.hush(true) }
     func resume() { paused = false; sound.enter(current); sound.hush(false) }
@@ -180,13 +182,14 @@ import simd
         travelling = true; ready = false; paused = false; caption = nil; input.reset()
         ending = area == .hub && store.save.completed.contains(.p11) && !store.save.marks.contains("ended")
         if ending { store.commit { $0.marks.insert("ended") } }
+        skipped = false
         card = area
         let from = ContinuousClock.now
         try? await Task.sleep(for: .milliseconds(450))                   // the card is up before the room goes
         await enter(area, port: port)
         PLWLog.note("arrived \(area) at \(port): room \(room != nil), ready \(ready), \((ContinuousClock.now - from).components.seconds) s, \(frames) frames so far")
-        let least: Duration = bot != nil ? .zero : ending ? .seconds(6) : .milliseconds(1800), spent = ContinuousClock.now - from
-        if spent < least { try? await Task.sleep(for: least - spent) }
+        let least: Duration = bot != nil ? .zero : ending ? .seconds(PLWBook.endingTime) : .milliseconds(1800)
+        while ContinuousClock.now - from < least, !skipped, !stopped { try? await Task.sleep(for: .milliseconds(100)) }
         card = nil; ending = false; travelling = false
     }
 

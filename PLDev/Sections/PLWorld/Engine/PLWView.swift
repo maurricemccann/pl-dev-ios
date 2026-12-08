@@ -25,7 +25,7 @@ struct PLWView: View {
             }
             PLWHud(runtime: rt, quiet: quiet)
             if let n = rt.notice { VStack { Text(n).font(.caption2).padding(.horizontal, 10).padding(.vertical, 5).background(.thinMaterial, in: Capsule()).padding(.top, 110); Spacer() } }
-            if let c = rt.card { PLWCard(area: c, ending: rt.ending).transition(.opacity) }
+            if let c = rt.card { Group { if rt.ending { PLWEnding { rt.skipEnding() } } else { PLWCard(area: c) } }.transition(.opacity) }
             if rt.paused { PLWPause(runtime: rt, leave: leave).transition(.opacity) }
         }
         .animation(.easeInOut(duration: 0.4), value: rt.card)
@@ -90,16 +90,13 @@ private struct PLWHud: View {
 /// The card between places: the page's colour, its number and its name.
 private struct PLWCard: View {
     let area: PLWArea
-    let ending: Bool
     var body: some View {
         ZStack {
             Color(uiColor: .world(area.hex)).ignoresSafeArea()
             Color.black.opacity(0.35).ignoresSafeArea()
             VStack(spacing: 12) {
-                if ending {
-                    Text("What persists in the mind becomes your reality.").font(.system(.title, design: .serif))
-                    Text("Watch this.").font(.system(.title3, design: .serif)).opacity(0.85)
-                } else {
+                if let p = area.page { PLWPlate(page: p).frame(maxHeight: 340) }
+                Group {
                     Text(area.chapter).font(.subheadline).tracking(2).opacity(0.85)
                     Text(area.title).font(.custom("MaurriceMccannPsychedHandw-Rg", size: 52))
                 }
@@ -132,6 +129,7 @@ private struct PLWPause: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                         ForEach(PLWArea.allCases, id: \.rawValue) { a in place(a, save) }
                     }
+                    PLWBookShelf(done: save.completed)
                     looks(save)
                     VStack(spacing: 10) {
                         slider("Walk", $tuning.walk, 3...10)

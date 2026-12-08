@@ -29,13 +29,19 @@ import simd
         }
     }
 
+    /// His next starred line, in a shuffled round.
+    func line() -> String? {
+        guard let l = lines.popLast() else { return nil }
+        lines.insert(l, at: 0); return l
+    }
+
     func step(_ at: SIMD3<Float>, dt: Float) -> [PLWCommand] {
         var out: [PLWCommand] = []
         let near = folk.indices.map { ($0, simd_distance(folk[$0].at, at)) }.min { $0.1 < $1.1 }
         if let t = talking, simd_distance(folk[t].at, at) > 2.6 { folk[t].figure.play(.dance); talking = nil }
         if talking == nil, let near, near.1 < 1.8 {
             talking = near.0; folk[near.0].figure.play(.idle)
-            if let l = lines.popLast() { lines.insert(l, at: 0); out.append(.caption(l)) }
+            if let l = line() { out.append(.caption(l)) }
         }
         for (i, p) in folk.enumerated() {
             let d = at - p.at, want = simd_quatf(angle: i == talking ? atan2(d.x, d.z) : p.home, axis: SIMD3<Float>(0, 1, 0))

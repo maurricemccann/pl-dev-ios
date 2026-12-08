@@ -325,7 +325,7 @@ import simd
             if t >= 3 {
                 phase = .done; orb.isEnabled = false
                 out += [.completeMoment(.p4), .roomFlag(.p4, "hidden"), .checkpoint(.p4, port: "grove")]
-                say("done", "The dream is safe in the dark.")
+                say("done", "The dream is safe in the dark. Keep going.")
             }
         } else if phase == .done && cameraOn {   // let the camera go over the next 1.5 s, then release it
             t += f.dt

@@ -158,7 +158,7 @@ import simd
             if t < 3.2 { out.append(.raiseDream(1)) } else if !liftEnded { liftEnded = true; out.append(.raiseDream(0)) }
             let w = PLWEKit.smooth(0, 0.8, t) * (1 - PLWEKit.smooth(3.8, 4.5, t))
             if w > 0.001 { out.append(.camera(position: sum + [-6, 3.2, 0], target: sum + [30, -6, 0], weight: w)) }   // behind him, his figure against the valley
-            if t >= 4.5, !done { done = true; out += [.roomFlag(.p9, "viewed"), .completeMoment(.p9)] }
+            if t >= 4.5, !done { done = true; out += [.roomFlag(.p9, "viewed"), .completeMoment(.p9), .caption("your dream + you = complete")] }
         }
         // The secret: ACT near the far face of the summit stone.
         let secretAt = sum + [-(Self.TOP + 0.17), 0.05, 0]

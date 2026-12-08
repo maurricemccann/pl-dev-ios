@@ -28,6 +28,7 @@ import simd
     private var spokes: [Int: Entity] = [:]
     private var loaded = false
     private var crowd: PLWCrowd?
+    private var run: PLWMarbleRun?, home: ModelEntity?
 
     init() {
         root.name = "plw.hub"
@@ -61,15 +62,23 @@ import simd
         gallery()
         let c = PLWCrowd(); crowd = c; root.addChild(c.root)
         Task { await c.load() }
+        let m = PLWMarbleRun(); run = m; m.root.position = PLWMath.world(37, 165); root.addChild(m.root)
+        await m.build()
+        let dream = ModelEntity(mesh: .generateSphere(radius: 0.5), materials: [await PLWDreamLook.material()])     // home, over the Heart, once it is embraced
+        dream.position.y = 8.6; dream.isEnabled = false; root.addChild(dream); home = dream
     }
 
     func restore(_ save: PLWSave) {
+        home?.isEnabled = save.completed.contains(.p11)
         for (p, e) in spokes { e.isEnabled = !PLWGating.enforced || p == 1 || save.reached.contains(PLWArea(rawValue: p) ?? .p1) }
     }
 
     func step(_ frame: PLWFrame) -> [PLWCommand] {
         heart?.transform.rotation = simd_quatf(angle: frame.dt * 0.25, axis: SIMD3<Float>(0, 1, 0)) * (heart?.transform.rotation ?? simd_quatf())   // slow turn
-        return crowd?.step(frame.position, dt: frame.dt) ?? []
+        home?.orientation = simd_quatf(angle: frame.dt * 0.4, axis: SIMD3<Float>(0, 1, 0)) * (home?.orientation ?? simd_quatf())
+        var out = crowd?.step(frame.position, dt: frame.dt) ?? []
+        if let run { out += run.step(frame.position - run.root.position, act: frame.actPressed, dt: frame.dt) { crowd?.line() } }
+        return out
     }
 
     func receive(_ event: PLWTriggerEvent) -> [PLWCommand] {
@@ -83,7 +92,7 @@ import simd
 
     func unload() {
         root.children.removeAll()
-        crowd?.root.removeFromParent(); crowd = nil; heart = nil; spokes = [:]; loaded = false
+        crowd?.root.removeFromParent(); crowd = nil; run = nil; home = nil; heart = nil; spokes = [:]; loaded = false
     }
 
     // MARK: build
