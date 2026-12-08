@@ -13,7 +13,7 @@ struct PLWHome: View {
         let launch = PLWLaunch.shared
         return Group {
             if let play = launch.play, let ls = launch.store {
-                PLWView(store: ls, quiet: !play.hud, bot: play.bot) { launch.apply(["home"]) }.id(launch.stamp)
+                PLWView(store: ls, quiet: !play.hud, bot: play.bot, feel: play.feel) { launch.apply(["home"]) }.id(launch.stamp)
             } else if let store, playing {
                 PLWView(store: store) { playing = false }
             } else if let store {

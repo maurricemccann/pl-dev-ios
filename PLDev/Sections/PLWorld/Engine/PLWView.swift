@@ -9,9 +9,9 @@ struct PLWView: View {
     @State private var runtime: PLWRuntime
     @Environment(\.scenePhase) private var phase
 
-    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false, leave: @escaping () -> Void) {
+    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false, feel: Bool = false, leave: @escaping () -> Void) {
         self.store = store; self.quiet = quiet; self.leave = leave
-        _runtime = State(initialValue: PLWRuntime(store: store, quiet: quiet, bot: bot))
+        _runtime = State(initialValue: PLWRuntime(store: store, quiet: quiet, bot: bot, feel: feel))
         if ProcessInfo.processInfo.arguments.contains("-simLink") { PLWTuning.shared.debug = true }   // screenshot runs show the counter so a blank frame says why
     }
 

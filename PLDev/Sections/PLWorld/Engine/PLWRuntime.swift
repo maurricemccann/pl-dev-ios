@@ -107,7 +107,8 @@ import simd
     /// `quiet`: no captions or hints (screenshots). `bot`: the game plays itself, page by page, and reports (PLWBot).
     let quiet: Bool
     @ObservationIgnored private var bot: PLWBot?
-    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false) { self.store = store; self.quiet = quiet; self.bot = bot ? PLWBot() : nil; card = store.save.checkpointArea; current = store.save.checkpointArea }
+    @ObservationIgnored private var feel: PLWFeel?     // the feel probe (S367): scripted inputs, measured numbers in Documents/plw-feel.txt
+    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false, feel: Bool = false) { self.store = store; self.quiet = quiet; self.bot = bot ? PLWBot() : nil; self.feel = feel ? PLWFeel() : nil; card = store.save.checkpointArea; current = store.save.checkpointArea }
 
     // MARK: start, enter, stop
 
@@ -344,6 +345,12 @@ import simd
             s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld
             if bot.report != botReport { botReport = bot.report }
             if let skip = bot.giveUp { travel(to: skip); return }
+        }
+        if let feel {
+            let o = feel.step(dt: dt, speed: simd_length(SIMD2(vel.x, vel.z)), y: player.position.y, grounded: wasGrounded,
+                              gap: simd_distance(engine.camera.position(relativeTo: nil), player.position))
+            if o.reset { vel = .zero; place(at: "start"); camera.snap(); return }
+            s.move = o.move; s.jumpPressed = o.jump; s.jumpHeld = o.held
         }
         camera.yaw += s.lookYaw; camera.pitch += s.lookPitch
         lookIdle = s.lookYaw != 0 || s.lookPitch != 0 ? 0 : lookIdle + rawDt
