@@ -31,8 +31,8 @@ struct PLWHome: View {
             Text("PL World").font(.custom("MaurriceMccannPsychedHandw-Rg", size: 52)).foregroundStyle(PLG.gold)
             Text("Choose who walks.").font(.callout).foregroundStyle(.white.opacity(0.65))
             HStack(spacing: 18) {
-                card(.glyphGuy, "GlyphGuy", sprite: "town-him-walk")
-                card(.glyphGirl, "GlyphGirl", sprite: "town-her-walk")
+                card(.glyphGuy, "GlyphGuy")
+                card(.glyphGirl, "GlyphGirl")
             }
             Button {
                 store.commit { $0.hero = hero }
@@ -55,12 +55,12 @@ struct PLWHome: View {
         } message: { Text("Your pages and glyphs in PL World are cleared.") }
     }
 
-    private func card(_ h: PLWHero, _ name: String, sprite: String) -> some View {
+    private func card(_ h: PLWHero, _ name: String) -> some View {
         let here = PLWHeroFigure.available(h), on = hero == h
         return Button { if here { hero = h } } label: {
             VStack(spacing: 8) {
                 Group {
-                    if let img = Self.sprite(sprite) { Image(uiImage: img).resizable().scaledToFit() } else { Color.clear }
+                    if here { PLWHeroPreview(hero: h) } else { Color.clear }   // the real gold hero, not the Town sprite sheet
                 }
                 .frame(width: 120, height: 150)
                 Text(name).font(.subheadline.weight(.medium))
@@ -74,12 +74,22 @@ struct PLWHome: View {
         .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private static func sprite(_ name: String) -> UIImage? {
-        let b = Bundle.main
-        let url = b.url(forResource: name, withExtension: "png") ?? b.url(forResource: name, withExtension: "png", subdirectory: "Models")
-            ?? b.url(forResource: name, withExtension: "png", subdirectory: "Models/Clips")
-        guard let img = url.flatMap({ UIImage(contentsOfFile: $0.path) }), let cg = img.cgImage else { return nil }
-        let w = cg.width / 12, h = cg.height / 4 // sheet is 12 columns by 4 rows; first frame is the front pose
-        return cg.cropping(to: CGRect(x: 0, y: 0, width: w, height: h)).map { UIImage(cgImage: $0) }
+}
+
+/// A small live view of the hero in house gold, standing idle, for the pick card (the same engine the game uses).
+private struct PLWHeroPreview: View {
+    let hero: PLWHero
+    @State private var engine = WorldEngine(fov: 30)
+    var body: some View {
+        WorldView(engine: engine, background: .black) { e in
+            let fig = PLWHeroFigure()
+            await fig.load(hero, height: 1.7, clips: [(.idle, "idle")])
+            fig.root.position = [0, -0.85, 0]; e.add(fig.root)
+            e.add(WorldLight.directional(3000, from: [1, 2, 3]))
+            e.camera.position = [0, 0, 4.2]
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .allowsHitTesting(false)   // the card is the button; the 3D view must not eat the tap
+        .accessibilityHidden(true)
     }
 }
