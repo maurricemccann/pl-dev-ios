@@ -9,7 +9,7 @@ import simd
 
     var yaw: Float = 0
     var pitch: Float = -0.14                 // view pitch: negative looks down at him from a little above
-    var distance: Float = 4.0
+    var distance: Float = 5.0
     var firstPerson = false { didSet { if firstPerson != oldValue { pitch = firstPerson ? 0 : -0.14 } } }
     var lean: Lean?
     private var follow: SIMD3<Float>?           // the eased point the camera orbits; position and aim both hang off it, so nothing swings
