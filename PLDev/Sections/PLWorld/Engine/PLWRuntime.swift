@@ -83,7 +83,7 @@ import simd
 
     /// `quiet`: no captions or hints (screenshots). `bot`: the game plays itself, page by page, and reports (PLWBot).
     let quiet: Bool
-    @ObservationIgnored private let bot: PLWBot?
+    @ObservationIgnored private var bot: PLWBot?
     init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false) { self.store = store; self.quiet = quiet; self.bot = bot ? PLWBot() : nil; card = store.save.checkpointArea; current = store.save.checkpointArea }
 
     // MARK: start, enter, stop
@@ -119,13 +119,16 @@ import simd
         engine.add(guide)
         tints.tile = await PLWTintBook.loadTile()
         engine.onFrame = { [weak self] dt in self?.frames += 1; self?.frame(dt) }
-        if let bot {
-            Task { [weak self] in
-                while let self, !self.stopped { bot.beat(frames: self.frames, ready: self.ready); try? await Task.sleep(for: .seconds(20)) }
-            }
-        }
+        if let bot { watch(bot) }
         await arrive(store.save.checkpointArea, port: store.save.checkpointPort)
         eyes.start(engine: engine) { [weak self] cmd, arg in await self?.inspect(cmd, arg) ?? (false, "gone") }
+    }
+
+    /// The bot's heartbeat: a line every 20 s whether or not frames run, so a frozen view shows in its report.
+    private func watch(_ b: PLWBot) {
+        Task { [weak self] in
+            while let self, !self.stopped, self.bot === b { b.beat(frames: self.frames, ready: self.ready); try? await Task.sleep(for: .seconds(20)) }
+        }
     }
 
     func stop() {
@@ -172,6 +175,7 @@ import simd
         let from = ContinuousClock.now
         try? await Task.sleep(for: .milliseconds(450))                   // the card is up before the room goes
         await enter(area, port: port)
+        PLWLog.note("arrived \(area) at \(port): room \(room != nil), ready \(ready), \((ContinuousClock.now - from).components.seconds) s, \(frames) frames so far")
         let least: Duration = bot != nil ? .zero : ending ? .seconds(6) : .milliseconds(1800), spent = ContinuousClock.now - from
         if spent < least { try? await Task.sleep(for: least - spent) }
         card = nil; ending = false; travelling = false
@@ -440,6 +444,7 @@ import simd
                     if let p = a.page { $0.unlocks.insert("page\(p)"); $0.reached.insert(PLWArea(rawValue: p + 1) ?? .hub) }
                 }
                 applyLook(); PLHaptics.keep(); PracticeSound.play(.done)
+                PLWLog.note("moment done \(a), \(store.save.completed.count) of 11")
             case .collect(let k):
                 guard room.glyphs.contains(where: { $0.key == k }), !store.save.glyphs.contains(k) else { continue }
                 store.commit { $0.glyphs.insert(k) }
@@ -567,10 +572,14 @@ extension PLWRuntime {
             }
             walkTree(r.root, 0)
             return (true, String(lines.joined(separator: "\n").prefix(29_000)))
+        case "bot":                                      // bot on | off: the game plays itself from here; bot alone: its report
+            if w.first == "on" { let b = PLWBot(); bot = b; paused = false; b.entered(current); watch(b); return (true, "bot on in \(current)") }
+            if w.first == "off" { bot = nil; input.reset(); return (true, "bot off") }
+            return (true, String(PLWBot.log.suffix(6000)))
         case "log":
             return (true, String(AppModel.shared.debug.lines.prefix(80).joined(separator: "\n").prefix(29_000)))
         default:
-            return (false, "unknown command \(cmd); known: shot state rooms ports go walk jump act look tune panel hero tree log")
+            return (false, "unknown command \(cmd); known: shot state rooms ports go walk jump act look tune panel hero tree bot log")
         }
     }
 }

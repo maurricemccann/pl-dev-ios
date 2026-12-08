@@ -9,7 +9,9 @@ import UIKit
     private(set) var jump = false, jumpHeld = false, actEdge = false
     private(set) var giveUp: PLWArea?
     private var area: PLWArea?, clock: Float = 0, held: Float = 0, stuck: Float = 0, mark = SIMD3<Float>.zero, wasDone = false
-    private let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("plw-bot.txt")
+    private static let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("plw-bot.txt")
+    private var file: URL { Self.file }
+    static var log: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
     private func say(_ line: String) {
         report = line
