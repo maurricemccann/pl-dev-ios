@@ -198,8 +198,8 @@ enum ThemeFeed {
         var healthPaths: [String: String]?
     }
 
-    /// Composer and PL World stay off Home unless the feed's `home.hidden` says otherwise (a list there replaces this one).
-    static let defaultHidden = ["composer", "plworld"]
+    /// Composer stays off Home (PL World is back on it, S366) unless the feed's `home.hidden` says otherwise (a list there replaces this one).
+    static let defaultHidden = ["composer"]
 
     /// The config's section order with the feed's laid over it: its order first, then any section it did not name (so a new
     /// section is never lost), minus the hidden ones.

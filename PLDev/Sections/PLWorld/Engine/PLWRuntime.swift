@@ -286,7 +286,7 @@ import simd
         if let bot {
             let here = world - SIMD3(0, tuning.capsuleHeight / 2, 0), g = goal(room)
             let there = g.map { simd_distance(SIMD2($0.at.x, $0.at.z), SIMD2(here.x, here.z)) < $0.goal.reach } ?? false
-            let (move, act) = bot.play(here, toward: lead(room, from: here, ahead: 2), arrived: there, done: store.save.completed.contains(current), dt: rawDt)
+            let (move, act) = bot.play(here, toward: lead(room, from: here, ahead: 2), arrived: there, done: store.save.completed.contains(current), dt: dt)
             if let yaw = move { camera.yaw = yaw; s.move = SIMD2(0, 0.78) }
             s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld
             if bot.report != botReport { botReport = bot.report }
