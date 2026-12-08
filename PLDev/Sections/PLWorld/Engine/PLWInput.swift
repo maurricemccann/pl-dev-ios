@@ -20,6 +20,7 @@ import simd
     func look(dx: CGFloat, dy: CGFloat) { let k = 0.0035 * PLWTuning.shared.look; lookYaw -= Float(dx) * k; lookPitch -= Float(dy) * k }
     func jump(_ on: Bool) { if on && !jumpDown { jumpEdge = true }; jumpDown = on }
     func tapJump() { jumpEdge = true }
+    func reset() { move = .zero; jumpDown = false; jumpEdge = false; actDown = false; actEdge = false; lookYaw = 0; lookPitch = 0 }
     func act(_ on: Bool) { if on && !actDown { actEdge = true }; actDown = on }
 
     func sample() -> Sample {

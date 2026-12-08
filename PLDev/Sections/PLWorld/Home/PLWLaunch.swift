@@ -2,10 +2,10 @@ import Foundation
 
 /// Deep links into PL World (for the screenshot run and for him): pldev://section/plworld/<arg>.
 /// home or pick: the title with the hero pick. hub, p1 ... p11: play there at once as GlyphGuy, no title, no hints. A second word girl: as GlyphGirl.
-/// hub then ring: the whole ring from above. With no link the title shows. Read by `PLWHome`.
+/// A second word bot: the game plays itself from there and reports. A second word hud: with the controls and the hints. With no link the title shows. Read by `PLWHome`.
 @MainActor @Observable final class PLWLaunch {
     static let shared = PLWLaunch()
-    struct Play: Equatable { var area: PLWArea; var hero: PLWHero; var ring: Bool }
+    struct Play: Equatable { var area: PLWArea; var hero: PLWHero; var bot: Bool; var hud: Bool }
     private(set) var play: Play?
     private(set) var store: PLWSaveStore?       // the throwaway save for the current link
     private(set) var stamp = 0                // bumps on every link so a repeat of the same link restarts the scene
@@ -16,7 +16,7 @@ import Foundation
         if first == "home" || first == "pick" { play = nil; store = nil; stamp += 1; return }
         let area: PLWArea? = first == "hub" ? .hub : first.hasPrefix("p") ? Int(first.dropFirst()).flatMap { PLWArea(rawValue: $0) }.flatMap { $0 == .hub ? nil : $0 } : nil
         guard let area else { return }          // unknown words are ignored
-        play = Play(area: area, hero: rest.contains("girl") ? .glyphGirl : .glyphGuy, ring: area == .hub && rest.contains("ring"))
+        play = Play(area: area, hero: rest.contains("girl") ? .glyphGirl : .glyphGuy, bot: rest.contains("bot"), hud: rest.contains("hud"))
         stamp += 1
         store = makeStore(for: play!)
     }

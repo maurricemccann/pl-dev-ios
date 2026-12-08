@@ -1,13 +1,12 @@
 import SwiftUI
 import RealityKit
-import Combine
 import UIKit
 import simd
 
 /// The integrator: the one place that drives a room. It owns the engine view's frame, the character controller (gravity, double jump, the orb),
 /// the camera rig, the triggers, the glyph keys, the save and the palette. A room never touches any of these; it answers `step` and `receive`
-/// with commands, and this validates and applies each one (idempotently). It builds the ring (lane B), places each room in it and streams the rooms
-/// round him (one built at a time, dropped past 600 m), so he walks hub, tunnels and sectors as one world.
+/// with commands, and this validates and applies each one (idempotently). One area is loaded at a time (S366): a room at the origin with its tunnels
+/// (PLWPassage), and walking into a tunnel fades to a chapter card, loads the place it leads to and sets him down there.
 @MainActor @Observable final class PLWRuntime {
     // what the screen watches
     private(set) var ready = false
@@ -18,6 +17,14 @@ import simd
     private(set) var worstMS: Float = 0
     private(set) var readout = ""
     private(set) var notice: String?                              // one plain line when a room fell back to the greybox
+    private(set) var card: PLWArea?                               // the chapter card showing while a place loads
+    private(set) var ending = false                               // the card after the Embrace
+    private(set) var found = 0                                    // bumps on every glyph, so the count on screen redraws
+    private(set) var hint = ""                                    // what to do now
+    private(set) var botReport = ""
+    private(set) var paused = false
+    func pause() { paused = true; input.reset() }
+    func resume() { paused = false }
 
     let engine = WorldEngine(fov: 62, far: 1400)
     let input = PLWInput()
@@ -29,17 +36,17 @@ import simd
     private let visual = Entity()           // feet at the capsule's base; turns to face where he goes
     private let ball = ModelEntity()
     private let dreamOrb = ModelEntity()
-    @ObservationIgnored private let ring = PLWRingWorld()
-    @ObservationIgnored private var rooms: [PLWArea: any PLWRoom] = [:]       // the rooms built right now (streamed round him)
+    @ObservationIgnored private let stage = Entity()                             // the one loaded room and its tunnels
+    @ObservationIgnored private var room: (any PLWRoom)?
+    @ObservationIgnored private var passages: [PLWPassage] = []
+    @ObservationIgnored private var tints = PLWTintBook()
+    @ObservationIgnored private var way = PLWWay([])
+    @ObservationIgnored private var tableSeen = false                          // room 5's goal has two steps
+    @ObservationIgnored private let guide = ModelEntity()
+    @ObservationIgnored private var travelling = false, stopped = false
     @ObservationIgnored private let eyes = PLWEyes()                            // a session's eyes while Debug is on (PLWEyes)
-    @ObservationIgnored private var current: PLWArea = .p1                   // the area he is in; kept while he is inside a tunnel
-    @ObservationIgnored private var triggerOwner: [String: PLWArea] = [:]
-    @ObservationIgnored private var loading: Task<Void, Never>?               // at most one room is built at a time
-    private var room: (any PLWRoom)? { rooms[current] }
-    private static let loadRadius: Float = 200, dropRadius: Float = 260      // metres to a room's centre (the hub counts from its rim)
-    @ObservationIgnored private var subs: [Cancellable] = []
+    private(set) var current: PLWArea = .p1
     @ObservationIgnored private var active: Set<String> = []    // triggers the player stands in
-    @ObservationIgnored private var tunnels = 0
 
     @ObservationIgnored private var vel = SIMD3<Float>.zero
     @ObservationIgnored private var jumpsUsed = 0
@@ -72,10 +79,10 @@ import simd
     /// glTF models face +Z. If a hero is seen walking backwards on device, this one value (set to .pi) fixes it.
     private let facingOffset: Float = 0
 
-    /// `quiet`: no captions or hints (screenshots). `overview`: the whole ring from above, every tunnel showing.
+    /// `quiet`: no captions or hints (screenshots). `bot`: the game plays itself, page by page, and reports (PLWBot).
     let quiet: Bool
-    let overview: Bool
-    init(store: PLWSaveStore, quiet: Bool = false, overview: Bool = false) { self.store = store; self.quiet = quiet; self.overview = overview }
+    @ObservationIgnored private let bot: PLWBot?
+    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false) { self.store = store; self.quiet = quiet; self.bot = bot ? PLWBot() : nil }
 
     // MARK: start, enter, stop
 
@@ -104,47 +111,66 @@ import simd
         dreamOrb.isEnabled = false
         player.addChild(dreamOrb)
         engine.add(player)
-        engine.add(ring.root)
-        await ring.load()
-        if overview { engine.camera.camera.far = 6000; visual.isEnabled = false }
-        if let scene = engine.view?.scene { listen(scene) }
-        await enter(store.save.checkpointArea, port: store.save.checkpointPort)
+        engine.add(stage)
+        guide.model = ModelComponent(mesh: .generateSphere(radius: 0.13), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.86, blue: 0.4, alpha: 1))])
+        let glow = Entity(); glow.components.set(PointLightComponent(color: UIColor(red: 1, green: 0.82, blue: 0.4, alpha: 1), intensity: 6000, attenuationRadius: 5)); guide.addChild(glow)
+        engine.add(guide)
+        tints.tile = await PLWTintBook.loadTile()
         engine.onFrame = { [weak self] dt in self?.frame(dt) }
+        await arrive(store.save.checkpointArea, port: store.save.checkpointPort)
         eyes.start(engine: engine) { [weak self] cmd, arg in await self?.inspect(cmd, arg) ?? (false, "gone") }
     }
 
     func stop() {
         engine.onFrame = { _ in }
         eyes.stop()
-        subs.forEach { $0.cancel() }; subs = []
-        loading?.cancel(); loading = nil
-        for r in rooms.values { r.unload() }
-        rooms = [:]; triggerOwner = [:]; active = []
+        stopped = true
+        clear()
         store.flush()
     }
 
-    /// Stands the hero on `port` of `area` (building the room first if it is not built) and applies the look.
+    /// Stands the hero on `port` of `area`, loading it first if it is not the one loaded, and applies the look.
     func enter(_ area: PLWArea, port: String) async {
         ready = false
-        railPoints = []; pendingLift = 0; heldPose = nil; orbOverride = nil; camera.lean = nil
-        guard await ensure(area) else { loadFailed = true; return }
+        railPoints = []; pendingLift = 0; heldPose = nil; orbOverride = nil; camera.lean = nil; dreamRise = 0; active = []; vel = .zero
+        if room?.id != area {
+            clear()
+            await build(area)
+            guard !stopped else { clear(); return }
+            guard room != nil else { loadFailed = true; return }
+        }
+        loadFailed = false
         current = area
-        store.commit { $0.reached.insert(area) }
+        let spot = room?.ports[port] != nil ? port : "start"
+        store.commit { $0.reached.insert(area); $0.checkpointArea = area; $0.checkpointPort = spot }
         applyLook()
-        place(at: port)
+        place(at: spot)
         updateDreamOrb()
+        bot?.entered(area)
         ready = true
     }
 
-    // MARK: streaming
-
-    /// Builds `area` if needed; a room that fails to load is replaced by the greybox so there is always ground to stand on.
-    private func ensure(_ area: PLWArea) async -> Bool {
-        if let l = loading { await l.value }
-        if rooms[area] == nil { await build(area) }
-        return rooms[area] != nil
+    /// `enter` behind a chapter card. Every way between places comes through here (tunnels, the map, Continue).
+    func travel(to area: PLWArea, port: String = "start") {
+        guard !travelling else { return }
+        Task { await arrive(area, port: port) }
     }
 
+    private func arrive(_ area: PLWArea, port: String) async {
+        guard !travelling else { return }
+        travelling = true; ready = false; paused = false; caption = nil; input.reset()
+        ending = area == .hub && store.save.completed.contains(.p11) && !store.save.marks.contains("ended")
+        if ending { store.commit { $0.marks.insert("ended") } }
+        card = area
+        let from = ContinuousClock.now
+        try? await Task.sleep(for: .milliseconds(450))                   // the card is up before the room goes
+        await enter(area, port: port)
+        let least: Duration = bot != nil ? .zero : ending ? .seconds(6) : .milliseconds(1800), spent = ContinuousClock.now - from
+        if spent < least { try? await Task.sleep(for: least - spent) }
+        card = nil; ending = false; travelling = false
+    }
+
+    /// Builds `area`; a room that fails to load is replaced by the greybox so there is always ground to stand on.
     private func build(_ area: PLWArea) async {
         var r: any PLWRoom = PLWRoomRegistry.make(area)
         do { try await r.load() } catch {
@@ -154,39 +180,25 @@ import simd
             r = PLWRoomGreybox(area: area)
             do { try await r.load() } catch { PLWLog.fail("greybox for room \(area.rawValue)", error); return }
         }
-        guard rooms[area] == nil else { r.unload(); return }
+        guard !stopped else { r.unload(); return }
         r.restore(store.save)
-        PLWLayout.place(r, under: ring.root)
+        stage.addChild(r.root)
         solidify(r.root)
-        for t in r.triggers { r.root.addChild(triggerEntity(t)); triggerOwner[t.id] = area }
-        rooms[area] = r
-        r.apply(PLWPalette.look(area, store.save))
+        room = r
+        passages = PLWJourney.passages(r)
+        for p in passages { stage.addChild(p.root); p.build(from: area.hex, to: p.to.hex, tints: tints) }
+        var route = r.route
+        if let out = passages.last, area != .hub { route.append(out.root.convert(position: SIMD3<Float>(0, 0, -out.length), to: nil)) }
+        way = PLWWay(route)
+        tableSeen = false
     }
 
-    private func drop(_ area: PLWArea) {
-        rooms.removeValue(forKey: area)?.unload()
-        triggerOwner = triggerOwner.filter { $0.value != area }
-        active = active.filter { triggerOwner[$0] != nil }
-    }
-
-    private func centre(_ a: PLWArea, from p: SIMD3<Float>) -> Float {
-        if a == .hub { return max(0, hypot(p.x, p.z) - PLWRing.hubRadius - 60) }
-        return simd_distance(p, PLWLayout.toWorld(page: a.rawValue, local: SIMD3(0, 0, -30)))
-    }
-
-    /// Builds the nearest missing room inside the load radius (one at a time), drops those past the drop radius (never the current one).
-    private func stream(_ p: SIMD3<Float>) {
-        // his ask 11-18 "load one room at a time": the room he is in, plus only the nearest one ahead (so he never walks onto nothing)
-        let next = PLWArea.allCases.filter { $0 != current }.min { centre($0, from: p) < centre($1, from: p) }
-        for a in rooms.keys where a != current && (a != next || centre(a, from: p) > Self.dropRadius) { drop(a) }
-        guard loading == nil, let a = next, rooms[a] == nil, centre(a, from: p) < Self.loadRadius else { return }
-        loading = Task { [weak self] in await self?.build(a); self?.loading = nil }
-    }
-
-    private func switchTo(_ a: PLWArea) {
-        current = a; camera.lean = nil; heldPose = nil; orbOverride = nil; updateDreamOrb()
-        store.commit { $0.reached.insert(a) }
-        applyLook()
+    private func clear() {
+        for p in passages { p.root.removeFromParent() }
+        passages = []
+        room?.root.removeFromParent(); room?.unload(); room = nil
+        tints = { let t = PLWTintBook(); t.tile = tints.tile; return t }()   // the old room's tunnels leave the book too
+        active = []
     }
 
     private func place(at port: String) {
@@ -209,55 +221,75 @@ import simd
         for k in e.children { solidify(k) }
     }
 
-    private func triggerEntity(_ t: PLWTrigger) -> Entity {
-        let e = Entity()
-        e.name = "plw.trigger.\(t.id)"
-        e.position = t.center
-        e.orientation = simd_quatf(angle: t.yaw, axis: [0, 1, 0])
-        e.components.set(CollisionComponent(shapes: [.generateBox(size: t.halfExtents * 2)], mode: .trigger))
-        return e
+    /// Which of the room's trigger boxes he stands in, by arithmetic: collision events are not promised for a character controller.
+    private func sense(_ room: any PLWRoom, at p: SIMD3<Float>) {
+        for t in room.triggers {
+            let d = simd_quatf(angle: -t.yaw, axis: SIMD3<Float>(0, 1, 0)).act(p - t.center), h = t.halfExtents
+            let inside = abs(d.x) <= h.x && abs(d.y) <= h.y && abs(d.z) <= h.z
+            guard inside != active.contains(t.id) else { continue }
+            if inside { active.insert(t.id) } else { active.remove(t.id) }
+            if inside, t.id == "p5.table" { tableSeen = true }
+            apply(room.receive(PLWTriggerEvent(id: t.id, phase: inside ? .entered : .exited)), from: room)
+        }
     }
 
-    private func listen(_ scene: RealityKit.Scene) {
-        subs.append(scene.subscribe(to: CollisionEvents.Began.self) { [weak self] e in
-            MainActor.assumeIsolated { self?.contact(e.entityA, e.entityB, began: true) }
-        })
-        subs.append(scene.subscribe(to: CollisionEvents.Ended.self) { [weak self] e in
-            MainActor.assumeIsolated { self?.contact(e.entityA, e.entityB, began: false) }
-        })
+    private func goal(_ room: any PLWRoom) -> (goal: PLWGoal, at: SIMD3<Float>)? {
+        guard let g = PLWJourney.goal(current, store.save, tableSeen: tableSeen), let t = room.triggers.first(where: { $0.id == g.trigger }) else { return nil }
+        return (g, SIMD3(t.center.x, t.center.y - min(t.halfExtents.y, 1), t.center.z))
     }
 
-    private func contact(_ a: Entity, _ b: Entity, began: Bool) {
-        let pair = [a, b]
-        guard pair.contains(where: { $0.name == "plw.player" }), let t = pair.first(where: { $0.name.hasPrefix("plw.trigger.") }) else { return }
-        let id = String(t.name.dropFirst("plw.trigger.".count))
-        guard let owner = triggerOwner[id], let rm = rooms[owner] else { return }
-        if began { guard active.insert(id).inserted else { return } } else { guard active.remove(id) != nil else { return } }
-        if id.hasPrefix("tunnel") { tunnels = max(0, tunnels + (began ? 1 : -1)) }   // a room's own tunnel trigger also means first person
-        apply(rm.receive(PLWTriggerEvent(id: id, phase: began ? .entered : .exited)), from: rm)
+    /// The point a few metres on that leads to the goal, then to the way out; in the hub, the next page's door.
+    private func lead(_ room: any PLWRoom, from p: SIMD3<Float>, ahead: Float) -> SIMD3<Float> {
+        if current == .hub {
+            let page = (1...11).first { !store.save.completed.contains(PLWArea(rawValue: $0) ?? .p1) } ?? 1
+            let d = PLWMath.world(PLWRing.moatOuter + 4, PLWRing.centerAngle(page: page)) - p, l = simd_length(d)
+            return l > ahead ? p + d / l * ahead : p + d
+        }
+        return way.aim(p, goal: goal(room)?.at, ahead: ahead)
+    }
+
+    private func moveGuide(_ room: any PLWRoom, from p: SIMD3<Float>, dt: Float, hidden: Bool) {
+        guide.isEnabled = tuning.guide && !quiet && !hidden
+        guard guide.isEnabled else { return }
+        let want = lead(room, from: p, ahead: 6) + SIMD3(0, 1.5 + 0.12 * sin(clock * 2.2), 0)
+        guide.position = simd_distance(guide.position, want) > 25 ? want : guide.position + (want - guide.position) * min(1, dt * 4)
+    }
+
+    private func updateHint(_ room: any PLWRoom, at p: SIMD3<Float>) {
+        let line: String
+        if let g = room.glyphs.first(where: { !store.save.glyphs.contains($0.key) && simd_distance($0.position, p + SIMD3(0, 0.9, 0)) < 2.4 }) { _ = g; line = "ACT to take the glyph." }
+        else if let g = goal(room) { line = g.goal.hint }
+        else if current == .hub { line = store.save.completed.count >= 11 ? "All eleven pages are yours. Walk anywhere." : "Follow the light to the next door." }
+        else { line = "The way on is open. Follow the light." }
+        if line != hint { hint = line }
     }
 
     // MARK: the frame
 
     private func frame(_ rawDt: Float) {
-        guard ready else { return }
+        guard ready, !paused, let room else { return }
         let world = player.position
-        stream(world)
-        if overview {
-            ring.tunnels.stream(around: .zero, radius: 5000)
-            engine.camera.look(at: [0, 0, 20], from: SIMD3<Float>(0, 1500, 1300) * PLWRing.k, relativeTo: nil)
-            return
+        var inTunnel = false
+        for p in passages {
+            guard let d = p.depth(world) else { continue }
+            if d > p.length * 0.6 { travel(to: p.to, port: p.port); return }
+            inTunnel = d > 0.8
         }
-        let inTunnel = PLWLayout.link(containing: world) != nil                      // inside a ring tunnel: keep the last area, first person
-        if !inTunnel { let a = PLWLayout.area(at: world); if a != current, rooms[a] != nil { switchTo(a) } }
-        let fp = inTunnel || tunnels > 0
+        let fp = inTunnel || active.contains { $0.hasPrefix("tunnel") }
         if fp != camera.firstPerson { camera.firstPerson = fp; figure.setVisible(!fp && !asBall) }
-        ring.tunnels.stream(around: world)
-        guard let room else { return }
         let dt = min(rawDt, 0.05)                                  // a hitch never throws him through a floor
         clock += dt
         tick(rawDt)
         var s = input.sample()
+        if let bot {
+            let here = world - SIMD3(0, tuning.capsuleHeight / 2, 0), g = goal(room)
+            let there = g.map { simd_distance(SIMD2($0.at.x, $0.at.z), SIMD2(here.x, here.z)) < $0.goal.reach } ?? false
+            let (move, act) = bot.play(here, toward: lead(room, from: here, ahead: 2), arrived: there, done: store.save.completed.contains(current), dt: rawDt)
+            if let yaw = move { camera.yaw = yaw; s.move = SIMD2(0, 0.78) }
+            s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld
+            if bot.report != botReport { botReport = bot.report }
+            if let skip = bot.giveUp { travel(to: skip); return }
+        }
         camera.yaw += s.lookYaw; camera.pitch += s.lookPitch
         lookIdle = s.lookYaw != 0 || s.lookPitch != 0 ? 0 : lookIdle + rawDt
         let onRail = !railPoints.isEmpty
@@ -312,10 +344,11 @@ import simd
         if grounded, !wasGrounded { kick(.soft) }
         wasGrounded = grounded
         let feet = player.position - SIMD3(0, t.capsuleHeight / 2, 0)
-        if feet.y < -80 {                                                        // fell out of the world: back to the last checkpoint, once
-            ready = false
-            PLWLog.note("fell out at \(Int(feet.x)) \(Int(feet.y)) \(Int(feet.z)) in \(current); back to \(store.save.checkpointArea) \(store.save.checkpointPort)")
-            Task { await respawn() }; return
+        if feet.y < -12 {                                                        // fell out of the room: back to the last checkpoint
+            PLWLog.note("fell out at \(Int(feet.x)) \(Int(feet.y)) \(Int(feet.z)) in \(current)")
+            bot?.fell(feet)
+            railPoints = []; camera.lean = nil
+            place(at: store.save.checkpointArea == current ? store.save.checkpointPort : "start"); return
         }
 
         // the hero: turns toward where he goes, plays idle, walking or jump
@@ -338,9 +371,9 @@ import simd
         let pf = PLWFrame(dt: dt, position: local, velocity: room.root.convert(direction: vel, from: nil),
                              lookDirection: simd_normalize(room.root.convert(direction: camera.forward(), from: nil)), grounded: grounded,
                              jumpPressed: s.jumpPressed, jumpHeld: s.jumpHeld, actPressed: s.actPressed, actHeld: s.actHeld, save: store.save)
-        var cmds = room.step(pf)
-        for id in active where triggerOwner[id] == current { cmds += room.receive(PLWTriggerEvent(id: id, phase: .stayed)) }
-        apply(cmds, from: room)
+        sense(room, at: local + SIMD3(0, 0.9, 0))
+        apply(room.step(pf), from: room)
+        moveGuide(room, from: local, dt: dt, hidden: inTunnel)
         if s.actPressed { collectNearest(room, around: local + SIMD3(0, 0.9, 0)) }
 
         // the camera comes round behind him only while he heads away from it: not while the thumb looks (and 0.8 s after), not on a strafe, not running at it
@@ -352,7 +385,7 @@ import simd
         if caption != nil, clock > captionUntil { caption = nil }
         if t.debug {
             let c = engine.camera.position(relativeTo: nil)
-            readout = String(format: "x %.1f  y %.1f  z %.1f  %@  %.1f m/s  cam %.0f %.0f %.0f  rooms %d (%@)", local.x, local.y, local.z, grounded ? "ground" : "air", speed, c.x, c.y, c.z, rooms.count, rooms.keys.map { "\($0)" }.sorted().joined(separator: ","))
+            readout = String(format: "x %.1f  y %.1f  z %.1f  %@  %.1f m/s  cam %.0f %.0f %.0f  %@", local.x, local.y, local.z, grounded ? "ground" : "air", speed, c.x, c.y, c.z, "\(current)")
         }
     }
 
@@ -367,11 +400,6 @@ import simd
             return d / max(dt, 0.001)
         }
         return d / dist * railSpeed
-    }
-
-    private func respawn() async {
-        let sv = store.save
-        await enter(sv.checkpointArea, port: sv.checkpointPort)
     }
 
     /// Step 1.7: each new solid thing he touches, logged once (name, floor/wall/ceiling, where), so a launch or a snag names its cause.
@@ -389,13 +417,11 @@ import simd
         if statTime >= 0.5 {
             fps = Int((Float(statFrames) / statTime).rounded()); frameMS = statTime / Float(statFrames) * 1000; worstMS = statWorst * 1000
             statTime = 0; statFrames = 0; statWorst = 0
+            if let room { updateHint(room, at: player.position - SIMD3(0, tuning.capsuleHeight / 2, 0)) }
         }
     }
 
     // MARK: commands
-
-    /// A gate is open when its rule says so; with `PLWGating.enforced` off (his ruling 11-17) every gate is open.
-    func isOpen(_ g: PLWGate) -> Bool { g.isOpen(store.save) }
 
     private func apply(_ cmds: [PLWCommand], from room: any PLWRoom) {
         for c in cmds {
@@ -406,11 +432,11 @@ import simd
                     $0.completed.insert(a)
                     if let p = a.page { $0.unlocks.insert("page\(p)"); $0.reached.insert(PLWArea(rawValue: p + 1) ?? .hub) }
                 }
-                applyLook(); PLHaptics.keep()
+                applyLook(); PLHaptics.keep(); PracticeSound.play(.done)
             case .collect(let k):
                 guard room.glyphs.contains(where: { $0.key == k }), !store.save.glyphs.contains(k) else { continue }
                 store.commit { $0.glyphs.insert(k) }
-                PLHaptics.keep()
+                PLHaptics.keep(); PracticeSound.play(.right); found += 1
             case .mark(let m):
                 guard (1...64).contains(m.count), !store.save.marks.contains(m) else { continue }
                 store.commit { $0.marks.insert(m) }
@@ -461,14 +487,12 @@ import simd
         if d == .absent || d == .buried { dreamRise = 0 }
     }
 
-    /// The palette: each built room gets its own page look; the sky is the current page's hue, never black. The ring follows the same saturation.
+    /// The palette: the room gets its page look; the sky is the page's hue, never black.
     private func applyLook() {
-        for (a, r) in rooms { r.apply(PLWPalette.look(a, store.save)) }
         let look = PLWPalette.look(current, store.save)
+        room?.apply(look)
         let c = PLWPalette.saturate(look.fogRGB, look.saturation)
         engine.view?.environment.background = .color(UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1))
-        ring.apply(saturation: look.saturation)
-        ring.sync(store.save)
     }
 
     private func kick(_ s: UIImpactFeedbackGenerator.FeedbackStyle) {
@@ -489,7 +513,7 @@ extension PLWRuntime {
         case "state":
             return (true, "\(fps) fps, \(frameMS) ms, worst \(worstMS) ms, area \(current), ready \(ready), loadFailed \(loadFailed), notice \(notice ?? "none"), \(readout)")
         case "rooms":
-            return (true, rooms.keys.map { "\($0)" }.sorted().joined(separator: ", ") + "; current \(current)")
+            return (true, "current \(current), hint \(hint)")
         case "ports":
             return (true, (room?.ports.keys.sorted() ?? []).joined(separator: ", "))
         case "go":                                       // go <hub|p1..p11> [port]

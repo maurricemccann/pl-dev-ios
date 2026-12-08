@@ -1,0 +1,94 @@
+import Foundation
+import RealityKit
+import simd
+
+// The game over the rooms (S366): what each page is called, what he does there, and the way. Goals point at triggers the rooms already declare,
+// so no room had to change.
+
+extension PLWArea {
+    private static let names = ["Paradise", "The Birth", "The Look", "The Crowd", "The Hiding", "The Equation", "The Dwarfing", "The Transcendence", "The Launch", "The Rising", "The Homeland", "The Embrace"]
+    var title: String { Self.names[rawValue] }
+    var chapter: String { page.map { "Page \($0)" } ?? "The hub" }
+    var hex: UInt32 { page.map { PLWRing.pageHex[$0 - 1] } ?? 0x64A38A }
+    var next: PLWArea { PLWArea(rawValue: rawValue + 1) ?? .hub }
+}
+
+struct PLWGoal { let trigger: String, hint: String, reach: Float }
+
+enum PLWJourney {
+    static func goal(_ a: PLWArea, _ save: PLWSave, tableSeen: Bool) -> PLWGoal? {
+        guard !save.completed.contains(a) else { return nil }
+        switch a {
+        case .hub: return nil
+        case .p1: return PLWGoal(trigger: "p1.well", hint: "Go to the well. Hold ACT.", reach: 3.2)
+        case .p2: return PLWGoal(trigger: "p2.look", hint: "Reach the clearing. Hold ACT.", reach: 1.5)
+        case .p3: return PLWGoal(trigger: save.roomFlags[3]?.contains("gate0") == true ? "p3.gate1" : "p3.gate0", hint: "Part the crowd. Hold ACT.", reach: 4)
+        case .p4: return PLWGoal(trigger: "p4.hollow", hint: "Hide the dream in the tree.", reach: 1.2)
+        case .p5: return tableSeen ? PLWGoal(trigger: "p5.dig", hint: "Dig in the garden. Hold ACT.", reach: 0.9) : PLWGoal(trigger: "p5.table", hint: "Go to the table.", reach: 2.2)
+        case .p6: return PLWGoal(trigger: "p6.look", hint: "Stand before the tree.", reach: 1.5)
+        case .p7: return PLWGoal(trigger: "p7.summit", hint: "Climb past the doubters to the top.", reach: 1.5)
+        case .p8: return PLWGoal(trigger: "p8.test", hint: "Stand still on the gold mark.", reach: 0.9)
+        case .p9: return PLWGoal(trigger: "p9.summit", hint: "Climb to the summit.", reach: 1.5)
+        case .p10: return PLWGoal(trigger: "p10.bridge", hint: "Cross to the middle of the bridge.", reach: 0.8)
+        case .p11: return PLWGoal(trigger: "p11.pierEnd", hint: "Walk to the end of the pier. Stand still.", reach: 1)
+        }
+    }
+
+    /// The tunnels of a place: back to the hub and out to the next page; the hub's eleven doors.
+    @MainActor static func passages(_ room: any PLWRoom) -> [PLWPassage] {
+        let a = room.id
+        guard let page = a.page else {
+            return (1...11).map { p in
+                let th = PLWRing.centerAngle(page: p), out = PLWMath.world(1, th)
+                let t = Transform(scale: .one, rotation: PLWMath.rot(PLWMath.yaw(facing: out)), translation: PLWMath.world(PLWRing.moatOuter - 0.4, th))
+                return PLWPassage(to: PLWArea(rawValue: p) ?? .p1, port: "start", at: t, length: 16)
+            }
+        }
+        let entry = room.ports["entry"] ?? Transform(rotation: simd_quatf(angle: .pi, axis: SIMD3<Float>(0, 1, 0)))
+        var list = [PLWPassage(to: .hub, port: "door\(page)", at: entry, length: 12)]
+        if let e = room.ports["exit"] { list.append(PLWPassage(to: a.next, port: "start", at: e, length: 24)) }
+        return list
+    }
+}
+
+/// Where the guide light stands: a few metres ahead of him along the room's own path, as far as the goal.
+struct PLWWay {
+    private let pts: [SIMD3<Float>], run: [Float]
+    private var s: Float = 0
+
+    init(_ route: [SIMD3<Float>]) {
+        pts = route
+        var r: [Float] = [0]
+        for i in route.indices.dropFirst() { r.append(r[i - 1] + simd_distance(route[i], route[i - 1])) }
+        run = r
+    }
+
+    private func at(_ x: Float) -> SIMD3<Float> {
+        guard pts.count > 1 else { return pts.first ?? .zero }
+        let i = min(pts.count - 1, max(1, run.firstIndex { $0 >= x } ?? pts.count - 1)), l = max(run[i] - run[i - 1], 0.001)
+        let t = simd_clamp((x - run[i - 1]) / l, 0, 1)
+        return simd_mix(pts[i - 1], pts[i], SIMD3<Float>(repeating: t))
+    }
+
+    /// Nearest point of the path, as metres along it, searching only `from` to `to`.
+    private func nearest(_ p: SIMD3<Float>, _ from: Float, _ to: Float) -> (s: Float, d: Float) {
+        var best: (s: Float, d: Float) = (max(0, from), .greatestFiniteMagnitude)
+        for i in pts.indices.dropFirst() where run[i] >= from && run[i - 1] <= to {
+            let ab = pts[i] - pts[i - 1], t = simd_clamp(simd_dot(p - pts[i - 1], ab) / max(simd_length_squared(ab), 1e-6), 0, 1)
+            let d = simd_distance(p, pts[i - 1] + ab * t)
+            if d < best.d { best = (run[i - 1] + t * (run[i] - run[i - 1]), d) }
+        }
+        return best
+    }
+
+    /// The window round his last spot keeps switchbacks and maze walls from stealing the match; far off it, the whole path is searched.
+    mutating func aim(_ p: SIMD3<Float>, goal: SIMD3<Float>?, ahead: Float) -> SIMD3<Float> {
+        guard pts.count > 1, let total = run.last else { return goal ?? pts.first ?? p }
+        var n = nearest(p, s - 6, s + 8)
+        if n.d > 8 { n = nearest(p, 0, total) }
+        s = n.s
+        let end = goal.map { nearest($0, 0, total).s } ?? total
+        if s + ahead >= end { return goal ?? at(total) }
+        return at(s + ahead)
+    }
+}

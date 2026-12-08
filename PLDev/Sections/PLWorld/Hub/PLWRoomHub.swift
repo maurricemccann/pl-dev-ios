@@ -4,7 +4,7 @@ import UIKit
 import simd
 
 // PLWRoomHub: the Paradise hub (lane B). A green disc of radius 330 m with his curve strokes as the water-dark lines on it, a moat to 366, an inner ridge
-// to 390 cut by eleven roofed doors (the tunnels themselves belong to PLWRingWorld), a 36 m green causeway over the moat at the south entrance, one page-coloured
+// to 390 cut by eleven roofed doors (the tunnels are PLWPassage; every size here is times PLWRing.k), a 36 m green causeway over the moat at the south entrance, one page-coloured
 // spoke per door, and the Heart (his gold heart mark) over a gold pedestal. Local frame = world frame: the hub sits at the origin, never moved by the layout.
 // His ruling: strokes OR clearance, never both, so the disc carries only the solid strokes. Everything walkable has static collision.
 
@@ -20,7 +20,7 @@ import simd
     static let strokeMetres: Float = 110 * PLWRing.k
     static let innerRidgeHeight: Float = 9
     private static let doorHalfAngle: Float = 5 / ((PLWRing.moatOuter + PLWRing.ridgeOuter) / 2) * 180 / .pi     // 5 m at the ridge's middle: half of the 10 m door opening
-    private static let causewayHalf: Float = 18 / ((PLWRing.hubRadius + PLWRing.moatOuter) / 2) * 180 / .pi      // 18 m at the moat's middle: half of the 36 m causeway
+    private static let causewayHalf: Float = 6 / ((PLWRing.hubRadius + PLWRing.moatOuter) / 2) * 180 / .pi      // 18 m at the moat's middle: half of the 36 m causeway
     private static let r = PLWRing.hubRadius, mo = PLWRing.moatOuter
 
     private let tints = PLWTintBook()
@@ -30,14 +30,14 @@ import simd
 
     init() {
         root.name = "plw.hub"
-        ports["start"] = Transform(scale: .one, rotation: PLWMath.rot(0), translation: PLWMath.world(372 * PLWRing.k, 180))
+        ports["start"] = Transform(scale: .one, rotation: PLWMath.rot(0), translation: PLWMath.world(Self.r * 0.6, 180))
         ports["gap"] = ports["start"]
         ports["exit"] = Transform(scale: .one, rotation: PLWMath.rot(0), translation: SIMD3<Float>(0, 0, 16))
         for p in 1...11 {
             let th = PLWRing.centerAngle(page: p)
             ports["door\(p)"] = Transform(scale: .one, rotation: PLWMath.rot(PLWMath.yaw(facing: -PLWMath.world(1, th))), translation: PLWMath.world(Self.r - 10, th))
         }
-        route = [PLWMath.world(372 * PLWRing.k, 180), PLWMath.world(Self.r - 10, 180), PLWMath.world(Self.r / 2, 180), SIMD3<Float>(0, 0, 20)]
+        route = [PLWMath.world(Self.r * 0.6, 180), SIMD3<Float>(0, 0, 8)]
         triggers = [PLWTrigger(id: "hub.arrive", center: PLWMath.world((Self.r + Self.mo) / 2, 180, y: 1.5), yaw: 0, halfExtents: SIMD3<Float>(8, 3, 8))]
         for p in 1...11 {
             let th = PLWRing.centerAngle(page: p)
@@ -56,10 +56,12 @@ import simd
         await innerRidge()
         spokesAndMats()
         await plaza()
+        doors()
+        gallery()
     }
 
     func restore(_ save: PLWSave) {
-        for (p, e) in spokes { e.isEnabled = !PLWGating.enforced || p == 1 || save.reached.contains(PLWLayout.area(p)) }
+        for (p, e) in spokes { e.isEnabled = !PLWGating.enforced || p == 1 || save.reached.contains(PLWArea(rawValue: p) ?? .p1) }
     }
 
     func step(_ frame: PLWFrame) -> [PLWCommand] {
@@ -109,31 +111,31 @@ import simd
 
     /// The inner ridge, 366 to 390: solid land all round except the entrance gap (165 to 195) and the eleven door openings, each with a lintel over it.
     private func innerRidge() async {
-        let (r0, r1, h) = (PLWLayout.innerRidge.lowerBound, PLWLayout.innerRidge.upperBound, Self.innerRidgeHeight)
+        let (r0, r1, h) = (PLWRing.moatOuter, PLWRing.ridgeOuter, Self.innerRidgeHeight)
         let stone = SIMD3<Float>(0.52, 0.48, 0.42)
         let doors = (1...11).map { p -> Float in let t = PLWRing.centerAngle(page: p); return t < 195 ? t + 360 : t }.sorted()
         var start: Float = 195
         let hw = Self.doorHalfAngle
         for d in doors {
             await add(PLWMeshBuilder.revolve([SIMD2(r0, 0), SIMD2(r0, h), SIMD2(r1, h), SIMD2(r1, 0)], from: start, to: d - hw, metres: 6), "plw.hub.ridge.\(Int(d))", rgb: stone, fixed: true)
-            let top = PLWLayout.hubTunnel.wall + PLWLayout.hubTunnel.width / 2 + 0.7
+            let top = PLWPassage.wall + PLWPassage.width / 2 + 0.7
             await add(PLWMeshBuilder.revolve([SIMD2(r0, top), SIMD2(r0, h), SIMD2(r1, h), SIMD2(r1, top), SIMD2(r0, top)], from: d - hw, to: d + hw, metres: 6), "plw.hub.lintel.\(Int(d))", rgb: stone, fixed: true)
             start = d + hw
         }
-        await add(PLWMeshBuilder.revolve([SIMD2(r0, 0), SIMD2(r0, h), SIMD2(r1, h), SIMD2(r1, 0)], from: start, to: 525, metres: 6), "plw.hub.ridge.last", rgb: stone, fixed: true)
+        await add(PLWMeshBuilder.revolve([SIMD2(r0, 0), SIMD2(r0, h), SIMD2(r1, h), SIMD2(r1, 0)], from: start, to: 555, metres: 6), "plw.hub.ridge.last", rgb: stone, fixed: true)
     }
 
     /// One page-coloured spoke from the plaza to each door's mouth, and a brighter mat where it meets the tunnel: the door ends in the hub on its colour.
     private func spokesAndMats() {
         for p in 1...11 {
-            let th = PLWRing.centerAngle(page: p), rgb = PLWMath.rgb(PLWLayout.pageHex(p))
+            let th = PLWRing.centerAngle(page: p), rgb = PLWMath.rgb(PLWRing.pageHex[p - 1])
             let holder = Entity(); holder.name = "plw.hub.spoke.\(p)"
             let a: Float = 8, b = Self.r - 2, mid = (a + b) / 2               // from past the pedestal to the disc's edge
             holder.position = PLWMath.world(mid, th, y: 0.03)
             holder.orientation = PLWMath.rot(-th * .pi / 180)
             let spoke = tints.make(MeshResource.generateBox(size: SIMD3<Float>(2.2, 0.04, b - a)), rgb: rgb, rough: 0.7, glow: 0.3, name: "plw.hub.spokebar.\(p)")
-            let mat = tints.make(MeshResource.generateBox(size: SIMD3<Float>(9, 0.05, 16)), rgb: rgb, rough: 0.6, glow: 0.55, name: "plw.hub.mat.\(p)")
-            mat.position = SIMD3<Float>(0, 0.01, -(b - 8 - mid))               // local z points inward, so the outer end is -z; the mat ends at the disc's edge
+            let mat = tints.make(MeshResource.generateBox(size: SIMD3<Float>(5, 0.05, 8)), rgb: rgb, rough: 0.6, glow: 0.55, name: "plw.hub.mat.\(p)")
+            mat.position = SIMD3<Float>(0, 0.01, -(b - 4 - mid))               // local z points inward, so the outer end is -z; the mat ends at the disc's edge
             holder.addChild(spoke); holder.addChild(mat)
             root.addChild(holder); spokes[p] = holder
         }
@@ -158,5 +160,41 @@ import simd
         let lamp = Entity(); lamp.position = SIMD3<Float>(0, 5, 0)
         lamp.components.set(PointLightComponent(color: UIColor(red: 1, green: 0.82, blue: 0.25, alpha: 1), intensity: 60000, attenuationRadius: 28))
         root.addChild(lamp)
+        root.addChild(WorldLight.directional(2400, from: SIMD3<Float>(30, 50, 40), look: .zero))
+    }
+
+    /// Each door: a deck over the moat to its tunnel, and the page's number over it.
+    private func doors() {
+        for p in 1...11 {
+            let th = PLWRing.centerAngle(page: p), rgb = PLWMath.rgb(PLWRing.pageHex[p - 1]), size = SIMD3<Float>(5, 0.3, Self.mo - Self.r + 3)
+            let deck = tints.make(MeshResource.generateBox(size: size), rgb: rgb, rough: 0.8, glow: 0.2, name: "plw.hub.deck.\(p)")
+            deck.position = PLWMath.world((Self.r + Self.mo) / 2, th, y: -0.13); deck.orientation = PLWMath.rot(-th * .pi / 180)
+            PLWSolid.make(deck, shapes: [ShapeResource.generateBox(size: size)]); root.addChild(deck)
+            let word = ModelEntity(mesh: .generateText("\(p)", extrusionDepth: 0.15, font: .systemFont(ofSize: 1.8, weight: .bold)), materials: [UnlitMaterial(color: ThreeDHouse.gold)])
+            word.position = -word.visualBounds(relativeTo: nil).center
+            let sign = Entity(); sign.position = PLWMath.world(Self.mo - 0.6, th, y: 6.2); sign.orientation = PLWMath.rot(PLWMath.yaw(facing: PLWMath.world(1, th)))
+            sign.addChild(word); root.addChild(sign)
+        }
+    }
+
+    /// Twelve pieces from his archive standing between the doors. They arrive after the room does; offline, the spots stay bare.
+    private func gallery() {
+        Task { @MainActor [weak self] in
+            await WorldArchive.shared.load(model: AppModel.shared)
+            let all = WorldArchive.shared.pieces
+            guard all.count >= 12 else { return }
+            for k in 0..<12 {
+                guard let url = all[k * all.count / 12].thumbURL, let tex = await WorldTextures.load(url) else { continue }
+                guard let self, self.loaded else { return }
+                let th = Float(195 + 30 * k), fit = min(6 / Float(max(1, tex.width)), 4 / Float(max(1, tex.height)))
+                let w = Float(tex.width) * fit, h = Float(tex.height) * fit
+                let stand = Entity(); stand.position = PLWMath.world(Self.r - 3, th, y: h / 2 + 0.6); stand.orientation = PLWMath.rot(PLWMath.yaw(facing: PLWMath.world(1, th)))
+                let size = SIMD3<Float>(w + 0.4, h + 1.2, 0.4)
+                let slab = ModelEntity(mesh: .generateBox(size: size, cornerRadius: 0.05), materials: [ThreeDModels.goldMaterial()])
+                slab.position = SIMD3<Float>(0, -0.3, -0.25); PLWSolid.make(slab, shapes: [ShapeResource.generateBox(size: size)])
+                var m = UnlitMaterial(); m.color = .init(tint: .white, texture: .init(tex))
+                stand.addChild(slab); stand.addChild(ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [m])); self.root.addChild(stand)
+            }
+        }
     }
 }

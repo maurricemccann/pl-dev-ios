@@ -13,9 +13,9 @@ struct PLWHome: View {
         let launch = PLWLaunch.shared
         return Group {
             if let play = launch.play, let ls = launch.store {
-                PLWView(store: ls, quiet: true, overview: play.ring).id(launch.stamp)
+                PLWView(store: ls, quiet: !play.hud, bot: play.bot) { launch.apply(["home"]) }.id(launch.stamp)
             } else if let store, playing {
-                PLWView(store: store)
+                PLWView(store: store) { playing = false }
             } else if let store {
                 title(store)
             } else {
@@ -52,7 +52,7 @@ struct PLWHome: View {
         .confirmationDialog("Start over?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Start over", role: .destructive) { store.reset(hero: hero) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Your progress in PL World is cleared.") }
+        } message: { Text("Your pages and glyphs in PL World are cleared.") }
     }
 
     private func card(_ h: PLWHero, _ name: String, sprite: String) -> some View {

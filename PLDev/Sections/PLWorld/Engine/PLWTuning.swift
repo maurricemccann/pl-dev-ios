@@ -11,6 +11,7 @@ import Foundation
     var look: Float                             // look sensitivity, a multiplier on the touch and pad turn rate (1 = the old 0.0035 rad per point)
     var camDist: Float                          // camera distance behind him, metres
     var debug: Bool
+    var guide: Bool                             // the light that shows the way
 
     let gravity: Float = 18
     let jumpPeak: Float = 1.77, doubleJumpPeak: Float = 0.95
@@ -26,11 +27,12 @@ import Foundation
         look = d.object(forKey: "plw.look") as? Float ?? 1
         camDist = d.object(forKey: "plw.camDist") as? Float ?? 4
         debug = d.bool(forKey: "plw.debug")
+        guide = d.object(forKey: "plw.guide") as? Bool ?? true
     }
 
     func reset() { walk = 6; run = 10.5; look = 1; camDist = 4; persist() }
     /// Every live value on one line, ready to bake into the defaults above (spec 1.13).
     var line: String { String(format: "walk %.1f run %.1f look %.2f cam %.1f", walk, run, look, camDist) }
     /// Called by the debug panel after a change (the macro that makes this observable does not keep property observers).
-    func persist() { d.set(walk, forKey: "plw.walk"); d.set(run, forKey: "plw.run"); d.set(look, forKey: "plw.look"); d.set(camDist, forKey: "plw.camDist"); d.set(debug, forKey: "plw.debug") }
+    func persist() { d.set(walk, forKey: "plw.walk"); d.set(run, forKey: "plw.run"); d.set(look, forKey: "plw.look"); d.set(camDist, forKey: "plw.camDist"); d.set(debug, forKey: "plw.debug"); d.set(guide, forKey: "plw.guide") }
 }

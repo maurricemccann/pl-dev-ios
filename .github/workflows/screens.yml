@@ -91,6 +91,7 @@ jobs:
             for k in 1 2 3 4; do tmo xcrun simctl io "$DEV" screenshot "shots/$n-$k.png"; sleep 3; done; echo "shot $n x4"
             i=$((i+1))
           done
+          cp "$DATA/Documents/plw-bot.txt" shots/ 2>/dev/null && cat shots/plw-bot.txt || true   # the PL World player bot (section/plworld/p1/bot)
           ls shots | wc -l
 
       - uses: actions/upload-artifact@v7

@@ -1,17 +1,17 @@
 import SwiftUI
 import RealityKit
 
-/// The play screen: the engine's view, the touch layer, a caption line and the debug panel. Leaving the app saves.
+/// The play screen: the engine's view, the touch layer, the line that says what to do, the pause menu and the chapter card. Leaving the app saves.
 struct PLWView: View {
     let store: PLWSaveStore
     var quiet = false
-    var overview = false
+    let leave: () -> Void
     @State private var runtime: PLWRuntime
     @Environment(\.scenePhase) private var phase
 
-    init(store: PLWSaveStore, quiet: Bool = false, overview: Bool = false) {
-        self.store = store; self.quiet = quiet; self.overview = overview
-        _runtime = State(initialValue: PLWRuntime(store: store, quiet: quiet, overview: overview))
+    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false, leave: @escaping () -> Void) {
+        self.store = store; self.quiet = quiet; self.leave = leave
+        _runtime = State(initialValue: PLWRuntime(store: store, quiet: quiet, bot: bot))
         if ProcessInfo.processInfo.arguments.contains("-simLink") { PLWTuning.shared.debug = true }   // screenshot runs show the counter so a blank frame says why
     }
 
@@ -19,62 +19,159 @@ struct PLWView: View {
         let rt = runtime
         ZStack {
             WorldView(engine: rt.engine, background: .world(PLWRing.pageHex[0])) { _ in await rt.start() }.ignoresSafeArea()
-            if !quiet { PLWControls(input: rt.input) }
-            if !quiet { WorldCaption(data: rt.caption.map { WorldCaptionData(title: $0, year: "") }) }
-            if !quiet || ProcessInfo.processInfo.arguments.contains("-simLink") { PLWOverlay(runtime: rt) }   // quiet shot runs still show the counter
-            if let n = rt.notice { VStack { Text(n).font(.caption2).padding(.horizontal, 10).padding(.vertical, 5).background(.thinMaterial, in: Capsule()).padding(.top, 6); Spacer() } }
+            if !quiet {
+                PLWControls(input: rt.input)
+                WorldCaption(data: rt.caption.map { WorldCaptionData(title: $0, year: "") })
+            }
+            PLWHud(runtime: rt, quiet: quiet)
+            if let n = rt.notice { VStack { Text(n).font(.caption2).padding(.horizontal, 10).padding(.vertical, 5).background(.thinMaterial, in: Capsule()).padding(.top, 110); Spacer() } }
+            if let c = rt.card { PLWCard(area: c, ending: rt.ending).transition(.opacity) }
+            if rt.paused { PLWPause(runtime: rt, leave: leave).transition(.opacity) }
         }
+        .animation(.easeInOut(duration: 0.4), value: rt.card)
+        .animation(.easeOut(duration: 0.2), value: rt.paused)
         .background(Color.black)
-        .onChange(of: phase) { _, p in if p != .active { store.flush() } }   // the save is also written on every moment; this covers a kill from the switcher
+        .onChange(of: phase) { _, p in if p != .active { store.flush(); if rt.ready, !quiet { rt.pause() } } }
         .onDisappear { rt.stop() }
         .toolbar(.hidden, for: .tabBar)
         .statusBarHidden()
     }
 }
 
-/// The corner key (like PL Paint's Debug mode) and what it opens: the frame counter and the two speed tunables.
-private struct PLWOverlay: View {
+/// The top of the screen: pause, the page, the glyphs found and what to do now.
+private struct PLWHud: View {
     let runtime: PLWRuntime
-    @Bindable private var tuning = PLWTuning.shared
-    init(runtime: PLWRuntime) { self.runtime = runtime }
+    let quiet: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button { tuning.debug.toggle() } label: {
-                    Image(systemName: tuning.debug ? "speedometer" : "gauge.with.dots.needle.0percent").font(.system(size: 15, weight: .medium))
-                        .frame(width: 36, height: 36).background(.black.opacity(0.35), in: Circle()).foregroundStyle(.white.opacity(0.85))
+        let _ = runtime.found
+        let page = runtime.current
+        let got = runtime.store.save.glyphs.filter { $0.page == page }.count
+        VStack(spacing: 8) {
+            if !quiet {
+                HStack(spacing: 12) {
+                    Button { runtime.pause() } label: {
+                        Image(systemName: "pause.fill").font(.system(size: 17, weight: .medium)).frame(width: 46, height: 46)
+                            .background(.black.opacity(0.4), in: Circle()).foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Pause")
+                    Spacer()
+                    VStack(spacing: 1) {
+                        Text(page.title).font(.system(.headline, design: .serif)).foregroundStyle(PLG.gold)
+                        if page != .hub { Text("Glyphs \(got) of 3").font(.caption).foregroundStyle(.white.opacity(0.85)) }
+                    }
+                    .shadow(color: .black.opacity(0.8), radius: 4)
+                    Spacer()
+                    Color.clear.frame(width: 46, height: 46)
                 }
-                .accessibilityLabel(tuning.debug ? "Hide debug" : "Show debug")
-                Spacer()
+                if !runtime.hint.isEmpty {
+                    Text(runtime.hint).font(.subheadline.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
+                        .padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.4), in: Capsule())
+                }
             }
-            if tuning.debug {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(runtime.fps) fps   \(String(format: "%.1f", runtime.frameMS)) ms   worst \(String(format: "%.0f", runtime.worstMS)) ms").font(.system(.caption, design: .monospaced))
-                    Text(runtime.readout).font(.system(.caption2, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
-                    HStack { Text("Walk \(String(format: "%.1f", tuning.walk))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.walk, in: 3...10) }
-                    HStack { Text("Run \(String(format: "%.1f", tuning.run))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.run, in: 6...16) }
-                    HStack { Text("Look \(String(format: "%.2f", tuning.look))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.look, in: 0.3...3) }
-                    HStack { Text("Cam \(String(format: "%.1f", tuning.camDist))").font(.caption2).frame(width: 64, alignment: .leading); Slider(value: $tuning.camDist, in: 2...8) }
-                    Button("Reset feel") { tuning.reset() }.font(.caption2)
+            if PLWTuning.shared.debug {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(runtime.fps) fps   \(String(format: "%.1f", runtime.frameMS)) ms   worst \(String(format: "%.0f", runtime.worstMS)) ms")
+                    Text(runtime.readout).foregroundStyle(.white.opacity(0.7))
+                    if !runtime.botReport.isEmpty { Text(runtime.botReport) }
                 }
-                .padding(10).frame(maxWidth: 300).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
+                .font(.system(.caption2, design: .monospaced)).foregroundStyle(.white).padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                .allowsHitTesting(false)
             }
             Spacer()
         }
-        .onChange(of: tuning.walk) { _, _ in tuning.persist() }
-        .onChange(of: tuning.run) { _, _ in tuning.persist() }
-        .onChange(of: tuning.look) { _, _ in tuning.persist() }
-        .onChange(of: tuning.camDist) { _, _ in tuning.persist() }
-        .onChange(of: tuning.debug) { _, _ in tuning.persist() }
-        .padding(.leading, 12).padding(.top, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 16).padding(.top, 14)
         .overlay {
-            if runtime.loadFailed {
-                Text("This room did not load.").font(.footnote).padding(12).background(.thinMaterial, in: Capsule())
-            } else if !runtime.ready {
-                ProgressView().tint(.white)
+            if runtime.loadFailed { Text("This place did not load. Pause and pick another.").font(.footnote).padding(12).background(.thinMaterial, in: Capsule()) }
+        }
+    }
+}
+
+/// The card between places: the page's colour, its number and its name.
+private struct PLWCard: View {
+    let area: PLWArea
+    let ending: Bool
+    var body: some View {
+        ZStack {
+            Color(uiColor: .world(area.hex)).ignoresSafeArea()
+            Color.black.opacity(0.35).ignoresSafeArea()
+            VStack(spacing: 12) {
+                if ending {
+                    Text("What persists in the mind becomes your reality.").font(.system(.title, design: .serif))
+                    Text("Watch this.").font(.system(.title3, design: .serif)).opacity(0.85)
+                } else {
+                    Text(area.chapter).font(.subheadline).tracking(2).opacity(0.85)
+                    Text(area.title).font(.system(size: 38, weight: .semibold, design: .serif))
+                }
+                ProgressView().tint(.white).padding(.top, 18)
+            }
+            .multilineTextAlignment(.center).foregroundStyle(.white).padding(32)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Pause: go on, go anywhere, change how it feels, leave.
+private struct PLWPause: View {
+    let runtime: PLWRuntime
+    let leave: () -> Void
+    @Bindable private var tuning = PLWTuning.shared
+
+    init(runtime: PLWRuntime, leave: @escaping () -> Void) { self.runtime = runtime; self.leave = leave }
+
+    var body: some View {
+        let save = runtime.store.save
+        ZStack {
+            Color.black.opacity(0.82).ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 18) {
+                    Text("Paused").font(.system(size: 30, weight: .semibold, design: .serif)).foregroundStyle(PLG.gold)
+                    Button { close() } label: { Text("Keep playing").font(.headline).frame(maxWidth: 260).padding(.vertical, 12) }
+                        .buttonStyle(.borderedProminent).tint(PLG.gold).foregroundStyle(.black)
+                    Text("\(save.completed.count) of 11 pages, \(save.glyphs.count) of 33 glyphs").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                        ForEach(PLWArea.allCases, id: \.rawValue) { a in place(a, save) }
+                    }
+                    VStack(spacing: 10) {
+                        slider("Walk", $tuning.walk, 3...10)
+                        slider("Run", $tuning.run, 6...16)
+                        slider("Look", $tuning.look, 0.3...3)
+                        slider("Camera", $tuning.camDist, 2...8)
+                        Toggle("Guide light", isOn: $tuning.guide)
+                        Toggle("Frame counter", isOn: $tuning.debug)
+                        Button("Reset feel") { tuning.reset() }.frame(minHeight: 44)
+                    }
+                    .font(.subheadline).tint(PLG.gold)
+                    Button { tuning.persist(); leave() } label: { Text("Leave PL World").font(.headline).frame(maxWidth: 260).padding(.vertical, 12) }
+                        .buttonStyle(.bordered).tint(.white)
+                }
+                .foregroundStyle(.white).padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity)
             }
         }
+        .accessibilityAction(.escape) { close() }
+    }
+
+    private func close() { tuning.persist(); runtime.resume() }
+
+    private func place(_ a: PLWArea, _ save: PLWSave) -> some View {
+        let done = save.completed.contains(a), here = a == runtime.current
+        return Button { tuning.persist(); runtime.travel(to: a) } label: {
+            HStack(spacing: 8) {
+                Circle().fill(Color(uiColor: .world(a.hex))).frame(width: 14, height: 14)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(a.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(here ? "You are here" : done ? "Done" : a.chapter).font(.caption2).foregroundStyle(.white.opacity(0.6))
+                }
+                Spacer(minLength: 0)
+                if done { Image(systemName: "checkmark").font(.caption).foregroundStyle(PLG.gold) }
+            }
+            .padding(10).frame(minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(here ? 0.16 : 0.07)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func slider(_ name: String, _ v: Binding<Float>, _ range: ClosedRange<Float>) -> some View {
+        HStack { Text(name).frame(width: 76, alignment: .leading); Slider(value: v, in: range).accessibilityLabel(name) }
     }
 }
