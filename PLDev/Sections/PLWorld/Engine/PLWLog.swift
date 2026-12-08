@@ -12,8 +12,7 @@ enum PLWLog {   // not main-actor: mesh builders call it off the main thread; on
         #if targetEnvironment(simulator)
         guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let url = dir.appendingPathComponent("plw-trace.txt")
-        let line = Data("\(Date().timeIntervalSince1970) \(s)
-".utf8)
+        let line = Data("\(Date().timeIntervalSince1970) \(s)\n".utf8)
         if let h = try? FileHandle(forWritingTo: url) { defer { try? h.close() }; _ = try? h.seekToEnd(); try? h.write(contentsOf: line) } else { try? line.write(to: url) }
         #endif
     }
