@@ -25,7 +25,7 @@ import simd
     /// `travel` is his ground velocity; `steer` (0...1) is how much the camera may come round behind him this frame (the runtime
     /// gives 0 while the right thumb is looking, strafing, or he runs toward the camera).
     func update(dt: Float, hero: SIMD3<Float>, travel: SIMD3<Float>, steer: Float, camera: Entity, scene: RealityKit.Scene?) {
-        pitch = firstPerson ? max(-1.2, min(1.2, pitch)) : max(-0.6, min(0.08, pitch))
+        pitch = firstPerson ? max(-1.2, min(1.2, pitch)) : max(-0.6, min(0.6, pitch))   // he can look up now (the trees and the sky are the point); the wall ray pulls the camera in off the ground
         let head = hero + SIMD3(0, firstPerson ? 0.7 : 0.55, 0)   // `hero` is the capsule centre; the eye line is a little above it
         var pos: SIMD3<Float>, aim: SIMD3<Float>
         if firstPerson {

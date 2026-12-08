@@ -107,9 +107,10 @@ extension PLWDSkin { func twoSidedCopy() -> PLWDSkin { var s = self; s.twoSided 
     }
 
     /// A quad in the XY plane facing +Z, with a sub-rectangle of the picture (u0, v0, u1, v1 in 0...1, v down).
+    /// RealityKit's own V runs up from the bottom of the image, so the rectangle is flipped here (his 12-08 page 6 screenshot showed every picture upside down).
     static func quad(_ w: Float, _ h: Float, uv r: SIMD4<Float> = [0, 0, 1, 1]) async -> MeshResource {
         let x = w / 2, y = h / 2
-        return await mesh([[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]], [[r.x, r.w], [r.z, r.w], [r.z, r.y], [r.x, r.y]], [0, 1, 2, 0, 2, 3])
+        return await mesh([[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]], [[r.x, 1 - r.w], [r.z, 1 - r.w], [r.z, 1 - r.y], [r.x, 1 - r.y]], [0, 1, 2, 0, 2, 3])
     }
 
     /// A flat wall with a hole: rays from a centre inside the hole meet the hole's outline and the wall's outline; the ribbon spans between them.

@@ -48,6 +48,8 @@ struct PLWView: View {
 private struct PLWHud: View {
     let runtime: PLWRuntime
     let quiet: Bool
+    @State private var showTitle = true      // the page's name shows for a few seconds on arrival, then leaves the screen to the world
+    @State private var showHint = true       // each new line of help shows once, then fades; the world is the interface
 
     var body: some View {
         let _ = runtime.found
@@ -55,24 +57,26 @@ private struct PLWHud: View {
         let got = runtime.store.save.glyphs.filter { $0.page == page }.count
         VStack(spacing: 8) {
             if !quiet {
-                HStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     Button { runtime.pause() } label: {
-                        Image(systemName: "pause.fill").font(.system(size: 17, weight: .medium)).frame(width: 46, height: 46)
-                            .background(.black.opacity(0.58), in: Circle()).foregroundStyle(.white)
+                        Image(systemName: "pause.fill").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 44)
+                            .background(.black.opacity(0.32), in: Circle()).foregroundStyle(.white.opacity(0.85))
                     }
                     .accessibilityLabel("Pause")
                     Spacer()
-                    VStack(spacing: 1) {
-                        Text(page.title).font(.system(.headline, design: .serif)).foregroundStyle(.white)
-                        if page != .hub { Text("Glyphs \(got) of 3").font(.caption).foregroundStyle(.white.opacity(0.85)) }
+                    if page != .hub {                  // only the count, in his hand and house gold, no plate behind it
+                        Text("\(got) of 3").font(PLWBook.hand(34)).foregroundStyle(PLG.gold)
+                            .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minHeight: 44)
+                            .accessibilityLabel("Glyphs found on this page, \(got) of 3")
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 5).background(.black.opacity(0.58), in: Capsule())
-                    Spacer()
-                    Color.clear.frame(width: 46, height: 46)
                 }
+                Text(page.title).font(PLWBook.hand(30)).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.85), radius: 4, y: 2).opacity(showTitle ? 1 : 0).animation(.easeInOut(duration: 0.8), value: showTitle)
+                    .allowsHitTesting(false)
                 if !runtime.hint.isEmpty {
                     Text(runtime.hint).font(.subheadline.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
-                        .padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.58), in: Capsule())
+                        .shadow(color: .black.opacity(0.85), radius: 3, y: 1).padding(.horizontal, 14).padding(.vertical, 6)
+                        .opacity(showHint ? 1 : 0).animation(.easeInOut(duration: 0.8), value: showHint).allowsHitTesting(false)
                 }
             }
             if PLWTuning.shared.debug {
@@ -87,6 +91,8 @@ private struct PLWHud: View {
             Spacer()
         }
         .padding(.horizontal, 16).padding(.top, 14)
+        .task(id: page) { showTitle = true; try? await Task.sleep(for: .seconds(3.5)); showTitle = false }
+        .task(id: runtime.hint) { showHint = true; try? await Task.sleep(for: .seconds(6)); showHint = false }
         .overlay {
             if runtime.loadFailed { Text("This place did not load. Pause and pick another.").font(.footnote).padding(12).background(.thinMaterial, in: Capsule()) }
         }
