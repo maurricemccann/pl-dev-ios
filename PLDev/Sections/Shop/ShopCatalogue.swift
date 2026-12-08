@@ -143,12 +143,11 @@ enum ShopCatalogue {
         return order.compactMap { slug in
             guard let rs = byGroup[slug], let first = rs.first else { return nil }
             let name = first.title.components(separatedBy: " · ").first?.trimmingCharacters(in: .whitespaces) ?? first.title
-            // a piece with no swept flat uses the PNGs the site itself shows from Square (the site blocks on-model pictures and JPEGs)
-            let keep: (String) -> Bool = rs.contains { ([$0.imageLink] + $0.extra).contains(where: isFlat) } ? isFlat : isSitePNG
+            let allowed = Set(pictures(rs.flatMap { [$0.imageLink] + $0.extra }))
             var seen = Set<String>()
             var all: [String] = []
             let variants = rs.map { r -> ShopVariant in
-                let imgs = ([r.imageLink] + r.extra).filter(keep)
+                let imgs = ([r.imageLink] + r.extra).filter { allowed.contains($0) }
                 for u in imgs where seen.insert(u).inserted { all.append(u) }
                 return ShopVariant(id: r.id, color: r.color, size: r.size, cents: cents(r.price), inStock: r.availability == "in_stock", images: imgs)
             }
@@ -162,7 +161,15 @@ enum ShopCatalogue {
         return u.path.contains("/product-transparent/") && u.path.lowercased().hasSuffix(".png")
     }
 
-    nonisolated static func isSitePNG(_ url: String) -> Bool {
+    /// The pictures a piece may show: its swept flats, or, when it has none, the PNGs the site itself shows from Square
+    /// (the site already blocks on-model pictures and JPEGs). In order, no repeats.
+    nonisolated static func pictures(_ urls: [String]) -> [String] {
+        let flats = urls.filter { isFlat($0) }
+        var seen = Set<String>()
+        return (flats.isEmpty ? urls.filter { isSitePNG($0) } : flats).filter { seen.insert($0).inserted }
+    }
+
+    nonisolated private static func isSitePNG(_ url: String) -> Bool {
         guard let u = URL(string: url), u.host == "items-images-production.s3.us-west-2.amazonaws.com" else { return false }
         return u.path.lowercased().hasSuffix(".png")
     }
@@ -271,7 +278,7 @@ enum ShopCatalogue {
         // a piece whose own page was already read keeps what that read added
         let known = Dictionary(pieces.map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
         pieces = built.map { p in
-            guard p.thin == true, let old = known[p.slug], old.thin != true else { return p }
+            guard p.thin == true, let old = known[p.slug], old.thin != true, !old.images.isEmpty else { return p }
             return old
         }
         loadedAt = Date()

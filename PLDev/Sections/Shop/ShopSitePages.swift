@@ -44,8 +44,9 @@ extension ShopCatalogue {
             for im in img.matches(in: body, range: whole) {
                 let raw = b.substring(with: im.range(at: 1)).replacingOccurrences(of: "&amp;", with: "&")
                 let real = URLComponents(string: raw)?.queryItems?.first { $0.name == "src" }?.value ?? raw
-                if isFlat(real), !flats.contains(real) { flats.append(real) }
+                flats.append(real)
             }
+            flats = pictures(flats)
             out.append(Card(slug: slug, name: name, cents: cents, line: ps.count > 1 ? ps[1] : "", flats: flats))
         }
         return out
@@ -175,14 +176,13 @@ struct PieceDetail: Codable, Sendable {
                     guard let id = v["id"] as? String, let price = v["price"] as? Int else { return nil }
                     let img = s(v["image"])
                     return ShopVariant(id: id, color: s(v["color"]), size: s(v["size"]), cents: price, inStock: (v["inStock"] as? Bool) ?? false,
-                                       images: img.map { ShopCatalogue.isFlat($0) ? [$0] : [] } ?? [], design: s(v["design"]))
+                                       images: ShopCatalogue.pictures(img.map { [$0] } ?? []), design: s(v["design"]))
                 }
             }
             if let ir = f.range(of: "\"images\":[", options: .backwards, range: f.startIndex..<vr.lowerBound) {
                 let from = f.index(before: ir.upperBound)
                 if let arr = balanced(f, from: from), let urls = try? JSONSerialization.jsonObject(with: Data(arr.utf8)) as? [String] {
-                    var seen = Set<String>()
-                    d.flats = urls.filter { ShopCatalogue.isFlat($0) && seen.insert($0).inserted }
+                    d.flats = ShopCatalogue.pictures(urls)
                 }
             }
         }
