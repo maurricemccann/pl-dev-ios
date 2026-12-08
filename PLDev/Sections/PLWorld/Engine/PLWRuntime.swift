@@ -28,6 +28,18 @@ import simd
     func skipEnding() { skipped = true }
     func wear(_ l: PLWHeroLook) { look = l; figure.wear(l); store.commit { $0.look = l.rawValue } }
     func pause() { paused = true; input.reset(); sound.hush(true) }
+
+    /// A short burst of house gold where he stands when a glyph is kept (the same sparks the practice pack uses).
+    private func goldBurst() {
+        let e = Entity()
+        var s = ParticleEmitterComponent.Presets.sparks
+        s.mainEmitter.color = .constant(.single(UIColor(red: 1, green: 0.85, blue: 0.45, alpha: 1)))
+        s.emitterShapeSize = [0.5, 0.05, 0.5]
+        s.burstCount = 120; s.isEmitting = false
+        e.components.set(s); e.position = [0, 0.4, 0]; player.addChild(e)
+        e.components[ParticleEmitterComponent.self]?.burst()
+        Task { @MainActor [weak e] in try? await Task.sleep(for: .seconds(3)); e?.removeFromParent() }
+    }
     func resume() { paused = false; sound.enter(current); sound.hush(false) }
     @ObservationIgnored private let sound = PLWSound()
     @ObservationIgnored private var dreamRing = ModelEntity()
@@ -492,6 +504,7 @@ import simd
                 guard room.glyphs.contains(where: { $0.key == k }), !store.save.glyphs.contains(k) else { continue }
                 store.commit { $0.glyphs.insert(k) }
                 PLHaptics.keep(); sound.play("plw-pickup"); found += 1
+                goldBurst()
             case .mark(let m):
                 guard (1...64).contains(m.count), !store.save.marks.contains(m) else { continue }
                 store.commit { $0.marks.insert(m) }
