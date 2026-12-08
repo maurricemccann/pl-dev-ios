@@ -24,7 +24,7 @@ struct PLWView: View {
                 VStack {
                     Spacer()
                     Text(rt.caption ?? " ").font(PLWBook.hand(32)).foregroundStyle(PLG.gold).multilineTextAlignment(.center).minimumScaleFactor(0.7)
-                        .shadow(color: .black.opacity(0.9), radius: 4, y: 2).padding(.horizontal, 24).padding(.bottom, 190)
+                        .shadow(color: .black.opacity(0.9), radius: 4, y: 2).padding(.horizontal, 24).padding(.bottom, 84)
                         .opacity(rt.caption == nil ? 0 : 1).animation(.easeInOut(duration: 0.5), value: rt.caption)
                 }
                 .allowsHitTesting(false).sensoryFeedback(PLHaptic.select, trigger: rt.caption)
@@ -38,7 +38,8 @@ struct PLWView: View {
         .animation(.easeOut(duration: 0.2), value: rt.paused)
         .background(Color.black)
         .onChange(of: phase) { _, p in if p != .active { store.flush(); if rt.ready, !quiet { rt.pause() } } }
-        .onDisappear { rt.stop() }
+        .onAppear { if !quiet { PLOrientation.allow(.landscape) } }   // the game is landscape, as the reference is; the title and pick stay upright
+        .onDisappear { rt.stop(); if !quiet { PLOrientation.allow(.portrait) } }
         .toolbar(.hidden, for: .tabBar)
         .statusBarHidden()
     }
@@ -107,7 +108,7 @@ private struct PLWCard: View {
             Color(uiColor: .world(area.hex)).ignoresSafeArea()
             Color.black.opacity(0.35).ignoresSafeArea()
             VStack(spacing: 12) {
-                if let p = area.page { PLWPlate(page: p).frame(maxHeight: 340) }
+                if let p = area.page { PLWPlate(page: p).frame(maxHeight: 200) }
                 Group {
                     Text(area.chapter).font(.subheadline).tracking(2).opacity(0.85)
                     Text(area.title).font(.custom("MaurriceMccannPsychedHandw-Rg", size: 52))

@@ -77,12 +77,14 @@ struct PLWControls: View {
                             })
                         .accessibilityLabel("Look").accessibilityHint("Drag with the right thumb, tap to jump")
                 }
+                // the two rings rest on the glass in house gold so the thumbs know where to land; the walk ring follows the thumb once it touches
+                ring(size: 90).opacity(stickBase == nil ? 0.45 : 0)
+                    .position(x: g.size.width * 0.14, y: g.size.height * 0.68).allowsHitTesting(false)
+                ring(size: 90).opacity(0.3)
+                    .position(x: g.size.width * 0.62, y: g.size.height * 0.68).allowsHitTesting(false)
                 if let stickBase {
-                    ZStack {
-                        Circle().fill(.black.opacity(0.35)).overlay(Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5)).frame(width: 116, height: 116)
-                        Circle().fill(.white.opacity(0.85)).frame(width: 46, height: 46).offset(knob)
-                    }
-                    .position(stickBase).allowsHitTesting(false)
+                    ring(size: 116).overlay { Circle().fill(.white.opacity(0.85)).frame(width: 46, height: 46).offset(knob) }
+                        .position(stickBase).allowsHitTesting(false)
                 }
                 ZStack(alignment: .bottomTrailing) {
                     Color.clear
@@ -92,6 +94,10 @@ struct PLWControls: View {
             }
             .coordinateSpace(name: "plwpad")
         }
+    }
+
+    private func ring(size: CGFloat) -> some View {
+        Circle().fill(.black.opacity(0.18)).overlay(Circle().strokeBorder(Color(red: 0.84, green: 0.70, blue: 0.30), lineWidth: 1.5)).frame(width: size, height: size)
     }
 
     private func button(_ label: String, size: CGFloat, _ set: @escaping (Bool) -> Void) -> some View {

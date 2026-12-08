@@ -12,7 +12,7 @@ import UIKit
         for scene in UIApplication.shared.connectedScenes {
             guard let ws = scene as? UIWindowScene else { continue }
             ws.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            if m == .portrait { ws.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in } }
+            if m == .portrait || m == .landscape { ws.requestGeometryUpdate(.iOS(interfaceOrientations: m)) { _ in } }   // turn the phone for him: PL World plays in landscape
         }
     }
 }
