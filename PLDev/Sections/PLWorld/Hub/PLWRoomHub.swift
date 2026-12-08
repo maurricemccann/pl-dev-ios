@@ -128,7 +128,8 @@ import simd
     private func innerRidge() async {
         let (r0, r1, h) = (PLWRing.moatOuter, PLWRing.ridgeOuter, Self.innerRidgeHeight)
         let stone = SIMD3<Float>(0.52, 0.48, 0.42)
-        let doors = (1...11).map { p -> Float in let t = PLWRing.centerAngle(page: p); return t < 195 ? t + 360 : t }.sorted()
+        let pageDoors = (1...11).map { p -> Float in let t = PLWRing.centerAngle(page: p); return t < 195 ? t + 360 : t }
+        let doors = (pageDoors + [540]).sorted()     // 540: the south door, to the city
         var start: Float = 195
         let hw = Self.doorHalfAngle
         for d in doors {

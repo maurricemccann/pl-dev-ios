@@ -9,7 +9,8 @@ import simd
 /// The twelve places: the hub, and the eleven pages in book order.
 enum PLWArea: Int, Codable, CaseIterable, Sendable {
     case hub = 0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11
-    var page: Int? { self == .hub ? nil : rawValue }
+    case forest, city, luxe                 // the free-play regions (12 to 14): no page, no plate
+    var page: Int? { (1...11).contains(rawValue) ? rawValue : nil }
 }
 
 enum PLWHero: String, Codable, CaseIterable, Sendable { case glyphGuy, glyphGirl }

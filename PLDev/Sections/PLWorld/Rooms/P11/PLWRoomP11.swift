@@ -8,8 +8,8 @@ import simd
 /// Ports: "start", "exit" (the middle mouth, -Z), "forest" and "luxe" (the side mouths), each at the mouth and facing out of the room.
 @MainActor final class PLWRoomP11: PLWEBaseRoom {
     static let RB: Float = 22, RP: Float = 11, BERMH: Float = 11
-    /// Only the middle mouth opens at the embrace until the lead says the side mouths lead somewhere (they stay sealed and glowing).
-    static let openSideMouths = false
+    /// All three mouths open at the embrace: forest, hub, the House.
+    static let openSideMouths = true
     private let C = PLWEV3(0, 0, -22)
     private struct Mouth { let a: Float; let hw: Float; let hh: Float; let col: UInt32; let name: String }
     private let mouths = [Mouth(a: -.pi / 2 - 0.62, hw: 3.0, hh: 5.2, col: 0x3FAE5A, name: "forest"), Mouth(a: -.pi / 2, hw: 3.0, hh: 5.2, col: 0x3A55C8, name: "exit"),

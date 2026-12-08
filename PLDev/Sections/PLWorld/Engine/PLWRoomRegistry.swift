@@ -17,7 +17,7 @@ import Foundation
         case .p10: return PLWRoomP10()
         case .p11: return PLWRoomP11()
         case .hub: return PLWRoomHub()
-        default: return PLWRoomGreybox(area: area)
+        case .forest, .city, .luxe: return PLWRoomRegion(region: area)
         }
     }
 }

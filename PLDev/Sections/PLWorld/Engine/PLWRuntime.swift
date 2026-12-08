@@ -282,7 +282,7 @@ import simd
         let line: String
         if room.glyphs.contains(where: { !store.save.glyphs.contains($0.key) && simd_distance($0.position, p + SIMD3(0, 0.9, 0)) < 2.4 }) { line = "ACT to take the glyph." }
         else if let g = goal(room) { line = g.goal.hint }
-        else if current == .hub { line = store.save.completed.count >= 11 ? "All eleven pages are yours. Walk anywhere." : "Follow the light to the next door." }
+        else if current == .hub { line = store.save.completed.filter { $0.page != nil }.count >= 11 ? "All eleven pages are yours. Walk anywhere." : "Follow the light to the next door." }
         else { line = "The way on is open. Follow the light." }
         if line != hint { hint = line }
     }
@@ -455,7 +455,7 @@ import simd
                 guard a == room.id, !store.save.completed.contains(a) else { continue }
                 store.commit {
                     $0.completed.insert(a)
-                    if let p = a.page { $0.unlocks.insert("page\(p)"); $0.reached.insert(PLWArea(rawValue: p + 1) ?? .hub) }
+                    if let p = a.page { $0.unlocks.insert("page\(p)"); $0.reached.insert(a.next) }
                 }
                 applyLook(); updateDreamOrb(); PLHaptics.keep(); sound.play("plw-beacon")
                 PLWLog.note("moment done \(a), \(store.save.completed.count) of 11")

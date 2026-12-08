@@ -12,7 +12,7 @@ enum PLWPalette {
         case .hub: return embraced ? 1.1 : 0.7
         case .p11: return embraced ? 1.0 : 0.7
         default:
-            guard let p = area.page else { return 0.7 }
+            guard let p = area.page else { return embraced ? 1.1 : 0.7 }
             return 0.5 + 0.2 * Float(p - 1) / 9
         }
     }
@@ -23,7 +23,7 @@ enum PLWPalette {
 
     /// The hub has no page colour of its own: it keeps the green of his ring drawing (the disc), whose water and gold come from lane B.
     static func look(_ area: PLWArea, _ save: PLWSave) -> PLWLook {
-        let base: SIMD3<Float> = area.page.map { rgb(PLWRing.pageHex[$0 - 1]) } ?? SIMD3(0.36, 0.66, 0.40)
+        let base: SIMD3<Float> = area.page.map { rgb(PLWRing.pageHex[$0 - 1]) } ?? (area == .hub ? SIMD3(0.36, 0.66, 0.40) : rgb(area.hex))
         return PLWLook(pageRGB: base, fogRGB: base, saturation: vividness(area, save), exposure: 1)
     }
 

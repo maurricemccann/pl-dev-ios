@@ -125,7 +125,7 @@ private struct PLWPause: View {
                     Text("Paused").font(.system(size: 30, weight: .semibold, design: .serif)).foregroundStyle(PLG.gold)
                     Button { close() } label: { Text("Keep playing").font(.headline).frame(maxWidth: 260).padding(.vertical, 12) }
                         .buttonStyle(.borderedProminent).tint(PLG.gold).foregroundStyle(.black)
-                    Text("\(save.completed.count) of 11 pages, \(save.glyphs.count) of 33 glyphs").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                    Text("\(save.completed.filter { $0.page != nil }.count) of 11 pages, \(save.glyphs.count) of 42 glyphs").font(.footnote).foregroundStyle(.white.opacity(0.7))
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                         ForEach(PLWArea.allCases, id: \.rawValue) { a in place(a, save) }
                     }

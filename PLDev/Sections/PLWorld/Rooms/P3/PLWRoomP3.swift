@@ -241,10 +241,10 @@ import simd
 
         // the keys: his glyph silhouettes in gold, upright over a soft halo
         var halo = UnlitMaterial(); halo.color = .init(tint: .white, texture: .init(try await tex("plw-p1-halo", "png", .color))); halo.blending = .transparent(opacity: .init(floatLiteral: 0.9))
-        let ga: [PLWGlyph: Float] = [.loveYourself: 593.0 / 640, .money: 484.0 / 640, .povertyToLuxury: 0.8]
+        let ga: [PLWGlyph: Float] = [.loveYourself: 593.0 / 640, .money: 484.0 / 640, .povertyToLuxury: 1.58]
         for g in glyphs {
             var km = UnlitMaterial(); km.faceCulling = .none
-            km.color = .init(tint: .white, texture: .init(try await tex(g.glyph == .povertyToLuxury ? "plw-p1-key-love-yourself" : "plw-p1-key-\(g.glyph.rawValue)", "png", .color)))
+            km.color = .init(tint: .white, texture: .init(try await tex(g.glyph == .povertyToLuxury ? "plw-key-poverty-to-luxury" : "plw-p1-key-\(g.glyph.rawValue)", "png", .color)))
             km.blending = .transparent(opacity: .init(floatLiteral: 1))
             let k = Entity(), h: Float = 0.9
             k.components.set(ModelComponent(mesh: .generatePlane(width: h * (ga[g.glyph] ?? 0.7), height: h), materials: [km]))

@@ -6,11 +6,20 @@ import simd
 // so no room had to change.
 
 extension PLWArea {
-    private static let names = ["Paradise", "The Birth", "The Look", "The Crowd", "The Hiding", "The Equation", "The Dwarfing", "The Transcendence", "The Launch", "The Rising", "The Homeland", "The Embrace"]
+    private static let names = ["Paradise", "The Birth", "The Look", "The Crowd", "The Hiding", "The Equation", "The Dwarfing", "The Transcendence", "The Launch", "The Rising", "The Homeland", "The Embrace", "The Practice", "The Weight", "The House"]
     var title: String { Self.names[rawValue] }
-    var chapter: String { page.map { "Page \($0)" } ?? "The hub" }
-    var hex: UInt32 { page.map { PLWRing.pageHex[$0 - 1] } ?? 0x64A38A }
-    var next: PLWArea { PLWArea(rawValue: rawValue + 1) ?? .hub }
+    var chapter: String { page.map { "Page \($0)" } ?? (self == .hub ? "The hub" : "Free play") }
+    var isRegion: Bool { self == .forest || self == .city || self == .luxe }
+    var hex: UInt32 {
+        switch self {
+        case .hub: return 0x64A38A
+        case .forest: return 0x1F7A6B
+        case .city: return 0x8A2430
+        case .luxe: return 0xD69A32
+        default: return PLWRing.pageHex[rawValue - 1]
+        }
+    }
+    var next: PLWArea { page == nil || self == .p11 ? .hub : PLWArea(rawValue: rawValue + 1) ?? .hub }
 }
 
 struct PLWGoal { let trigger: String, hint: String, reach: Float }
@@ -20,6 +29,7 @@ enum PLWJourney {
         guard !save.completed.contains(a) else { return nil }
         switch a {
         case .hub: return nil
+        case .forest, .city, .luxe: return PLWGoal(trigger: "region.chest", hint: "Find three glyphs. Then ACT at the chest.", reach: 1)
         case .p1: return PLWGoal(trigger: "p1.well", hint: "Go to the well. Hold ACT.", reach: 3.2)
         case .p2: return PLWGoal(trigger: "p2.look", hint: "Reach the clearing. Hold ACT.", reach: 1.5)
         case .p3: return PLWGoal(trigger: save.roomFlags[3]?.contains("gate0") == true ? "p3.gate1" : "p3.gate0", hint: "Part the crowd. Hold ACT.", reach: 4)
@@ -37,8 +47,13 @@ enum PLWJourney {
     /// The tunnels of a place: back to the hub and out to the next page; the hub's eleven doors.
     @MainActor static func passages(_ room: any PLWRoom) -> [PLWPassage] {
         let a = room.id
+        if a.isRegion {
+            return [PLWPassage(to: .hub, port: "start", at: Transform(rotation: simd_quatf(angle: .pi, axis: SIMD3<Float>(0, 1, 0))), length: 12)]
+        }
         guard let page = a.page else {
-            return (1...11).map { p in
+            let south = Transform(scale: .one, rotation: PLWMath.rot(PLWMath.yaw(facing: PLWMath.world(1, 180))), translation: PLWMath.world(PLWRing.moatOuter - 0.4, 180))
+            let city = [PLWPassage(to: .city, port: "start", at: south, length: 16)]
+            return city + (1...11).map { p in
                 let th = PLWRing.centerAngle(page: p), out = PLWMath.world(1, th)
                 let t = Transform(scale: .one, rotation: PLWMath.rot(PLWMath.yaw(facing: out)), translation: PLWMath.world(PLWRing.moatOuter - 0.4, th))
                 return PLWPassage(to: PLWArea(rawValue: p) ?? .p1, port: "start", at: t, length: 16)
@@ -46,6 +61,9 @@ enum PLWJourney {
         }
         let entry = room.ports["entry"] ?? Transform(rotation: simd_quatf(angle: .pi, axis: SIMD3<Float>(0, 1, 0)))
         var list = [PLWPassage(to: .hub, port: "door\(page)", at: entry, length: 12)]
+        for (name, to) in [("forest", PLWArea.forest), ("luxe", PLWArea.luxe)] where a == .p11 {          // the Embrace's side mouths
+            if let t = room.ports[name] { list.append(PLWPassage(to: to, port: "start", at: t, length: 24)) }
+        }
         if let e = room.ports["exit"] { list.append(PLWPassage(to: a.next, port: "start", at: e, length: 24)) }
         return list
     }
