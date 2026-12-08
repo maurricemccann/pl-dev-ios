@@ -143,10 +143,12 @@ enum ShopCatalogue {
         return order.compactMap { slug in
             guard let rs = byGroup[slug], let first = rs.first else { return nil }
             let name = first.title.components(separatedBy: " · ").first?.trimmingCharacters(in: .whitespaces) ?? first.title
+            // a piece with no swept flat uses the PNGs the site itself shows from Square (the site blocks on-model pictures and JPEGs)
+            let keep: (String) -> Bool = rs.contains { ([$0.imageLink] + $0.extra).contains(where: isFlat) } ? isFlat : isSitePNG
             var seen = Set<String>()
             var all: [String] = []
             let variants = rs.map { r -> ShopVariant in
-                let imgs = ([r.imageLink] + r.extra).filter(isFlat)
+                let imgs = ([r.imageLink] + r.extra).filter(keep)
                 for u in imgs where seen.insert(u).inserted { all.append(u) }
                 return ShopVariant(id: r.id, color: r.color, size: r.size, cents: cents(r.price), inStock: r.availability == "in_stock", images: imgs)
             }
@@ -158,6 +160,11 @@ enum ShopCatalogue {
     nonisolated static func isFlat(_ url: String) -> Bool {
         guard let u = URL(string: url), u.host == "assets.psychedluxuries.com" else { return false }
         return u.path.contains("/product-transparent/") && u.path.lowercased().hasSuffix(".png")
+    }
+
+    nonisolated static func isSitePNG(_ url: String) -> Bool {
+        guard let u = URL(string: url), u.host == "items-images-production.s3.us-west-2.amazonaws.com" else { return false }
+        return u.path.lowercased().hasSuffix(".png")
     }
 
     nonisolated private static func cents(_ price: String) -> Int {
