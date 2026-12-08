@@ -567,6 +567,9 @@ enum RisingAsk {
     /// 4:15 PM, 12:30 AM, 4:30 AM Pacific, every day, as phone notifications (his ruling 11-25: if he has not opened the app
     /// in a while it still asks). The Check-in menu's "Three reminders" switch turns them off.
     func scheduleReminders() {
+        #if targetEnvironment(simulator)
+        if UserDefaults.standard.string(forKey: "simLink") != nil { return }   // a picture run: the notification service never answers on the CI simulator and this call waits on it from the main thread, which froze every screen (S367 stack sample)
+        #endif
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: (0..<4).map { "rising-\($0)" })
         guard reminds else { return }
