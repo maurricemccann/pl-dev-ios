@@ -92,7 +92,10 @@ jobs:
             i=$((i+1))
           done
           cp "$DATA/Documents/plw-bot.txt" shots/ 2>/dev/null && cat shots/plw-bot.txt || true
-          cp "$DATA/Documents/plw-feel.txt" shots/ 2>/dev/null && cat shots/plw-feel.txt || true   # the feel probe (section/plworld/p1/feel): measured walk, run, stop and jump numbers   # the PL World player bot (section/plworld/p1/bot)
+          cp "$DATA/Documents/plw-feel.txt" shots/ 2>/dev/null && cat shots/plw-feel.txt || true   # the feel probe (section/plworld/p1/feel): measured walk, run, stop and jump numbers
+          # S367: a link that shows the Apps grid or a blank screen needs its reason: crash reports and the app's own log lines
+          cp "$HOME"/Library/Logs/DiagnosticReports/PLDev*.ips shots/ 2>/dev/null || true
+          xcrun simctl spawn "$DEV" log show --last 40m --style compact --predicate 'process == "PLDev" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "plworld" OR eventMessage CONTAINS[c] "feel:")' 2>/dev/null | tail -150 > shots/app-log.txt || true   # the PL World player bot (section/plworld/p1/bot)
           ls shots | wc -l
 
       - uses: actions/upload-artifact@v7
