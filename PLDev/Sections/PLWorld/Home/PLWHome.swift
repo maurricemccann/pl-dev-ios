@@ -11,6 +11,7 @@ struct PLWHome: View {
 
     var body: some View {
         let launch = PLWLaunch.shared
+        PLWLog.trace("home body play=\(launch.play != nil) store=\(store != nil) playing=\(playing)")
         return Group {
             if let play = launch.play, let ls = launch.store {
                 PLWView(store: ls, quiet: !play.hud, bot: play.bot, feel: play.feel) { launch.apply(["home"]) }.id(launch.stamp)
@@ -22,7 +23,7 @@ struct PLWHome: View {
                 Color.black.ignoresSafeArea()
             }
         }
-        .task { if store == nil { let s = PLWSaveStore(); hero = s.save.hero; store = s } }
+        .task { PLWLog.trace("home task"); if store == nil { let s = PLWSaveStore(); hero = s.save.hero; store = s }; PLWLog.trace("home task done") }
     }
 
     private func title(_ store: PLWSaveStore) -> some View {

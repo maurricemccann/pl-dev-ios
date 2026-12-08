@@ -117,6 +117,7 @@ import simd
     func start() async {
         guard !started else { return }
         started = true
+        PLWLog.trace("runtime start")
         let t = tuning
         player.name = "plw.player"
         player.components.set(CharacterControllerComponent(radius: t.capsuleRadius, height: t.capsuleHeight,
@@ -124,6 +125,7 @@ import simd
         visual.position.y = -t.capsuleHeight / 2
         player.addChild(visual)
         await figure.load(store.save.hero, height: t.capsuleHeight)
+        PLWLog.trace("hero loaded missing=\(figure.missing)")
         if figure.missing {
             AppModel.shared.debug.note("plworld", "hero model missing; stand-in shown")
             let skin = SimpleMaterial(color: .systemYellow, roughness: 0.6, isMetallic: false)
