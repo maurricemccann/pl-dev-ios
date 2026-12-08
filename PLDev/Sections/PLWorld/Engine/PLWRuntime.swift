@@ -45,6 +45,7 @@ import simd
     @ObservationIgnored private let guide = ModelEntity()
     @ObservationIgnored private var travelling = false
     @ObservationIgnored private var stopped = false
+    @ObservationIgnored private var frames = 0
     @ObservationIgnored private let eyes = PLWEyes()                            // a session's eyes while Debug is on (PLWEyes)
     private(set) var current: PLWArea = .p1
     @ObservationIgnored private var active: Set<String> = []    // triggers the player stands in
@@ -117,7 +118,12 @@ import simd
         let glow = Entity(); glow.components.set(PointLightComponent(color: UIColor(red: 1, green: 0.82, blue: 0.4, alpha: 1), intensity: 6000, attenuationRadius: 5)); guide.addChild(glow)
         engine.add(guide)
         tints.tile = await PLWTintBook.loadTile()
-        engine.onFrame = { [weak self] dt in self?.frame(dt) }
+        engine.onFrame = { [weak self] dt in self?.frames += 1; self?.frame(dt) }
+        if let bot {
+            Task { [weak self] in
+                while let self, !self.stopped { bot.beat(frames: self.frames, ready: self.ready); try? await Task.sleep(for: .seconds(20)) }
+            }
+        }
         await arrive(store.save.checkpointArea, port: store.save.checkpointPort)
         eyes.start(engine: engine) { [weak self] cmd, arg in await self?.inspect(cmd, arg) ?? (false, "gone") }
     }

@@ -1,5 +1,6 @@
 import Foundation
 import simd
+import UIKit
 
 /// The player bot (S366): pldev://section/plworld/p1/bot. Walks each page's path, holds ACT at the goal, leaves by the tunnel, and writes one line per
 /// page (done or stuck, where, how long) to Documents/plw-bot.txt, so a build can be proven playable with nobody holding the phone.
@@ -21,6 +22,11 @@ import simd
         if let area, area != a { say(String(format: "%@ left after %.0f s, moment %@", "\(area)", clock, wasDone ? "DONE" : "NOT done")) }
         area = a; clock = 0; held = 0; stuck = 0; wasDone = false; giveUp = nil
         say("\(a) entered")
+    }
+
+    /// Once every 20 s of real time, so a report with no frames in it says so.
+    func beat(frames: Int, ready: Bool) {
+        say("\(frames) frames so far, ready \(ready), app \(UIApplication.shared.applicationState == .active ? "active" : "not active")")
     }
 
     func fell(_ p: SIMD3<Float>) { say(String(format: "%@ FELL at %.1f %.1f %.1f", "\(area ?? .hub)", p.x, p.y, p.z)) }
