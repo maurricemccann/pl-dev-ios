@@ -92,9 +92,20 @@ struct PLWMeshBuilder {
     }()
 
     /// His curve tile, 1024 px, black strokes on white: tinted, the white becomes the page colour and the strokes stay black.
+    /// The tile file is black ink on nothing, so used raw as a colour map every surface goes black. On white paper, the tint shows and his line reads darker.
+    static func onPaper(_ ui: UIImage?, ink: CGFloat) -> CGImage? {
+        guard let ui else { return nil }
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true
+        let box = CGRect(origin: .zero, size: ui.size)
+        return UIGraphicsImageRenderer(size: ui.size, format: f).image { c in
+            UIColor.white.setFill(); c.fill(box)
+            ui.draw(in: box, blendMode: .normal, alpha: ink)
+        }.cgImage
+    }
+
     static func loadTile() async -> TextureResource? {
         guard let url = Bundle.main.url(forResource: "plw-hub-tile", withExtension: "png"),
-              let cg = UIImage(contentsOfFile: url.path)?.cgImage else { return nil }
+              let cg = onPaper(UIImage(contentsOfFile: url.path), ink: 0.55) else { return nil }
         return await PLWLog.texture(image: cg, options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
     }
 

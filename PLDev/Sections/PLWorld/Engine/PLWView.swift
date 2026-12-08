@@ -21,7 +21,13 @@ struct PLWView: View {
             WorldView(engine: rt.engine, background: .world(PLWRing.pageHex[0])) { _ in await rt.start() }.ignoresSafeArea()
             if !quiet {
                 PLWControls(input: rt.input)
-                WorldCaption(data: rt.caption.map { WorldCaptionData(title: $0, year: "") })
+                VStack {
+                    Spacer()
+                    Text(rt.caption ?? " ").font(PLWBook.hand(32)).foregroundStyle(PLG.gold).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                        .shadow(color: .black.opacity(0.9), radius: 4, y: 2).padding(.horizontal, 24).padding(.bottom, 190)
+                        .opacity(rt.caption == nil ? 0 : 1).animation(.easeInOut(duration: 0.5), value: rt.caption)
+                }
+                .allowsHitTesting(false).sensoryFeedback(PLHaptic.select, trigger: rt.caption)
             }
             PLWHud(runtime: rt, quiet: quiet)
             if let n = rt.notice { VStack { Text(n).font(.caption2).padding(.horizontal, 10).padding(.vertical, 5).background(.thinMaterial, in: Capsule()).padding(.top, 110); Spacer() } }
@@ -137,6 +143,7 @@ private struct PLWPause: View {
                         slider("Look", $tuning.look, 0.3...3)
                         slider("Camera", $tuning.camDist, 2...8)
                         Toggle("Sound", isOn: $tuning.sound)
+                        Toggle("First person", isOn: $tuning.firstPerson)
                         Toggle("Guide light", isOn: $tuning.guide)
                         Toggle("Frame counter", isOn: $tuning.debug)
                         Button("Reset feel") { tuning.reset() }.frame(minHeight: 44)

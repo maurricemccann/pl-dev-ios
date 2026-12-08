@@ -43,7 +43,8 @@ extension PLWDSkin { func twoSidedCopy() -> PLWDSkin { var s = self; s.twoSided 
 
     static func texture(_ name: String, _ folder: String) async -> TextureResource? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "PLWorld/\(folder)") else { return nil }
-        guard let cg = UIImage(contentsOfFile: url.path)?.cgImage else { return nil }
+        let ui = UIImage(contentsOfFile: url.path)
+        guard let cg = name == "plw-tile" ? PLWTintBook.onPaper(ui, ink: 0.55) : ui?.cgImage else { return nil }
         return await PLWLog.texture(image: cg, options: .init(semantic: .color))
     }
 

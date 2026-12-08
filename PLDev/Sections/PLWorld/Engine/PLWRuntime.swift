@@ -50,6 +50,7 @@ import simd
     @ObservationIgnored private var way = PLWWay([])
     @ObservationIgnored private var tableSeen = false                          // room 5's goal has two steps
     @ObservationIgnored private let guide = ModelEntity()
+    @ObservationIgnored private let sky = ModelEntity()
     @ObservationIgnored private var travelling = false
     @ObservationIgnored private var stopped = false
     @ObservationIgnored private var frames = 0
@@ -137,6 +138,8 @@ import simd
         let glow = Entity(); glow.components.set(PointLightComponent(color: UIColor(red: 1, green: 0.82, blue: 0.4, alpha: 1), intensity: 6000, attenuationRadius: 5)); guide.addChild(glow)
         engine.add(guide)
         tints.tile = await PLWTintBook.loadTile()
+        sky.model = ModelComponent(mesh: .generateSphere(radius: 600), materials: []); sky.isEnabled = tints.tile != nil     // his tile is the sky
+        engine.add(sky)
         engine.onFrame = { [weak self] dt in self?.frames += 1; self?.frame(dt) }
         if let bot { watch(bot) }
         await arrive(store.save.checkpointArea, port: store.save.checkpointPort)
@@ -308,7 +311,7 @@ import simd
             if d > p.length * 0.6 { travel(to: p.to, port: p.port); return }
             inTunnel = d > 0.8
         }
-        let fp = inTunnel || active.contains { $0.hasPrefix("tunnel") }
+        let fp = inTunnel || tuning.firstPerson || active.contains { $0.hasPrefix("tunnel") }
         if fp != camera.firstPerson { camera.firstPerson = fp; figure.setVisible(!fp && !asBall) }
         let dt = min(rawDt, 0.05)                                  // a hitch never throws him through a floor
         clock += dt
@@ -533,7 +536,13 @@ import simd
         let look = PLWPalette.look(current, store.save)
         room?.apply(look)
         let c = PLWPalette.saturate(look.fogRGB, look.saturation)
-        engine.view?.environment.background = .color(UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1))
+        let ui = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
+        engine.view?.environment.background = .color(ui)
+        if let tile = tints.tile {
+            var m = UnlitMaterial(); m.color = .init(tint: ui, texture: .init(tile, sampler: PLWD.sampler))
+            m.textureCoordinateTransform = .init(offset: .zero, scale: [14, 7], rotation: 0); m.faceCulling = .front
+            sky.model?.materials = [m]
+        }
     }
 
     private func kick(_ s: UIImpactFeedbackGenerator.FeedbackStyle) {
