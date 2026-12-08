@@ -43,7 +43,8 @@ import simd
     @ObservationIgnored private var way = PLWWay([])
     @ObservationIgnored private var tableSeen = false                          // room 5's goal has two steps
     @ObservationIgnored private let guide = ModelEntity()
-    @ObservationIgnored private var travelling = false, stopped = false
+    @ObservationIgnored private var travelling = false
+    @ObservationIgnored private var stopped = false
     @ObservationIgnored private let eyes = PLWEyes()                            // a session's eyes while Debug is on (PLWEyes)
     private(set) var current: PLWArea = .p1
     @ObservationIgnored private var active: Set<String> = []    // triggers the player stands in
@@ -89,6 +90,7 @@ import simd
     func start() async {
         guard !started else { return }
         started = true
+        card = store.save.checkpointArea                                // the card covers the first load too
         let t = tuning
         player.name = "plw.player"
         player.components.set(CharacterControllerComponent(radius: t.capsuleRadius, height: t.capsuleHeight,
@@ -157,7 +159,7 @@ import simd
     }
 
     private func arrive(_ area: PLWArea, port: String) async {
-        guard !travelling else { return }
+        guard !travelling, !stopped else { return }
         travelling = true; ready = false; paused = false; caption = nil; input.reset()
         ending = area == .hub && store.save.completed.contains(.p11) && !store.save.marks.contains("ended")
         if ending { store.commit { $0.marks.insert("ended") } }
@@ -257,7 +259,7 @@ import simd
 
     private func updateHint(_ room: any PLWRoom, at p: SIMD3<Float>) {
         let line: String
-        if let g = room.glyphs.first(where: { !store.save.glyphs.contains($0.key) && simd_distance($0.position, p + SIMD3(0, 0.9, 0)) < 2.4 }) { _ = g; line = "ACT to take the glyph." }
+        if room.glyphs.contains(where: { !store.save.glyphs.contains($0.key) && simd_distance($0.position, p + SIMD3(0, 0.9, 0)) < 2.4 }) { line = "ACT to take the glyph." }
         else if let g = goal(room) { line = g.goal.hint }
         else if current == .hub { line = store.save.completed.count >= 11 ? "All eleven pages are yours. Walk anywhere." : "Follow the light to the next door." }
         else { line = "The way on is open. Follow the light." }
