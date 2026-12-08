@@ -143,6 +143,13 @@ import simd
         }
         try add(faceMesh, mats.face, name: "face")
         try add(trim, mats.polished, name: "trim")
+        for k in 0..<7 {
+            let a = Float(k) / 7 * 2 * Float.pi
+            func turn(_ r: Float, _ y: Float, _ d: Float) -> SIMD3<Float> { SIMD3<Float>(cos(a + d) * r, y, zS + sin(a + d) * r) }
+            let path = PLWD.spline([turn(1.2, 7.6, 0), turn(1.8, 10.5, 0.5), turn(3.4, 13, 1.1), turn(2.6, 15.5, 1.9), turn(4.4, 17.5, 2.6), turn(5.6, 16, 3.2), turn(4.8, 14.8, 3.6)], per: 8)
+            let curl = ModelEntity(mesh: await PLWD.tube(path, radius: { 0.3 - 0.2 * $0 }, sides: 10), materials: [mats.polished])
+            curl.name = "headCurve\(k)"; root.addChild(curl)
+        }
 
         // the gold buttresses: roots in the hollow head, rising, then arcing out and down into stone sockets round the floor (the south stays clear)
         let hy = pb + 7.0, span: Float = 10.5

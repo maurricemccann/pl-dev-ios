@@ -29,6 +29,7 @@ import simd
     private var lights: [(e: Entity, color: V, lumens: Float)] = []
     private var tinted: [(e: ModelEntity, m: PhysicallyBasedMaterial, tint: V)] = []
     private var lookT: Float = 0, radius: Float = 0, done = false, cameraOn = false, elapsed: Float = 0
+    private var works: [(e: ModelEntity, at: V)] = [], seen = 0, still: Float = 0, live = true
     private var said: Set<String> = [], taken: Set<UInt8> = [], saved = PLWSave()
 
     init() {
@@ -255,7 +256,28 @@ import simd
             var pl = PointLightComponent(); pl.color = UIColor(red: 0.83, green: 0.55, blue: 0.33, alpha: 1); pl.intensity = T.fillLumens; pl.attenuationRadius = 22
             let e = Entity(); e.components.set(pl); e.position = at(s) + [0, 7, 0]; root.addChild(e); lights.append((e, [0.83, 0.55, 0.33], T.fillLumens))
         }
+        admire()
         restore(saved)
+    }
+
+    /// His archive laid into the path. One shows; standing still on it shows the next. Offline, the path stays plain.
+    private func admire() {
+        let spots = [Float(9), 19, 27, 36].map { at($0) + V(0, 0.035, 0) }
+        Task { @MainActor [weak self] in
+            await WorldArchive.shared.load(model: AppModel.shared)
+            let all = WorldArchive.shared.pieces
+            guard all.count >= spots.count else { return }
+            var hung: [(e: ModelEntity, at: V)] = []
+            for (k, p) in spots.enumerated() {
+                guard let url = all[(k * all.count / spots.count + 5) % all.count].thumbURL, let tex = await WorldTextures.load(url) else { continue }
+                guard let self, self.live else { return }
+                let fit = 3.4 / Float(max(1, max(tex.width, tex.height)))
+                var m = UnlitMaterial(); m.color = .init(tint: .white, texture: .init(tex))
+                let e = ModelEntity(mesh: .generatePlane(width: Float(tex.width) * fit, depth: Float(tex.height) * fit), materials: [m])
+                e.position = p; e.isEnabled = hung.isEmpty; self.root.addChild(e); hung.append((e, p))
+            }
+            self?.works = hung
+        }
     }
 
     // MARK: runtime
@@ -283,6 +305,17 @@ import simd
 
         if f.actPressed, let g = glyphs.first(where: { !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
             taken.insert(g.key.slot); keyEntities[g.key.slot]?.isEnabled = false; out.append(.collect(g.key))
+        }
+
+        if seen < works.count {
+            let w = works[seen].at, on = simd_length(SIMD2(f.position.x - w.x, f.position.z - w.z)) < 2.2
+            if on { say("admire", "Stand still. Look at it.") }
+            still = on && simd_length(f.velocity) < 0.2 ? still + f.dt : 0
+            if still > 1.6 {
+                still = 0; seen += 1
+                if seen < works.count { works[seen].e.isEnabled = true; say("next\(seen)", "Another one is yours to find.") }
+                else { out += [.mark("p2.secret"), .caption("You looked at all of it.")] }
+            }
         }
 
         let near = simd_length(SIMD2(f.position.x - clearC.x, f.position.z - clearC.z)) < 3
@@ -324,6 +357,7 @@ import simd
     }
 
     func unload() {
+        live = false; works.removeAll()
         root.children.removeAll(); rings.removeAll(); keyEntities.removeAll(); lights.removeAll(); tinted.removeAll()
         lookT = 0; radius = 0; done = false; cameraOn = false; elapsed = 0; said.removeAll(); taken.removeAll()
         edge = Entity()

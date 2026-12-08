@@ -193,7 +193,7 @@ import simd
         }
     }
 
-    /// Twelve pieces from his archive standing between the doors. They arrive after the room does; offline, the spots stay bare.
+    /// Twelve pieces from his archive set into the ridge between the doors. They arrive after the room does; offline, the spots stay bare.
     private func gallery() {
         Task { @MainActor [weak self] in
             await WorldArchive.shared.load(model: AppModel.shared)
@@ -204,12 +204,9 @@ import simd
                 guard let self, self.loaded else { return }
                 let th = Float(195 + 30 * k), fit = min(6 / Float(max(1, tex.width)), 4 / Float(max(1, tex.height)))
                 let w = Float(tex.width) * fit, h = Float(tex.height) * fit
-                let stand = Entity(); stand.position = PLWMath.world(Self.r - 3, th, y: h / 2 + 0.6); stand.orientation = PLWMath.rot(PLWMath.yaw(facing: PLWMath.world(1, th)))
-                let size = SIMD3<Float>(w + 0.4, h + 1.2, 0.4)
-                let slab = ModelEntity(mesh: .generateBox(size: size, cornerRadius: 0.05), materials: [ThreeDModels.goldMaterial()])
-                slab.position = SIMD3<Float>(0, -0.3, -0.25); PLWSolid.make(slab, shapes: [ShapeResource.generateBox(size: size)])
+                let stand = Entity(); stand.position = PLWMath.world(PLWRing.moatOuter - 0.2, th, y: h / 2 + 1.6); stand.orientation = PLWMath.rot(PLWMath.yaw(facing: PLWMath.world(1, th)))
                 var m = UnlitMaterial(); m.color = .init(tint: .white, texture: .init(tex))
-                stand.addChild(slab); stand.addChild(ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [m])); self.root.addChild(stand)
+                stand.addChild(ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [m])); self.root.addChild(stand)
             }
         }
     }

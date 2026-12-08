@@ -42,6 +42,7 @@ import simd
     private let visual = Entity()           // feet at the capsule's base; turns to face where he goes
     private let ball = ModelEntity()
     private let dreamOrb = ModelEntity()
+    private let crown = Entity()             // loops of his curve over the head, page 1 until the Hiding
     @ObservationIgnored private let stage = Entity()                             // the one loaded room and its tunnels
     @ObservationIgnored private var room: (any PLWRoom)?
     @ObservationIgnored private var passages: [PLWPassage] = []
@@ -121,6 +122,15 @@ import simd
         dreamOrb.isEnabled = false
         visual.addChild(dreamOrb)                                        // in his hands, in front of him (his word: carried, not floating)
         dreamRing = await PLWDreamLook.ring(); dreamOrb.addChild(dreamRing)
+        for k in 0..<3 {
+            let r = 0.24 + Float(k) * 0.07, pts = (0...48).map { i -> SIMD3<Float> in
+                let a = Float(i) / 48 * 2 * Float.pi
+                return SIMD3<Float>(cos(a) * r, sin(a * Float(2 + k)) * 0.06, sin(a) * r)
+            }
+            let loop = ModelEntity(mesh: await PLWD.tube(pts, radius: { _ in 0.014 }, sides: 6), materials: [ThreeDModels.goldMaterial()])
+            loop.position.y = Float(k) * 0.07; crown.addChild(loop)
+        }
+        crown.position.y = 2.0; crown.isEnabled = false; visual.addChild(crown)
         engine.add(player)
         engine.add(stage)
         guide.model = ModelComponent(mesh: .generateSphere(radius: 0.13), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.86, blue: 0.4, alpha: 1))])
@@ -389,6 +399,7 @@ import simd
         figure.play(figure.pose(grounded: grounded, speed: speed, dt: dt), speed: speed); figure.hold()
         dreamOrb.position = SIMD3(0, 1.05 + dreamRise * 1.1, 0.42)
         dreamOrb.orientation = simd_quatf(angle: clock * 0.5, axis: SIMD3<Float>(0, 1, 0))
+        crown.orientation = simd_quatf(angle: clock * 0.35, axis: SIMD3<Float>(0, 1, 0))
         sound.walk(asBall ? 0 : speed, grounded: grounded, area: current, dt: dt)
 
         // the room
@@ -510,6 +521,7 @@ import simd
     private func updateDreamOrb() {
         let d = store.save.dream
         dreamOrb.isEnabled = orbOverride ?? (d == .carried || d == .recovered)
+        crown.isEnabled = d == .carried
         if d == .absent || d == .buried { dreamRise = 0 }
         let c = PLWDreamLook.ringColor(store.save)
         dreamRing.isEnabled = c != nil
