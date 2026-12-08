@@ -52,7 +52,7 @@ import simd
         let x0: V = [grove.x, -T0.drop, grove.z - T0.groveR]
         ports = ["start": Transform(translation: [0, 0, -2]), "entry": Transform(rotation: simd_quatf(angle: .pi, axis: [0, 1, 0]), translation: .zero),
                  "grove": Transform(translation: tree + [0, 0, 7]), "exit": Transform(translation: x0 + [0, 0, -8])]
-        route = stride(from: 0, to: path.count, by: 20).map { path[$0] } + [e, front, tree + [0, 0, 10.5], tree + [7.8, 0, 7.8], tree + [11, 0, 0], tree + [7.8, 0, -7.8], grove + [3, 0, -11.5], x0 + [1.5, 0, 0], x0 + [0, 0, -8]]
+        route = stride(from: 0, to: path.count, by: 20).map { path[$0] } + [e, tree + [0, 0, 10.5], tree + [7.8, 0, 7.8], tree + [11, 0, 0], tree + [7.8, 0, -7.8], grove + [3, 0, -11.5], x0 + [1.5, 0, 0], x0 + [0, 0, -8]]
         secretAt = tree + [-5.6, 0, 6.6]
         glyphs = [PLWGlyphPlacement(key: PLWKey(page: .p4, slot: 0), glyph: .glyphGuy, position: path[path.count * 55 / 100] + [0.8, 1.2, 0]),
                   PLWGlyphPlacement(key: PLWKey(page: .p4, slot: 1), glyph: .smiley, position: grove + [-9, 1.2, 2]),
