@@ -4,7 +4,7 @@ import UIKit
 /// The hero in the world: his GlyphGuy v4 (the world USDZ, never redrawn) or GlyphGirl (derived from it by the `buildHer` recipe, same rig, same clips).
 /// The clip pack in `Models/Clips` is retargeted by joint names, so both heroes play the same animations. Feet sit on y = 0 of `root`.
 @MainActor final class PLWHeroFigure {
-    enum Pose { case idle, walking, jog, run, jump, land, stop }
+    enum Pose { case idle, walking, jog, run, jump, land, stop, dance }
     /// Ground speed each moving clip was made at (m/s), so the clip runs at the rate his feet need. shortcut: estimated from Mixamo's
     /// human-height moves at his 1.7 m; the feel pass (spec 1.5) measures foot slide in `shot` and corrects these.
     static let clipSpeed: [Pose: Float] = [.walking: 1.4, .jog: 3.2, .run: 5.8]
@@ -28,7 +28,10 @@ import UIKit
     static func available(_ hero: PLWHero) -> Bool { ModelStore.known(modelName(hero)) }
 
     /// Loads the model, scaled to `height` metres (his GlyphGuy is fitted by its longest side, as the labs do), and the three clips the runtime needs.
-    func load(_ hero: PLWHero, height: Float) async {
+    static let moves: [(Pose, String)] = [(.idle, "idle"), (.walking, "walking"), (.jog, "jogging"), (.run, "running"), (.jump, "jump"), (.land, "landing"), (.stop, "run-stop")]
+    func wear(_ l: PLWHeroLook) { if let model { ThreeDModels.paint(model, l.material) } }
+
+    func load(_ hero: PLWHero, height: Float, clips: [(Pose, String)] = PLWHeroFigure.moves) async {
         guard let url = await ModelStore.fetch(Self.modelName(hero)) else { PLWLog.note("FAILED hero model: \(hero) is not on the phone and could not be downloaded"); missing = true; return }
         guard let e = await PLWLog.entity(contentsOf: url) else { missing = true; return }
         let fit = ThreeDModels.fitted(e, longest: height)
@@ -37,7 +40,7 @@ import UIKit
         model = e
         armature = e.findEntity(named: "Armature"); bind = armature?.orientation(relativeTo: fit) ?? bind
         skin = Self.firstSkinned(e); hipsBind = skin?.jointTransforms.first?.rotation ?? hipsBind
-        for (pose, name) in [(Pose.idle, "idle"), (Pose.walking, "walking"), (Pose.jog, "jogging"), (Pose.run, "running"), (Pose.jump, "jump"), (Pose.land, "landing"), (Pose.stop, "run-stop")] {
+        for (pose, name) in clips {
             if let u = await ModelStore.fetch("clip-\(name)"), let ce = await PLWLog.entity(contentsOf: u), let a = ce.availableAnimations.first {
                 anims[pose] = a
                 if let r = retarget(a, from: ce, name, model: e) { fitted[pose] = r }

@@ -28,7 +28,7 @@ struct PLWHome: View {
     private func title(_ store: PLWSaveStore) -> some View {
         VStack(spacing: 26) {
             Spacer()
-            Text("PL World").font(.system(size: 40, weight: .semibold, design: .serif)).foregroundStyle(PLG.gold)
+            Text("PL World").font(.custom("MaurriceMccannPsychedHandw-Rg", size: 52)).foregroundStyle(PLG.gold)
             Text("Choose who walks.").font(.callout).foregroundStyle(.white.opacity(0.65))
             HStack(spacing: 18) {
                 card(.glyphGuy, "GlyphGuy", sprite: "town-him-walk")

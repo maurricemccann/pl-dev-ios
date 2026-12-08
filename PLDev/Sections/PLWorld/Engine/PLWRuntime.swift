@@ -23,8 +23,12 @@ import simd
     private(set) var hint = ""                                    // what to do now
     private(set) var botReport = ""
     private(set) var paused = false
-    func pause() { paused = true; input.reset() }
-    func resume() { paused = false }
+    private(set) var look: PLWHeroLook = .gold
+    func wear(_ l: PLWHeroLook) { look = l; figure.wear(l); store.commit { $0.look = l.rawValue } }
+    func pause() { paused = true; input.reset(); sound.hush(true) }
+    func resume() { paused = false; sound.enter(current); sound.hush(false) }
+    @ObservationIgnored private let sound = PLWSound()
+    @ObservationIgnored private var dreamRing = ModelEntity()
 
     let engine = WorldEngine(fov: 62, far: 1400)
     let input = PLWInput()
@@ -105,13 +109,16 @@ import simd
             let head = ModelEntity(mesh: .generateSphere(radius: 0.22), materials: [skin]); head.position.y = 1.5
             figure.root.addChild(body); figure.root.addChild(head)
         }
+        look = PLWHeroLook.of(store.save); figure.wear(look)
         visual.addChild(figure.root)
-        ball.model = ModelComponent(mesh: .generateSphere(radius: 0.55), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.93, blue: 0.7, alpha: 1))])
+        let dreamSkin = await PLWDreamLook.material()
+        ball.model = ModelComponent(mesh: .generateSphere(radius: 0.55), materials: [dreamSkin])
         ball.position.y = 0.55; ball.isEnabled = false
         visual.addChild(ball)
-        dreamOrb.model = ModelComponent(mesh: .generateSphere(radius: 0.22), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.9, blue: 0.62, alpha: 1))])
+        dreamOrb.model = ModelComponent(mesh: .generateSphere(radius: 0.22), materials: [dreamSkin])
         dreamOrb.isEnabled = false
-        player.addChild(dreamOrb)
+        visual.addChild(dreamOrb)                                        // in his hands, in front of him (his word: carried, not floating)
+        dreamRing = await PLWDreamLook.ring(); dreamOrb.addChild(dreamRing)
         engine.add(player)
         engine.add(stage)
         guide.model = ModelComponent(mesh: .generateSphere(radius: 0.13), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.86, blue: 0.4, alpha: 1))])
@@ -134,6 +141,7 @@ import simd
     func stop() {
         engine.onFrame = { _ in }
         eyes.stop()
+        sound.stop()
         stopped = true
         clear()
         store.flush()
@@ -154,6 +162,7 @@ import simd
         let spot = room?.ports[port] != nil ? port : "start"
         store.commit { $0.reached.insert(area); $0.checkpointArea = area; $0.checkpointPort = spot }
         applyLook()
+        sound.enter(area)
         place(at: spot)
         updateDreamOrb()
         bot?.entered(area)
@@ -375,7 +384,9 @@ import simd
         let squash: SIMD3<Float> = heldPose == "curl" ? [1.15, 0.55, 1.15] : [1, 1, 1]
         visual.scale += (squash - visual.scale) * min(1, dt * 6)
         figure.play(figure.pose(grounded: grounded, speed: speed, dt: dt), speed: speed); figure.hold()
-        dreamOrb.position = SIMD3(0.55, t.capsuleHeight / 2 + 0.35 + dreamRise * 1.1 + sin(clock * 1.8) * 0.06, 0)
+        dreamOrb.position = SIMD3(0, 1.05 + dreamRise * 1.1, 0.42)
+        dreamOrb.orientation = simd_quatf(angle: clock * 0.5, axis: SIMD3<Float>(0, 1, 0))
+        sound.walk(asBall ? 0 : speed, grounded: grounded, area: current, dt: dt)
 
         // the room
         let local = room.root.convert(position: feet, from: nil)
@@ -443,12 +454,12 @@ import simd
                     $0.completed.insert(a)
                     if let p = a.page { $0.unlocks.insert("page\(p)"); $0.reached.insert(PLWArea(rawValue: p + 1) ?? .hub) }
                 }
-                applyLook(); PLHaptics.keep(); PracticeSound.play(.done)
+                applyLook(); updateDreamOrb(); PLHaptics.keep(); sound.play("plw-beacon")
                 PLWLog.note("moment done \(a), \(store.save.completed.count) of 11")
             case .collect(let k):
                 guard room.glyphs.contains(where: { $0.key == k }), !store.save.glyphs.contains(k) else { continue }
                 store.commit { $0.glyphs.insert(k) }
-                PLHaptics.keep(); PracticeSound.play(.right); found += 1
+                PLHaptics.keep(); sound.play("plw-pickup"); found += 1
             case .mark(let m):
                 guard (1...64).contains(m.count), !store.save.marks.contains(m) else { continue }
                 store.commit { $0.marks.insert(m) }
@@ -497,6 +508,9 @@ import simd
         let d = store.save.dream
         dreamOrb.isEnabled = orbOverride ?? (d == .carried || d == .recovered)
         if d == .absent || d == .buried { dreamRise = 0 }
+        let c = PLWDreamLook.ringColor(store.save)
+        dreamRing.isEnabled = c != nil
+        if let c { var m = UnlitMaterial(color: c); m.faceCulling = .none; dreamRing.model?.materials = [m] }
     }
 
     /// The palette: the room gets its page look; the sky is the page's hue, never black.

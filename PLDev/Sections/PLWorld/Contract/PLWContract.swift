@@ -59,6 +59,7 @@ struct PLWLook: Sendable {
 struct PLWSave: Codable, Sendable {
     var schemaVersion: Int = 1
     var hero: PLWHero = .glyphGuy
+    var look: String?                       // PLWHeroLook; optional so older saves still open
     var checkpointArea: PLWArea = .p1
     var checkpointPort: String = "start"
     var dream: PLWDream = .absent

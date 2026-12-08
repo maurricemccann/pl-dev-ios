@@ -101,7 +101,7 @@ private struct PLWCard: View {
                     Text("Watch this.").font(.system(.title3, design: .serif)).opacity(0.85)
                 } else {
                     Text(area.chapter).font(.subheadline).tracking(2).opacity(0.85)
-                    Text(area.title).font(.system(size: 38, weight: .semibold, design: .serif))
+                    Text(area.title).font(.custom("MaurriceMccannPsychedHandw-Rg", size: 52))
                 }
                 ProgressView().tint(.white).padding(.top, 18)
             }
@@ -132,11 +132,13 @@ private struct PLWPause: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                         ForEach(PLWArea.allCases, id: \.rawValue) { a in place(a, save) }
                     }
+                    looks(save)
                     VStack(spacing: 10) {
                         slider("Walk", $tuning.walk, 3...10)
                         slider("Run", $tuning.run, 6...16)
                         slider("Look", $tuning.look, 0.3...3)
                         slider("Camera", $tuning.camDist, 2...8)
+                        Toggle("Sound", isOn: $tuning.sound)
                         Toggle("Guide light", isOn: $tuning.guide)
                         Toggle("Frame counter", isOn: $tuning.debug)
                         Button("Reset feel") { tuning.reset() }.frame(minHeight: 44)
@@ -152,6 +154,23 @@ private struct PLWPause: View {
     }
 
     private func close() { tuning.persist(); runtime.resume() }
+
+    /// The wardrobe: tap a look and he wears it.
+    private func looks(_ save: PLWSave) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+            ForEach(PLWHeroLook.allCases, id: \.rawValue) { l in
+                let on = runtime.look == l, open = l.open(save)
+                Button { runtime.wear(l) } label: {
+                    VStack(spacing: 4) {
+                        Circle().fill(Color(uiColor: l.swatch)).frame(width: 34, height: 34).overlay(Circle().strokeBorder(on ? PLG.gold : .white.opacity(0.4), lineWidth: on ? 3 : 1))
+                        Text(l.rawValue.capitalized).font(.caption)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 60).opacity(open ? 1 : 0.35)
+                }
+                .buttonStyle(.plain).disabled(!open).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
 
     private func place(_ a: PLWArea, _ save: PLWSave) -> some View {
         let done = save.completed.contains(a), here = a == runtime.current

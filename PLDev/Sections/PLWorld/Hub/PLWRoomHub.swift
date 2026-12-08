@@ -27,6 +27,7 @@ import simd
     private var heart: Entity?
     private var spokes: [Int: Entity] = [:]
     private var loaded = false
+    private var crowd: PLWCrowd?
 
     init() {
         root.name = "plw.hub"
@@ -58,6 +59,8 @@ import simd
         await plaza()
         doors()
         gallery()
+        let c = PLWCrowd(); crowd = c; root.addChild(c.root)
+        Task { await c.load() }
     }
 
     func restore(_ save: PLWSave) {
@@ -66,7 +69,7 @@ import simd
 
     func step(_ frame: PLWFrame) -> [PLWCommand] {
         heart?.transform.rotation = simd_quatf(angle: frame.dt * 0.25, axis: SIMD3<Float>(0, 1, 0)) * (heart?.transform.rotation ?? simd_quatf())   // slow turn
-        return []
+        return crowd?.step(frame.position, dt: frame.dt) ?? []
     }
 
     func receive(_ event: PLWTriggerEvent) -> [PLWCommand] {
@@ -80,7 +83,7 @@ import simd
 
     func unload() {
         root.children.removeAll()
-        heart = nil; spokes = [:]; loaded = false
+        crowd?.root.removeFromParent(); crowd = nil; heart = nil; spokes = [:]; loaded = false
     }
 
     // MARK: build

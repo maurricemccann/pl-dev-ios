@@ -5,6 +5,8 @@ import simd
 /// 1.0 once the Embrace is done, 1.1 in free play (the hub after the Embrace). Colours are never multiplied toward black, and fog is the page hue.
 enum PLWPalette {
     static func vividness(_ area: PLWArea, _ save: PLWSave) -> Float {
+        // v2's rule: the world is dimmer while the dream is in the ground
+        if save.dream == .buried, !save.completed.contains(.p11) { return 0.25 }
         let embraced = save.completed.contains(.p11) || save.dream == .embraced
         switch area {
         case .hub: return embraced ? 1.1 : 0.7
