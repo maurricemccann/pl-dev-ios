@@ -76,20 +76,27 @@ extension PLWDSkin { func twoSidedCopy() -> PLWDSkin { var s = self; s.twoSided 
     }
 
     /// A grid of rows (each row a list of points) skinned into one mesh. uv = metres along and across over `metresPerUV`.
-    static func ribbon(_ rows: [[V3]], metresPerUV: Float = 3) async -> MeshResource {
-        guard rows.count > 1, let cols = rows.first?.count, cols > 1 else { return .generateBox(size: 0.01) }
+    static func ribbon(_ rows: [[V3]], metresPerUV: Float = 3) async -> MeshResource { await ribbons([rows], metresPerUV: metresPerUV) }
+
+    /// Many grids as one mesh, so many pieces cost one draw.
+    static func ribbons(_ parts: [[[V3]]], metresPerUV: Float = 3) async -> MeshResource {
         var pos: [V3] = [], uv: [SIMD2<Float>] = [], idx: [UInt32] = []
-        for (r, row) in rows.enumerated() {
-            var run: Float = 0
-            for (c, p) in row.enumerated() {
-                if c > 0 { run += simd_distance(p, row[c - 1]) }
-                pos.append(p); uv.append([run / metresPerUV, Float(r) / metresPerUV])
+        for rows in parts {
+            guard rows.count > 1, let cols = rows.first?.count, cols > 1 else { continue }
+            let base = pos.count
+            for (r, row) in rows.enumerated() {
+                var run: Float = 0
+                for (c, p) in row.enumerated() {
+                    if c > 0 { run += simd_distance(p, row[c - 1]) }
+                    pos.append(p); uv.append([run / metresPerUV, Float(r) / metresPerUV])
+                }
             }
+            for r in 0..<(rows.count - 1) { for c in 0..<(cols - 1) {
+                let a = UInt32(base + r * cols + c), b = a + UInt32(cols)
+                idx += [a, b, a + 1, a + 1, b, b + 1]
+            } }
         }
-        for r in 0..<(rows.count - 1) { for c in 0..<(cols - 1) {
-            let a = UInt32(r * cols + c), b = a + UInt32(cols)
-            idx += [a, b, a + 1, a + 1, b, b + 1]
-        } }
+        guard !idx.isEmpty else { return .generateBox(size: 0.01) }
         return await mesh(pos, uv, idx)
     }
 
@@ -151,6 +158,9 @@ extension PLWDSkin { func twoSidedCopy() -> PLWDSkin { var s = self; s.twoSided 
 
     /// A swelling tube along a path, radius as a function of 0...1 along it.
     static func tube(_ path: [V3], radius: (Float) -> Float, sides: Int = 12, outward: Bool = true) async -> MeshResource {
+        await ribbon(tubeRows(path, radius: radius, sides: sides, outward: outward), metresPerUV: 3)
+    }
+    static func tubeRows(_ path: [V3], radius: (Float) -> Float, sides: Int = 12, outward: Bool = true) -> [[V3]] {
         var rows: [[V3]] = []
         for (i, c) in path.enumerated() {
             let t = simd_normalize(path[min(path.count - 1, i + 1)] - path[max(0, i - 1)])
@@ -158,7 +168,7 @@ extension PLWDSkin { func twoSidedCopy() -> PLWDSkin { var s = self; s.twoSided 
             let n = simd_normalize(simd_cross(t, up)), b = simd_cross(t, n), r = radius(Float(i) / Float(path.count - 1))
             rows.append((0...sides).map { k in let a = Float(k) / Float(sides) * 2 * .pi; return c + n * (cos(a) * r) + b * (sin(a) * (outward ? -r : r)) })
         }
-        return await ribbon(rows, metresPerUV: 3)
+        return rows
     }
 
     static func shape(_ m: MeshResource) async -> ShapeResource? { await PLWLog.staticMesh(from: m) }

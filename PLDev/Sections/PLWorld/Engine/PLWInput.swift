@@ -79,8 +79,8 @@ struct PLWControls: View {
                 }
                 if let stickBase {
                     ZStack {
-                        Circle().fill(.white.opacity(0.06)).overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1.5)).frame(width: 116, height: 116)
-                        Circle().fill(.white.opacity(0.45)).frame(width: 46, height: 46).offset(knob)
+                        Circle().fill(.black.opacity(0.35)).overlay(Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5)).frame(width: 116, height: 116)
+                        Circle().fill(.white.opacity(0.85)).frame(width: 46, height: 46).offset(knob)
                     }
                     .position(stickBase).allowsHitTesting(false)
                 }
@@ -103,9 +103,12 @@ private struct PLWHoldButton: View {
     let label: String, size: CGFloat, set: (Bool) -> Void
     @State private var down = false
     var body: some View {
-        Text(label).font(.system(size: 11, weight: .semibold)).tracking(1.2).foregroundStyle(.white.opacity(0.9))
+        Text(label).font(.system(size: 13, weight: .bold)).tracking(0.8).foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(.white.opacity(down ? 0.32 : 0.14))).overlay(Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1.2))
+            // white on 58% black reads at 4.5:1 or better over any ground, the cream road included; the press glows past the thumb
+            .background(Circle().fill(.black.opacity(down ? 0.8 : 0.58))).overlay(Circle().strokeBorder(.white.opacity(down ? 1 : 0.85), lineWidth: down ? 3 : 1.5))
+            .shadow(color: down ? .white.opacity(0.9) : .clear, radius: 12)
+            .sensoryFeedback(trigger: down) { _, on in on ? PLHaptic.select : nil }
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !down { down = true; set(true) } }.onEnded { _ in down = false; set(false) })
             .accessibilityLabel(label == "JUMP" ? "Jump" : "Act").accessibilityAddTraits(.isButton)

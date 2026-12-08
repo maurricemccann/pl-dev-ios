@@ -58,7 +58,7 @@ private struct PLWHud: View {
                 HStack(spacing: 12) {
                     Button { runtime.pause() } label: {
                         Image(systemName: "pause.fill").font(.system(size: 17, weight: .medium)).frame(width: 46, height: 46)
-                            .background(.black.opacity(0.4), in: Circle()).foregroundStyle(.white)
+                            .background(.black.opacity(0.58), in: Circle()).foregroundStyle(.white)
                     }
                     .accessibilityLabel("Pause")
                     Spacer()
@@ -66,13 +66,13 @@ private struct PLWHud: View {
                         Text(page.title).font(.system(.headline, design: .serif)).foregroundStyle(.white)
                         if page != .hub { Text("Glyphs \(got) of 3").font(.caption).foregroundStyle(.white.opacity(0.85)) }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 5).background(.black.opacity(0.4), in: Capsule())
+                    .padding(.horizontal, 14).padding(.vertical, 5).background(.black.opacity(0.58), in: Capsule())
                     Spacer()
                     Color.clear.frame(width: 46, height: 46)
                 }
                 if !runtime.hint.isEmpty {
                     Text(runtime.hint).font(.subheadline.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
-                        .padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.4), in: Capsule())
+                        .padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.58), in: Capsule())
                 }
             }
             if PLWTuning.shared.debug {

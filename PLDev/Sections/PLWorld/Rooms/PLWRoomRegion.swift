@@ -60,15 +60,28 @@ import simd
 
     private func forest() async {
         let bark = PLWDSkin(hex: 0x6B4A32, rough: 0.95), leaf = [PLWDSkin(hex: 0x2F9E82, rough: 1, pageMix: 0.3), PLWDSkin(hex: 0x4DA6A2, rough: 1, pageMix: 0.2)]
-        let trunk = await PLWD.tube(PLWD.spline([[0, -0.2, 0], [0.35, 2, 0.1], [-0.25, 4, -0.1], [0.2, 6, 0]], per: 5), radius: { 0.45 - 0.22 * $0 }, sides: 8)   // a trunk that bends like his line
+        let trunk = PLWD.tubeRows(PLWD.spline([[0, -0.2, 0], [0.35, 2, 0.1], [-0.25, 4, -0.1], [0.2, 6, 0]], per: 5), radius: { 0.45 - 0.22 * $0 }, sides: 8)   // a trunk that bends like his line
+        let ball: [[V3]] = (0...8).map { r in                                // a crown, 224 triangles
+            let t = Float(r) / 8 * .pi
+            return (0...16).map { c -> V3 in let a = Float(c) / 16 * 2 * .pi; return [cos(a) * sin(t), -cos(t), sin(a) * sin(t)] }
+        }
+        var trunks: [[[V3]]] = [], crowns: [[[[V3]]]] = [[], []]             // the whole forest is three draws, not two a tree
         for n in 0..<42 {
             let x = (rnd(n) - 0.5) * 54, z = -5 - rnd(n + 100) * 52
             let p = V3(x, 0, z)
             if abs(x) < 5 || flat(p, chest) < 8 || flat(p, [-20, 0, -36]) < 7 || flat(p, [16, 0, -16]) < 2 || flat(p, [20, 0, -44]) < 2 { continue }
-            let e = add(trunk, bark, at: p, yaw: rnd(n + 200) * 6.28, shape: ShapeResource.generateCapsule(height: 6, radius: 0.45).offsetBy(translation: [0, 3, 0]))
-            let crown = add(.generateSphere(radius: 1), leaf[n % 2], at: [0.2, 6.4, 0], to: e)
-            let k = 1.6 + rnd(n + 300) * 1.3; crown.scale = [k, k * 0.8, k]
+            let q = simd_quatf(angle: rnd(n + 200) * 6.28, axis: [0, 1, 0]), k = 1.6 + rnd(n + 300) * 1.3
+            let size: V3 = [k, k * 0.8, k], top: V3 = p + q.act(V3(0.2, 6.4, 0))
+            trunks.append(trunk.map { row in row.map { v -> V3 in p + q.act(v) } })
+            crowns[n % 2].append(ball.map { row in row.map { v -> V3 in top + v * size } })
+            let shape = ShapeResource.generateCapsule(height: 6, radius: 0.45), solid = Entity()
+            solid.position = p + [0, 3, 0]
+            solid.components.set(CollisionComponent(shapes: [shape], isStatic: true))
+            solid.components.set(PhysicsBodyComponent(shapes: [shape], mass: 1, mode: .static))
+            root.addChild(solid)
         }
+        add(await PLWD.ribbons(trunks), bark)
+        for i in 0..<2 { add(await PLWD.ribbons(crowns[i]), leaf[i]) }
         let log = PLWDSkin(hex: 0x7A5236, rough: 0.9)
         for k in 0..<6 { let h = Float(k + 1) * 0.36; box([2.6, h, 1.2], log, at: [-20, h / 2, -33 - Float(k) * 1.2]) }      // steps up a log stack
         key(0, .glyphGuy, at: [16, 1.2, -16]); key(1, .smiley, at: [-20, 3.4, -39]); key(2, .loveYourself, at: [20, 1.2, -44])
