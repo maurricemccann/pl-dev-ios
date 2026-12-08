@@ -31,10 +31,10 @@ enum PLWJourney {
         case .hub: return nil
         case .forest, .city, .luxe: return PLWGoal(trigger: "region.chest", hint: "Find three glyphs. Then ACT at the chest.", reach: 1)
         case .p1: return PLWGoal(trigger: "p1.well", hint: "Go to the well. Hold ACT.", reach: 3.2)
-        case .p2: return PLWGoal(trigger: "p2.look", hint: "Reach the clearing. Hold ACT.", reach: 1.5)
-        case .p3: return PLWGoal(trigger: save.roomFlags[3]?.contains("gate0") == true ? "p3.gate1" : "p3.gate0", hint: "Part the crowd. Hold ACT.", reach: 4)
+        case .p2: return PLWGoal(trigger: "p2.look", hint: "Reach the clearing. Hold ACT, or stand still.", reach: 1.5)
+        case .p3: return PLWGoal(trigger: save.roomFlags[3]?.contains("gate0") == true ? "p3.gate1" : "p3.gate0", hint: "Part the crowd. Hold ACT, or stand still.", reach: 4)
         case .p4: return PLWGoal(trigger: "p4.hollow", hint: "Hide the dream in the tree.", reach: 1.2)
-        case .p5: return tableSeen ? PLWGoal(trigger: "p5.dig", hint: "Dig in the garden. Hold ACT.", reach: 0.9) : PLWGoal(trigger: "p5.table", hint: "Go to the table.", reach: 2.2)
+        case .p5: return tableSeen ? PLWGoal(trigger: "p5.dig", hint: "Dig in the garden. Hold ACT, or stand still.", reach: 0.9) : PLWGoal(trigger: "p5.table", hint: "Go to the table.", reach: 2.2)
         case .p6: return PLWGoal(trigger: "p6.look", hint: "Stand before the tree.", reach: 1.5)
         case .p7: return PLWGoal(trigger: "p7.summit", hint: "Climb past the doubters to the top.", reach: 1.5)
         case .p8: return PLWGoal(trigger: "p8.test", hint: "Stand still on the gold mark.", reach: 0.9)

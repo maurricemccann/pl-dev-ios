@@ -298,7 +298,7 @@ import simd
         var raise: Float = 0
         for g in 0..<min(2, gateCentre.count) where !opened[g] {
             let d = simd_length(SIMD2(f.position.x - gateCentre[g].x, f.position.z - gateCentre[g].z))
-            if d < Tune.partReach { say("raise", "Hold ACT and raise the dream.") }
+            if d < Tune.partReach { say("raise", "Hold ACT, or stand still, and raise the dream.") }
             if d < Tune.partReach && f.actHeld { progress[g] = min(1, progress[g] + f.dt / Tune.partSeconds); raise = max(raise, progress[g]) }
             else { progress[g] = max(0, progress[g] - f.dt * 0.8) }
             if progress[g] >= 1 {

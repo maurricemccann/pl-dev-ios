@@ -67,6 +67,7 @@ import simd
     @ObservationIgnored private var airLock: Float = 0
     @ObservationIgnored private var wasGrounded = true
     @ObservationIgnored private var hitTimes: [String: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var stillAtGoal: Float = 0
     @ObservationIgnored private var lastHit = ""            // step 1.7: the last solid thing he touched, so each new one is logged once
     @ObservationIgnored private var coasting: Float = 0      // seconds he has kept moving with the stick let go
     @ObservationIgnored private var facing: Float = 0
@@ -339,7 +340,8 @@ import simd
 
         // the orb: JUMP twice, then ACT within 1.3 s, and he rolls as the dream orb at three times the speed; the same again and he is himself
         if s.jumpPressed { jumpTimes.append(clock); if jumpTimes.count > 3 { jumpTimes.removeFirst() } }
-        if s.actPressed, jumpTimes.count >= 2, clock - jumpTimes[jumpTimes.count - 2] < 1.3 {
+        let nearGoal = goal(room).map { simd_length(SIMD2($0.at.x - world.x, $0.at.z - world.z)) < $0.goal.reach + 10 } ?? false   // his play 12-08: jumping at a gate, then ACT, turned him into the ball
+        if s.actPressed, !nearGoal, jumpTimes.count >= 2, clock - jumpTimes[jumpTimes.count - 2] < 1.3 {
             jumpTimes = []; asBall.toggle(); s.actPressed = false
             ball.isEnabled = asBall; figure.setVisible(!asBall && !camera.firstPerson)
         }
@@ -414,9 +416,13 @@ import simd
 
         // the room
         let local = room.root.convert(position: feet, from: nil)
+        // a goal that says "hold ACT" is also met by standing still at it for a moment, as page 1's well always was (his play 12-08: ACT at the crowd did nothing)
+        var actHeld = s.actHeld
+        if let g = goal(room), g.goal.hint.contains("Hold ACT"), speed < 0.2, simd_length(SIMD2(local.x - g.at.x, local.z - g.at.z)) < g.goal.reach + 3 { stillAtGoal += dt } else { stillAtGoal = 0 }
+        if stillAtGoal > 0.6 { actHeld = true }
         let pf = PLWFrame(dt: dt, position: local, velocity: room.root.convert(direction: grounded ? SIMD3(vel.x, 0, vel.z) : vel, from: nil),
                              lookDirection: simd_normalize(room.root.convert(direction: camera.forward(), from: nil)), grounded: grounded,
-                             jumpPressed: s.jumpPressed, jumpHeld: s.jumpHeld, actPressed: s.actPressed, actHeld: s.actHeld, save: store.save)
+                             jumpPressed: s.jumpPressed, jumpHeld: s.jumpHeld, actPressed: s.actPressed, actHeld: actHeld, save: store.save)
         sense(room, at: local + SIMD3(0, 0.9, 0))
         apply(room.step(pf), from: room)
         moveGuide(room, from: local, dt: dt, hidden: inTunnel)
