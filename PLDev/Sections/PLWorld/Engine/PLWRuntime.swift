@@ -379,7 +379,7 @@ import simd
 
         // the room
         let local = room.root.convert(position: feet, from: nil)
-        let pf = PLWFrame(dt: dt, position: local, velocity: room.root.convert(direction: vel, from: nil),
+        let pf = PLWFrame(dt: dt, position: local, velocity: room.root.convert(direction: grounded ? SIMD3(vel.x, 0, vel.z) : vel, from: nil),
                              lookDirection: simd_normalize(room.root.convert(direction: camera.forward(), from: nil)), grounded: grounded,
                              jumpPressed: s.jumpPressed, jumpHeld: s.jumpHeld, actPressed: s.actPressed, actHeld: s.actHeld, save: store.save)
         sense(room, at: local + SIMD3(0, 0.9, 0))

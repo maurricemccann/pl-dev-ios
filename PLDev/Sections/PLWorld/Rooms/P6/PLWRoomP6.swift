@@ -112,7 +112,7 @@ import simd
 
         key(0, .money, at: [7.5, 1.0, -10]); key(1, .smiley, at: [-9.5, 1.0, -26]); key(2, .loveYourself, at: backRoot + [2.6, 0.9, 0.5])
         port("start", at: [0, 0, -0.5]); port("exit", at: x0)
-        route = [[0, 0, -0.5], lookAt, tree + [11, 0, 0], tree + [0, 0, -11], x0]
+        route = [[0, 0, -0.5], lookAt, tree + [8.1, 0, 8.1], tree + [11.5, 0, 0], tree + [8.1, 0, -8.1], tree + [0, 0, -11.5], x0]
         triggers = [
             PLWTrigger(id: "p6.look", center: lookAt + [0, 1, 0], yaw: 0, halfExtents: [3, 2, 3]),
             PLWTrigger(id: "p6.carving", center: backRoot + [0, 1, 0], yaw: 0, halfExtents: [3.2, 2, 3.2]),

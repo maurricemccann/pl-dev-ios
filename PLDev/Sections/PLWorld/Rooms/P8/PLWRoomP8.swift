@@ -50,11 +50,11 @@ import simd
                     var p = pts[c] + nrm(c) * (side * d); p.y = y - 0.5; return p
                 }
             }
-            await solidMesh(await PLWD.ribbon(wall, metresPerUV: 3), basalt)
+            await solidMesh(await PLWD.ribbon(side > 0 ? Array(wall.reversed()) : wall, metresPerUV: 3), basalt)
         }
         let wide = hw + 5.5
         let fl: [V3] = pts.indices.map { pts[$0] - nrm($0) * wide }, fr: [V3] = pts.indices.map { pts[$0] + nrm($0) * wide }
-        await solidMesh(await PLWD.ribbon([fl, fr], metresPerUV: 2.5), wet)
+        await solidMesh(await PLWD.ribbon([fr, fl], metresPerUV: 2.5), wet)
         let tl: [V3] = pts.indices.map { pts[$0] - nrm($0) * 2 + [0, 0.012, 0] }, tr: [V3] = pts.indices.map { pts[$0] + nrm($0) * 2 + [0, 0.012, 0] }
         add(await PLWD.ribbon([tl, tr], metresPerUV: 4), PLWDSkin(hex: 0xE6E6EE, rough: 0.3, tex: tile, twoSided: true))
         let outer: [SIMD2<Float>] = [[hw + 1, 0], [hw + 1, ch], [-(hw + 1), ch], [-(hw + 1), 0]]

@@ -134,7 +134,7 @@ import simd
         if embraced { ribbonHub.orientation = simd_quatf(angle: spin * 0.08, axis: [0, 1, 0]); if let o = orb, t >= 2.2 { o.position.y = C.y + 0.25 + 0.05 * sin(spin * 1.1) } }
         // The embrace: at the pier's end, holding still (or ACT) lets the dream go.
         let atEnd = hypot(p.x - PE.x, p.z - PE.z) < 1.8 && p.y > 0.25 - 0.5
-        still = atEnd && !embraced && (simd_length(f.velocity) < 0.25 || f.actPressed) ? still + f.dt : 0
+        still = atEnd && !embraced && (simd_length(f.velocity) < 0.25 || f.actHeld) ? still + f.dt : 0
         if atEnd, !embraced, !hinted { hinted = true; out.append(.caption("hold still")) } else if !atEnd { hinted = false }
         if !embraced, still > 1.0 {
             embraced = true; t = 0; from = PE + [0, 1.2, 0]; orb?.isEnabled = true; out += [.dream(.embraced), .dreamOrbVisible(false), .roomFlag(.p11, "embraced")]
