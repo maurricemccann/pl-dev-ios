@@ -83,14 +83,13 @@ import simd
     /// `quiet`: no captions or hints (screenshots). `bot`: the game plays itself, page by page, and reports (PLWBot).
     let quiet: Bool
     @ObservationIgnored private let bot: PLWBot?
-    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false) { self.store = store; self.quiet = quiet; self.bot = bot ? PLWBot() : nil }
+    init(store: PLWSaveStore, quiet: Bool = false, bot: Bool = false) { self.store = store; self.quiet = quiet; self.bot = bot ? PLWBot() : nil; card = store.save.checkpointArea; current = store.save.checkpointArea }
 
     // MARK: start, enter, stop
 
     func start() async {
         guard !started else { return }
         started = true
-        card = store.save.checkpointArea                                // the card covers the first load too
         let t = tuning
         player.name = "plw.player"
         player.components.set(CharacterControllerComponent(radius: t.capsuleRadius, height: t.capsuleHeight,

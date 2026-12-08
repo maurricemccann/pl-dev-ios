@@ -57,10 +57,10 @@ private struct PLWHud: View {
                     .accessibilityLabel("Pause")
                     Spacer()
                     VStack(spacing: 1) {
-                        Text(page.title).font(.system(.headline, design: .serif)).foregroundStyle(PLG.gold)
+                        Text(page.title).font(.system(.headline, design: .serif)).foregroundStyle(.white)
                         if page != .hub { Text("Glyphs \(got) of 3").font(.caption).foregroundStyle(.white.opacity(0.85)) }
                     }
-                    .shadow(color: .black.opacity(0.8), radius: 4)
+                    .padding(.horizontal, 14).padding(.vertical, 5).background(.black.opacity(0.4), in: Capsule())
                     Spacer()
                     Color.clear.frame(width: 46, height: 46)
                 }
