@@ -40,7 +40,7 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate, @unchec
         #if targetEnvironment(simulator)
         if UserDefaults.standard.string(forKey: "simLink") != nil { return false }   // a picture run: the prompt would sit on top of every screen and stop a 3D view
         #endif
-        await withCheckedContinuation { continuation in
+        return await withCheckedContinuation { continuation in
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { @Sendable granted, _ in
                 continuation.resume(returning: granted)
             }
