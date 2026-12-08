@@ -78,12 +78,12 @@ struct PLWControls: View {
                         .accessibilityLabel("Look").accessibilityHint("Drag with the right thumb, tap to jump")
                 }
                 // the two rings rest on the glass in house gold so the thumbs know where to land; the walk ring follows the thumb once it touches
-                ring(size: 90).opacity(stickBase == nil ? 0.45 : 0)
+                ring(size: 90).opacity(stickBase == nil ? 0.26 : 0)
                     .position(x: g.size.width * 0.14, y: g.size.height * 0.68).allowsHitTesting(false)
-                ring(size: 90).opacity(0.3)
+                ring(size: 90).opacity(0.2)
                     .position(x: g.size.width * 0.62, y: g.size.height * 0.68).allowsHitTesting(false)
                 if let stickBase {
-                    ring(size: 116).overlay { Circle().fill(.white.opacity(0.85)).frame(width: 46, height: 46).offset(knob) }
+                    ring(size: 116).shadow(color: Color(red: 0.84, green: 0.70, blue: 0.30).opacity(0.9), radius: 10).overlay { Circle().fill(.white.opacity(0.85)).frame(width: 46, height: 46).offset(knob) }   // lit while the thumb is on it, as the reference's ring is
                         .position(stickBase).allowsHitTesting(false)
                 }
                 ZStack(alignment: .bottomTrailing) {

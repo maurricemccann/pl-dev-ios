@@ -19,6 +19,7 @@ import simd
     private(set) var notice: String?                              // one plain line when a room fell back to the greybox
     private(set) var card: PLWArea?                               // the chapter card showing while a place loads
     private(set) var ending = false                               // the card after the Embrace
+    private(set) var kept: PLWGlyph?                              // the glyph just kept: the card on screen for a moment
     private(set) var found = 0                                    // bumps on every glyph, so the count on screen redraws
     private(set) var hint = ""                                    // what to do now
     private(set) var botReport = ""
@@ -512,6 +513,10 @@ import simd
                 store.commit { $0.glyphs.insert(k) }
                 PLHaptics.keep(); sound.play("plw-pickup"); found += 1
                 goldBurst()
+                if let g = room.glyphs.first(where: { $0.key == k })?.glyph {
+                    kept = g
+                    Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(2.6)); if self?.kept == g { self?.kept = nil } }
+                }
             case .mark(let m):
                 guard (1...64).contains(m.count), !store.save.marks.contains(m) else { continue }
                 store.commit { $0.marks.insert(m) }

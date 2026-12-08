@@ -30,11 +30,20 @@ struct PLWView: View {
                 .allowsHitTesting(false).sensoryFeedback(PLHaptic.select, trigger: rt.caption)
             }
             PLWHud(runtime: rt, quiet: quiet)
+            if !quiet, let g = rt.kept {     // a glyph kept: his glyph large in house gold and its name, for a moment, then it goes (the reference opens a card; ours must not stop the walk)
+                VStack(spacing: 8) {
+                    PLIcon.symbol(g == .moneyGrin ? "smiley" : g.rawValue).renderingMode(.template).resizable().scaledToFit().frame(height: 110).foregroundStyle(PLG.gold)
+                    Text(g.title).font(PLWBook.hand(38)).foregroundStyle(.white)
+                }
+                .shadow(color: .black.opacity(0.9), radius: 8, y: 3).offset(y: -30).transition(.scale(scale: 0.7).combined(with: .opacity)).allowsHitTesting(false)
+                .accessibilityElement(children: .combine)
+            }
             if let n = rt.notice { VStack { Text(n).font(.caption2).padding(.horizontal, 10).padding(.vertical, 5).background(.thinMaterial, in: Capsule()).padding(.top, 110); Spacer() } }
             if let c = rt.card { Group { if rt.ending { PLWEnding { rt.skipEnding() } } else { PLWCard(area: c) } }.transition(.opacity) }
             if rt.paused { PLWPause(runtime: rt, leave: leave).transition(.opacity) }
         }
         .animation(.easeInOut(duration: 0.4), value: rt.card)
+        .animation(.spring(duration: 0.45), value: rt.kept)
         .animation(.easeOut(duration: 0.2), value: rt.paused)
         .background(Color.black)
         .onChange(of: phase) { _, p in if p != .active { store.flush(); if rt.ready, !quiet { rt.pause() } } }
@@ -204,5 +213,19 @@ private struct PLWPause: View {
 
     private func slider(_ name: String, _ v: Binding<Float>, _ range: ClosedRange<Float>) -> some View {
         HStack { Text(name).frame(width: 76, alignment: .leading); Slider(value: v, in: range).accessibilityLabel(name) }
+    }
+}
+
+private extension PLWGlyph {
+    /// His name for each glyph, as the card says it.
+    var title: String {
+        switch self {
+        case .glyphGuy: "Glyph Guy"
+        case .loveYourself: "Love Yourself"
+        case .money: "Money"
+        case .povertyToLuxury: "Poverty to Luxury"
+        case .smiley: "Smiley"
+        case .moneyGrin: "Money Grin"
+        }
     }
 }
