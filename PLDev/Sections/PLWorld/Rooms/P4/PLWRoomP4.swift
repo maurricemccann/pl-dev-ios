@@ -277,7 +277,7 @@ import simd
 
     func restore(_ save: PLWSave) {
         saved = save
-        let hidden = save.dream == .buried || save.dream == .recovered || save.completed.contains(.p4)
+        let hidden = save.completed.contains(.p4)
         phase = hidden ? .done : .waiting; t = hidden ? 4.5 : 0
         orb.isEnabled = false; guardPivot.orientation = simd_quatf(angle: hidden ? 0.28 : 0, axis: [1, 0, 0])
         setHollowLight(hidden ? 0 : 1)

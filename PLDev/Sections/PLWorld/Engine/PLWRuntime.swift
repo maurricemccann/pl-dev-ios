@@ -42,6 +42,7 @@ import simd
     private let visual = Entity()           // feet at the capsule's base; turns to face where he goes
     private let ball = ModelEntity()
     private let dreamOrb = ModelEntity()
+    private let carry = Entity()             // what he carries: hidden whenever he is
     private let crown = Entity()             // loops of his curve over the head, page 1 until the Hiding
     @ObservationIgnored private let stage = Entity()                             // the one loaded room and its tunnels
     @ObservationIgnored private var room: (any PLWRoom)?
@@ -121,7 +122,7 @@ import simd
         visual.addChild(ball)
         dreamOrb.model = ModelComponent(mesh: .generateSphere(radius: 0.22), materials: [dreamSkin])
         dreamOrb.isEnabled = false
-        visual.addChild(dreamOrb)                                        // in his hands, in front of him (his word: carried, not floating)
+        visual.addChild(carry); carry.addChild(dreamOrb)                                        // in his hands, in front of him (his word: carried, not floating)
         dreamRing = await PLWDreamLook.ring(); dreamOrb.addChild(dreamRing)
         for k in 0..<3 {
             let r = 0.24 + Float(k) * 0.07, pts = (0...48).map { i -> SIMD3<Float> in
@@ -131,7 +132,7 @@ import simd
             let loop = ModelEntity(mesh: await PLWD.tube(pts, radius: { _ in 0.014 }, sides: 6), materials: [ThreeDModels.goldMaterial()])
             loop.position.y = Float(k) * 0.07; crown.addChild(loop)
         }
-        crown.position.y = 2.0; crown.isEnabled = false; visual.addChild(crown)
+        crown.position.y = 2.0; crown.isEnabled = false; carry.addChild(crown)
         engine.add(player)
         engine.add(stage)
         guide.model = ModelComponent(mesh: .generateSphere(radius: 0.13), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.86, blue: 0.4, alpha: 1))])
@@ -177,7 +178,7 @@ import simd
         let spot = room?.ports[port] != nil ? port : "start"
         store.commit { $0.reached.insert(area); $0.checkpointArea = area; $0.checkpointPort = spot }
         applyLook()
-        sound.enter(area)
+        sound.enter(area); sound.hush(false)
         place(at: spot)
         updateDreamOrb()
         bot?.entered(area)
@@ -279,6 +280,10 @@ import simd
         if current == .hub {
             let page = (1...11).first { !store.save.completed.contains(PLWArea(rawValue: $0) ?? .p1) } ?? 1
             let d = PLWMath.world(PLWRing.moatOuter + 4, PLWRing.centerAngle(page: page)) - p, l = simd_length(d)
+            return l > ahead ? p + d / l * ahead : p + d
+        }
+        if current.isRegion, store.save.completed.contains(current) {
+            let d = SIMD3<Float>(0, 0, 4) - p, l = simd_length(d)
             return l > ahead ? p + d / l * ahead : p + d
         }
         return way.aim(p, goal: goal(room)?.at, ahead: ahead)
@@ -402,6 +407,7 @@ import simd
         figure.play(figure.pose(grounded: grounded, speed: speed, dt: dt), speed: speed); figure.hold()
         dreamOrb.position = SIMD3(0, 1.05 + dreamRise * 1.1, 0.42)
         dreamOrb.orientation = simd_quatf(angle: clock * 0.5, axis: SIMD3<Float>(0, 1, 0))
+        carry.isEnabled = figure.root.isEnabled
         crown.orientation = simd_quatf(angle: clock * 0.35, axis: SIMD3<Float>(0, 1, 0))
         sound.walk(asBall ? 0 : speed, grounded: grounded, area: current, dt: dt)
 
@@ -435,7 +441,7 @@ import simd
         let dist = simd_length(d), stride = railSpeed * dt
         if dist <= stride {
             railIndex += 1
-            if railIndex >= railPoints.count { railPoints = []; jumpsUsed = 0 }
+            if railIndex >= railPoints.count { railPoints = []; jumpsUsed = 0; return .zero }
             return d / max(dt, 0.001)
         }
         return d / dist * railSpeed
@@ -484,7 +490,8 @@ import simd
                 guard a == room.id, (1...64).contains(f.count), !(store.save.roomFlags[a.rawValue]?.contains(f) ?? false) else { continue }
                 store.commit { $0.roomFlags[a.rawValue, default: []].insert(f) }
             case .dream(let d):
-                guard store.save.dream != d else { continue }
+                let order: [PLWDream] = [.absent, .carried, .buried, .recovered, .embraced]          // a page replayed out of order never moves the dream back
+                guard (order.firstIndex(of: d) ?? 0) > (order.firstIndex(of: store.save.dream) ?? 0) else { continue }
                 store.commit { $0.dream = d }
                 updateDreamOrb(); applyLook()
             case .checkpoint(let a, let port):

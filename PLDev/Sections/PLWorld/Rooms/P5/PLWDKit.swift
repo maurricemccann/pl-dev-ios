@@ -150,13 +150,13 @@ extension PLWDSkin { func twoSidedCopy() -> PLWDSkin { var s = self; s.twoSided 
     }
 
     /// A swelling tube along a path, radius as a function of 0...1 along it.
-    static func tube(_ path: [V3], radius: (Float) -> Float, sides: Int = 12) async -> MeshResource {
+    static func tube(_ path: [V3], radius: (Float) -> Float, sides: Int = 12, outward: Bool = true) async -> MeshResource {
         var rows: [[V3]] = []
         for (i, c) in path.enumerated() {
             let t = simd_normalize(path[min(path.count - 1, i + 1)] - path[max(0, i - 1)])
             let up: V3 = abs(t.y) > 0.9 ? [1, 0, 0] : [0, 1, 0]
             let n = simd_normalize(simd_cross(t, up)), b = simd_cross(t, n), r = radius(Float(i) / Float(path.count - 1))
-            rows.append((0...sides).map { k in let a = Float(k) / Float(sides) * 2 * .pi; return c + n * (cos(a) * r) + b * (sin(a) * r) })
+            rows.append((0...sides).map { k in let a = Float(k) / Float(sides) * 2 * .pi; return c + n * (cos(a) * r) + b * (sin(a) * (outward ? -r : r)) })
         }
         return await ribbon(rows, metresPerUV: 3)
     }

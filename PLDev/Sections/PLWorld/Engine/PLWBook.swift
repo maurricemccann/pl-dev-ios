@@ -76,7 +76,7 @@ struct PLWBookShelf: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
+        .sheet(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
             VStack {
                 HStack { Spacer(); Button { open = nil } label: { Image(systemName: "xmark").font(.headline).frame(width: 46, height: 46) }.accessibilityLabel("Close") }
                 Spacer()

@@ -267,7 +267,7 @@ import simd
 
     func restore(_ save: PLWSave) {
         saved = save
-        let done = save.dream != .absent || save.completed.contains(.p1)
+        let done = save.completed.contains(.p1)
         gift = done ? .done : .waiting; held = done ? Tune.holdSeconds : 0; orb.isEnabled = false
         taken = Set(glyphs.filter { save.glyphs.contains($0.key) }.map { $0.key.slot })
         for (slot, e) in keyEntities { e.isEnabled = !taken.contains(slot) }

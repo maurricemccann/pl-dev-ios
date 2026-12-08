@@ -133,7 +133,7 @@ import simd
 
     override func restore(_ save: PLWSave) {
         super.restore(save)
-        recovered = save.dream == .recovered || save.dream == .embraced || save.completed.contains(.p5)
+        recovered = save.completed.contains(.p5)
         if recovered { eqT = 6; digT = 3 }
     }
 

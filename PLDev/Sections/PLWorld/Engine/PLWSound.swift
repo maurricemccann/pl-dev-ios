@@ -19,7 +19,7 @@ import AVFoundation
         default: name = "plw-bed-forest"
         }
         guard PLWTuning.shared.sound else { stop(); return }
-        guard name != bedName else { return }
+        guard name != bedName else { bed?.play(); return }
         stop(); PLAudio.ambient()
         bedName = name; bed = Self.player(name)
         bed?.numberOfLoops = -1; bed?.volume = 0; bed?.play(); bed?.setVolume(0.6, fadeDuration: 2)

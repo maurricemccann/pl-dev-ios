@@ -58,7 +58,7 @@ import simd
             if abs(atan2(c, s)) < 0.35 { continue }                                   // the front stays open to the face
             let reach: [(r: Float, y: Float)] = [(4.4, 2.2), (6.5, 1.5), (8.6, 0.6), (9.6, -0.6)]
             let pts: [V3] = reach.map { tree + V3(c * $0.r, $0.y, s * $0.r) }
-            let m = await PLWD.tube(PLWD.spline(pts, per: 6), radius: { 1.25 - 0.65 * $0 }, sides: 10)
+            let m = await PLWD.tube(PLWD.spline(pts, per: 6), radius: { 1.25 - 0.65 * $0 }, sides: 10, outward: false)
             bark.append(await solidMesh(m, barkSkin.twoSidedCopy()))
             if abs(abs(atan2(c, s)) - .pi) < 0.4 { backRoot = tree + [c * 7.2, 2.0, s * 7.2] }
         }
@@ -102,7 +102,7 @@ import simd
         let x0: V3 = [0, 0, bowl.z - radius - 0.2]
         let archPts: [V3] = [[-4.6, -0.5, 1.2], [-3.0, 4.2, 0.4], [0, 5.9, 0], [3.0, 4.2, 0.4], [4.6, -0.5, 1.2]]
         let arch = PLWD.spline(archPts.map { x0 + $0 }, per: 8)
-        bark.append(await solidMesh(await PLWD.tube(arch, radius: { _ in 1.1 }, sides: 10), barkSkin.twoSidedCopy()))
+        bark.append(await solidMesh(await PLWD.tube(arch, radius: { _ in 1.1 }, sides: 10, outward: false), barkSkin.twoSidedCopy()))
 
         // light: the canopy sun, the bowl's fill, the gold in the grin (dark until he looks up), the next page's colour at the way out
         sun(480, from: bowl + [10, 50, -15], toward: bowl, color: 0x85D685)
