@@ -64,6 +64,7 @@ import simd
     @ObservationIgnored private var way = PLWWay([])
     @ObservationIgnored private var tableSeen = false                          // room 5's goal has two steps
     @ObservationIgnored private let guide = ModelEntity()
+    @ObservationIgnored private let beacon = ModelEntity()   // a thin column of gold light standing on the goal, so the way on can be seen from across the room (the reference's lit doorways)
     @ObservationIgnored private let sky = ModelEntity()
     @ObservationIgnored private var travelling = false
     @ObservationIgnored private var stopped = false
@@ -154,6 +155,9 @@ import simd
         guide.model = ModelComponent(mesh: .generateSphere(radius: 0.13), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.86, blue: 0.4, alpha: 1))])
         let glow = Entity(); glow.components.set(PointLightComponent(color: UIColor(red: 1, green: 0.82, blue: 0.4, alpha: 1), intensity: 6000, attenuationRadius: 5)); guide.addChild(glow)
         engine.add(guide)
+        var column = UnlitMaterial(color: UIColor(red: 1, green: 0.86, blue: 0.4, alpha: 1)); column.blending = .transparent(opacity: .init(floatLiteral: 0.2))
+        beacon.model = ModelComponent(mesh: .generateCylinder(height: 40, radius: 0.3), materials: [column]); beacon.isEnabled = false
+        engine.add(beacon)
         tints.tile = await PLWTintBook.loadTile()
         sky.model = ModelComponent(mesh: .generateSphere(radius: 600), materials: []); sky.isEnabled = tints.tile != nil     // his tile is the sky
         engine.add(sky)
@@ -306,6 +310,7 @@ import simd
     }
 
     private func moveGuide(_ room: any PLWRoom, from p: SIMD3<Float>, dt: Float, hidden: Bool) {
+        if let g = goal(room), tuning.guide, !quiet, !hidden { beacon.isEnabled = true; beacon.position = g.at + SIMD3(0, 20, 0) } else { beacon.isEnabled = false }
         guide.isEnabled = tuning.guide && !quiet && !hidden
         guard guide.isEnabled else { return }
         let want = lead(room, from: p, ahead: 6) + SIMD3(0, 1.5 + 0.12 * sin(clock * 2.2), 0)
