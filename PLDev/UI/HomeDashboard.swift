@@ -14,6 +14,9 @@ struct HomeDashboard: View {
             ?? BackendTemplates.template(for: "https://remotedesktop.google.com/access", title: "Remote Desktop")
     }
     @State private var pcFailed = false
+    @State private var gameBusy = false
+    @State private var gameAsk = false
+    @State private var gameNote: String?
     @State private var house: HouseGlanceNumbers?
 
     struct PCStats: Decodable {
@@ -29,6 +32,8 @@ struct HomeDashboard: View {
         /// The Cyberdeck, his R1's Linux, read by the PC over Tailscale at most once a minute (his ask 11-28)
         struct R1: Decodable { let read_at: String?; let error: String?; let cpu_pct: Int?; let temp_c: Double?; let battery_pct: Int?; let free_ram_gb: Double?; let total_ram_gb: Double?; let disk_free_gb: Double?; let uptime_h: Double? }
         var r1: R1? = nil
+        /// S367 (his ask 12-08): Game Mode is on when PL Call says so (the script's own state file)
+        var game_mode: Bool? = nil
     }
     struct HouseGlanceNumbers { var needs = 0; var approve = 0; var standing = 0; var queued = 0; var week = 0 }
 
@@ -51,6 +56,7 @@ struct HomeDashboard: View {
                 SwiftUI.Button { remote = Self.remoteDesktop } label: { pcCard.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens Remote Desktop to this PC")
+                gameModeButton   // outside the card's own button, which would swallow its tap
                 cyberdeckCard
             } else {
                 nowLine
@@ -473,6 +479,48 @@ struct HomeDashboard: View {
         pcFailed = false
     }
     #endif
+
+    // MARK: Game Mode (S367, his ask 12-08: "Add a game mode on to pl dev PC Card")
+
+    private var gameModeButton: some View {
+        let on = pc?.game_mode == true
+        return VStack(alignment: .leading, spacing: 6) {
+            SwiftUI.Button { if on { Task { await setGame(false) } } else { gameAsk = true } } label: {
+                Label(gameBusy ? (on ? "Turning Game Mode off" : "Turning Game Mode on") : (on ? "Game Mode is on. Turn it off" : "Game Mode on"),
+                      systemImage: gameBusy ? "hourglass" : "gamecontroller.fill")
+                    .frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.borderedProminent).tint(on ? PLTone.good : .accentColor)
+            .disabled(gameBusy || pc == nil)
+            if let n = gameNote { Text(n).font(Font.pl(.caption)).foregroundStyle(.secondary) }
+        }
+        .confirmationDialog("Turn on Game Mode?", isPresented: $gameAsk, titleVisibility: .visible) {
+            SwiftUI.Button("Game Mode on") { Task { await setGame(true) } }
+            SwiftUI.Button("Not now", role: .cancel) {}
+        } message: {
+            Text("Closes Chrome, Slack, VSCodium and Phone Link on the PC, and pauses the board. PL Call stays up. Turn it off here or with Game Mode Off on the desktop.")
+        }
+    }
+
+    private func setGame(_ on: Bool) async {
+        guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty else { gameNote = "This phone has no PL Call key. Add it in Settings, Keys."; return }
+        struct Answer: Decodable { let ok: Bool?; let on: Bool?; let said: [String]?; let error: String? }
+        gameBusy = true; gameNote = nil
+        defer { gameBusy = false }
+        do {
+            // never retried: a second run would close apps again
+            let d = try await http.send(RequestPlan(origin: "call", method: "POST", path: "gamemode", query: ["on": on ? "1" : "0"]),
+                                        idempotent: false, extraHeaders: ["X-Call-Key": key], timeout: 160, cache: false)
+            let a = try JSONDecoder().decode(Answer.self, from: d)
+            gameNote = a.ok == true ? a.said?.last : "The PC did not switch: \(a.said?.last ?? a.error ?? "no reason given")."
+            if let o = a.on { pc?.game_mode = o }
+        } catch HTTPClient.Failure.http(504) {
+            gameNote = "The PC is waiting on an admin prompt. Tap Yes on the PC, or double-click Game Mode On there."
+        } catch {
+            gameNote = "PL Call did not answer. The PC may be asleep or off Tailscale."
+        }
+        await loadPC()
+    }
 
     private func loadPC() async {
         guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty else { pcFailed = true; return }
