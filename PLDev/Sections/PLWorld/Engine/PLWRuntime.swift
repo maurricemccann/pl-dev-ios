@@ -517,7 +517,7 @@ import simd
                 PLWLog.note("moment done \(a), \(store.save.completed.count) of 11")
             case .collect(let k):
                 guard room.glyphs.contains(where: { $0.key == k }), !store.save.glyphs.contains(k) else { continue }
-                store.commit { $0.glyphs.insert(k) }
+                store.commit { $0.glyphs.insert(k); $0.packs = ($0.packs ?? 0) + 1 }   // a seed is a card pack (his ruling 12-08); the key set stays as the count of seeds found
                 PLHaptics.keep(); sound.play("plw-pickup"); found += 1
                 goldBurst()
                 if let g = room.glyphs.first(where: { $0.key == k })?.glyph {
