@@ -256,7 +256,7 @@ struct SourcesSheet: View {
         var id: String { rawValue }
         var title: String { switch self { case .interview: "Conversation"; case .mastermind: "Mastermind" } }
     }
-    struct Line: Identifiable { let id = UUID(); let mine: Bool; let text: String; let seat: String?; var domain: String? = nil }
+    struct Line: Identifiable { let id = UUID(); let mine: Bool; let text: String; let seat: String?; var domain: String? = nil; var choices: [String] = [] }
 
     var mode: Mode = .interview
     var domain = ""                   // empty: GlyphBot chooses
@@ -328,6 +328,12 @@ struct SourcesSheet: View {
         await ask(t, visible: true, model: model)
     }
 
+    /// A tapped choice (12-08): sent marked "Picked:", because the words are GlyphBot's, not his; the next question asks why.
+    func pick(_ choice: String, model: AppModel) async {
+        guard !busy else { return }
+        await ask("Picked: \(choice)", visible: true, model: model)
+    }
+
     private func ask(_ text: String, visible: Bool, model: AppModel) async {
         busy = true; error = nil; defer { busy = false }
         let mineLine = Line(mine: true, text: text, seat: nil)
@@ -344,7 +350,7 @@ struct SourcesSheet: View {
             if visible { answers += 1 }
             done = r.done == true
             if let q = r.reply, !q.isEmpty {
-                lines.append(Line(mine: false, text: q, seat: r.seat, domain: r.domain))
+                lines.append(Line(mine: false, text: q, seat: r.seat, domain: r.domain, choices: r.choices ?? []))
                 let d = UserDefaults.standard
                 d.set(sid ?? 0, forKey: "glyphbot.sid"); d.set(q, forKey: "glyphbot.lastQ"); d.set(r.seat ?? "", forKey: "glyphbot.lastSeat"); d.set(mode.rawValue, forKey: "glyphbot.mode")
                 d.set(Date().timeIntervalSince1970, forKey: "glyphbot.at")   // when he left off: a sitting is continued only while this is recent
@@ -764,6 +770,19 @@ struct SitTab: View {
                             .contextMenu {
                                 Button("Hear it", systemImage: "speaker.wave.2") { Task { note = await voice.speak(l.text, model: model) } }
                                 Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = l.text }
+                            }
+                            if newest, !l.choices.isEmpty, !sitting.done, !sitting.busy {
+                                // tap answers (12-08); his own words in the box below always work too
+                                FlowRow(spacing: 8) {
+                                    ForEach(l.choices, id: \.self) { c in
+                                        Button { Task { await sitting.pick(c, model: model) } } label: {
+                                            Text(c).font(SiteFont.body(15, relativeTo: .body)).foregroundStyle(Bone.gold)
+                                                .padding(.horizontal, 14).frame(minHeight: 44).overlay(Capsule().strokeBorder(Bone.goldDim))
+                                        }
+                                        .buttonStyle(.plain).accessibilityHint("Answers with this choice")
+                                    }
+                                }
+                                .padding(.bottom, 8)
                             }
                         }
                     }

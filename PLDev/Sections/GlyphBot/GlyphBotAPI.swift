@@ -40,7 +40,7 @@ import SwiftUI
         var bank = "start"          // the 501 as starting points, or off
     }
 
-    struct Reply: Decodable { let session_id: Int?; let reply: String?; let seat: String?; let domain: String?; let done: Bool?; let error: String?; let tier: String? }
+    struct Reply: Decodable { let session_id: Int?; let reply: String?; let seat: String?; let domain: String?; let done: Bool?; let error: String?; let tier: String?; let choices: [String]? }   // choices: tap answers on about one question in three (engine 0.8.0, 12-08)
 
     struct StateReply: Decodable, Sendable {
         struct Bank: Decodable, Sendable { let asked: Int?; let total: Int?; let next_round: String? }
