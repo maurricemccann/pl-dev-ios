@@ -34,6 +34,7 @@ import UserNotifications
     }
     static func handle(link: DeepLink, model: AppModel) -> Bool { true }
     static func refresh(model: AppModel) async -> SectionRefresh {
+        await state.approvals.load(model: model)   // the do-it slots name a draft (S367)
         await state.loadMessages(model: model)
         await state.loadAhead(model: model)
         await DuetModel.shared.load(model: model)   // Duet's card lives on Today; the notice is raised from here too
@@ -127,11 +128,71 @@ import UserNotifications
                   let early = cal.date(byAdding: .day, value: -2, to: due), set.count < 20 else { continue }   // iOS keeps 64 in all
             add("needs-due-\(item.id)", "Due in two days", item.title, at: early, category: "needs.deadline")
         }
-        let waiting = approvals.drafts.count + approvals.reports.count + support.count + unread.count + (board?.rows.count ?? 0)
-        if waiting > 0, let next = cal.nextDate(after: Date(), matching: DateComponents(hour: 16, minute: 30), matchingPolicy: .nextTime) {
-            add("needs-shift", "Needs you", "\(waiting) waiting on you, \(ahead.count) coming up.", at: next)
+        // Do-it slots (S367, his ask 12-08, Plans/SPEC — PL DEV DO-IT SLOTS (S367).md): replaces the one 4:30 PM count. Each slot is a
+        // moment he is already in (home: 3, 8, 11 PM; work night: 4:45 PM, then his breaks 7:45 PM, 10 PM, 1:15 AM) and holds ONE task.
+        let tasks = slotTasks
+        let works = Set((-1...1).map { Self.day($0) }.filter { workNight($0) })
+        for (i, when) in Self.slotTimes(cal: cal, workDays: works).prefix(6).enumerated() where i < tasks.count {
+            let t = tasks[i]
+            let content = UNMutableNotificationContent()
+            content.title = t.title; content.body = t.body; content.sound = .default
+            if let c = t.category { content.categoryIdentifier = c }
+            content.userInfo = [NotificationHub.linkKey: t.link]
+            var parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: when)
+            parts.timeZone = Self.pacific
+            let id = t.id + "#slot\(i)"
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            set.append(id)
         }
     }
+
+    struct SlotTask { let id: String; let title: String; let body: String; let category: String?; let link: String }
+
+    /// One small task per slot, in the order of what it unblocks: due soon, a draft holding up the queue, a GlyphBot question, a board row.
+    var slotTasks: [SlotTask] {
+        let needs = "pldev://section/needs"
+        var out: [SlotTask] = calendar.items.filter { $0.done == 0 && $0.kind != "shifts" && $0.date >= Self.day(-3) && $0.date <= Self.day(2) }
+            .map { SlotTask(id: "needs-due-\($0.id)", title: "Due soon", body: $0.title, category: "needs.deadline", link: needs) }
+        out += approvals.drafts.filter { $0.platform?.lowercased() != "pinterest" }.prefix(3).map {   // a Pin always waits for his tap on the row
+            SlotTask(id: "needs.draft.\($0.id)", title: "One draft, one tap",
+                     body: [$0.platform?.capitalized, $0.title].compactMap { $0 }.joined(separator: " · ") + ". Approve or Hold right here.", category: "needs.draft", link: needs)
+        }
+        let lastSit = UserDefaults.standard.double(forKey: "glyphbot.at")
+        if lastSit == 0 || Self.dayOf(Date(timeIntervalSince1970: lastSit)) != Self.day(0) {
+            out.append(SlotTask(id: "needs.glyphbot", title: "Two minutes with GlyphBot", body: "One question. Some come with answers to tap.", category: nil, link: "pldev://section/glyphbot"))
+        }
+        out += (board?.rows ?? []).filter { !$0.call }.prefix(2).map {
+            SlotTask(id: "needs.task.\(Self.stableID($0.text))", title: "Your hands", body: $0.text, category: "needs.task", link: needs)
+        }
+        return out
+    }
+
+    /// Work nights come from the shared calendar's "shifts" items ("Work, 5:30 PM"). shortcut: only this month is loaded, so the first
+    /// night of next month reads as a home day until the month turns; load two months if that matters.
+    private func workNight(_ day: String) -> Bool {
+        calendar.items.contains { $0.kind == "shifts" && $0.title.hasPrefix("Work") && $0.covers(day) }
+    }
+
+    static func slotTimes(cal: Calendar, workDays: Set<String>) -> [Date] {
+        var out: [Date] = []
+        for offset in -1...1 {
+            guard let base = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: Date())) else { continue }
+            let times: [(Int, Int, Int)] = workDays.contains(dayOf(base)) ? [(0, 16, 45), (0, 19, 45), (0, 22, 0), (1, 1, 15)] : [(0, 15, 0), (0, 20, 0), (0, 23, 0)]
+            for (plus, h, m) in times {
+                if let d = cal.date(byAdding: .day, value: plus, to: base), let t = cal.date(bySettingHour: h, minute: m, second: 0, of: d), t > Date() { out.append(t) }
+            }
+        }
+        return out.sorted()
+    }
+
+    static func dayOf(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian); f.timeZone = pacific; f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    /// A slot notice carries "#slotN" after the item's own id; the buttons act on the item.
+    static func baseID(_ id: String) -> String { String(id.split(separator: "#").first ?? Substring(id)) }
 
     func done(_ item: CalendarItem, model: AppModel) async -> String? {
         let saved = await calendar.send(["action": "done", "id": item.id], model: model)
@@ -265,6 +326,7 @@ import UserNotifications
     private func noticeText(_ id: String) -> String { ((UserDefaults.standard.dictionary(forKey: Self.textKey) as? [String: String]) ?? [:])[id] ?? "" }
 
     func noticeDraft(_ noticeID: String, _ action: String) async {
+        let noticeID = Self.baseID(noticeID)
         await AppModel.shared.restoreIfNeeded()
         let id = String(noticeID.dropFirst("needs.draft.".count))
         do {
@@ -275,6 +337,7 @@ import UserNotifications
     }
 
     func noticeTask(_ noticeID: String, done: Bool) async {
+        let noticeID = Self.baseID(noticeID)
         await AppModel.shared.restoreIfNeeded()
         let text = noticeText(noticeID)
         guard !text.isEmpty else { await confirm("Not saved", "That row has left the board. Open Needs you."); return }
@@ -285,6 +348,7 @@ import UserNotifications
     }
 
     func noticeDue(_ noticeID: String, snooze: Bool) async {
+        let noticeID = Self.baseID(noticeID)
         await AppModel.shared.restoreIfNeeded()
         guard let id = Int(noticeID.dropFirst("needs-due-".count)) else { return }
         let ok = await calendar.send(snooze ? ["action": "move", "id": id, "days": 1] : ["action": "done", "id": id], model: AppModel.shared)
@@ -315,6 +379,19 @@ struct NeedsView: View {
                     Button("Undo") { state.undo() }.buttonStyle(.bordered).frame(minHeight: PLMetric.touch)
                 }
             } else if let s = state.said { Text(s).plFont(.footnote).foregroundStyle(.secondary) }
+            if state.loaded, let next = state.slotTasks.first {   // one next thing (S367): the task the next slot will hand him
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Next").plFont(.caption).foregroundStyle(.secondary)
+                    Text(next.title).plFont(.headline)
+                    Text(next.body).plFont(.callout).lineLimit(3)
+                    if next.link.hasSuffix("glyphbot"), let u = URL(string: next.link) {
+                        Link(destination: u) { Label("Start", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent)
+                    } else {
+                        Text("It is in the list below.").plFont(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
             if !state.loaded { ProgressView("Looking everywhere") }
             else if nothing && state.problem == nil { Text("Nothing is waiting on you.").plFont(.callout) }
             eyes
