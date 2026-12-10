@@ -274,7 +274,7 @@ struct SettingsView: View {
         Section {
             // Composer is listed only while the feed has it on Home (so an empty feed reads as build 380 did)
             ForEach(SectionRegistry.all.map { $0.manifest }.filter { $0.id != "composer" || model.sections.contains { $0.id == "composer" } }) { manifest in
-                let readiness = model.config.map { manifest.readiness(in: $0) } ?? .notListed
+                let readiness = model.sections.first { $0.id == manifest.id }?.readiness ?? model.config.map { manifest.readiness(in: $0) } ?? .notListed   // Home's own check counts the sections added without a new config
                 HStack(spacing: PLSpace.pad) {
                     // the names and icons Home shows, from the feed when it sets them (config over the air, S353·7b1e)
                     Image(systemName: ThemeFeed.sectionSymbol(manifest.id, manifest.symbol))
