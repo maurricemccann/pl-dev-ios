@@ -34,6 +34,8 @@ struct HomeDashboard: View {
         var r1: R1? = nil
         /// S367 (his ask 12-08): Game Mode is on when PL Call says so (the script's own state file)
         var game_mode: Bool? = nil
+        /// S368 (his ask 12-10): graphics load, Wi-Fi signal, installed RAM; absent when the PC could not read one
+        var gpu_pct: Int? = nil; var wifi_pct: Int? = nil; var ram_total_gb: Int? = nil
     }
     struct HouseGlanceNumbers { var needs = 0; var approve = 0; var standing = 0; var queued = 0; var week = 0 }
 
@@ -316,8 +318,15 @@ struct HomeDashboard: View {
                     // instant, free RAM (under 2 GB it pages to disk), free disk. Uptime has no good or bad of its own: the kernel pool is its signal.
                     stat("Heat", icon: "thermometer.medium", "\(last.temp_c)°", Double(last.temp_c).map { PLStatus.higherIsWorse($0, warn: 70, bad: 85) })
                     stat("CPU", icon: "cpu", "\(last.cpu_pct)%", Double(last.cpu_pct).map { PLStatus.higherIsWorse($0, warn: 70, bad: 90) })
-                    stat("Free RAM", icon: "memorychip", "\(last.free_ram_gb) GB", Double(last.free_ram_gb).map { PLStatus.lowerIsWorse($0, warn: 4, bad: 2) })
-                    stat("Disk free", icon: "internaldrive", pc?.disk_free_gb.map { "\(Int($0)) GB" } ?? "·", (pc?.disk_free_gb).map { PLStatus.lowerIsWorse($0, warn: 80, bad: 30) })
+                    stat("Free RAM", icon: "memorychip", pc?.ram_total_gb.map { "\(last.free_ram_gb) of \($0) GB" } ?? "\(last.free_ram_gb) GB", Double(last.free_ram_gb).map { PLStatus.lowerIsWorse($0, warn: 4, bad: 2) })
+                    stat("Disk free", icon: "internaldrive", pc?.disk_free_gb.map { f in pc?.disk_total_gb.map { "\(Int(f)) of \(Int($0)) GB" } ?? "\(Int(f)) GB" } ?? "·", (pc?.disk_free_gb).map { PLStatus.lowerIsWorse($0, warn: 80, bad: 30) })
+                    // battery only matters while unplugged; plugged in it carries no good or bad
+                    stat(last.on_ac == "True" ? "Plugged in" : "On battery", icon: last.on_ac == "True" ? "battery.100percent.bolt" : "battery.50percent", "\(last.battery_pct)%",
+                         last.on_ac == "True" ? nil : Double(last.battery_pct).map { PLStatus.lowerIsWorse($0, warn: 30, bad: 15) })
+                    // percent of the chip's base speed: over 100 is boost; low while busy means it is slowing itself down
+                    stat("CPU speed", icon: "speedometer", "\(last.clock_pct)%", (Double(last.clock_pct) ?? 100) < 70 && (Double(last.cpu_pct) ?? 0) > 50 ? PLStatus.warn : nil)
+                    if let g = pc?.gpu_pct { stat("Graphics", icon: "cube", "\(g)%", nil) }   // busy graphics is what a game should do: no tint
+                    if let w = pc?.wifi_pct { stat("Wi-Fi", icon: "wifi", "\(w)%", PLStatus.lowerIsWorse(Double(w), warn: 50, bad: 30)) }
                     stat("Up", icon: "clock", pc?.uptime_h.map { $0 >= 48 ? "\(Int($0 / 24)) d" : "\(Int($0)) h" } ?? "·", nil)
                     // kernel pool: grows with file activity and only a reboot clears it; amber at 3 GB, red (reboot) at 5 GB (his ask 11-13)
                     if let k = pc?.pool?.last {
