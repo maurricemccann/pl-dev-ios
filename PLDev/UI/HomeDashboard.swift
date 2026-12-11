@@ -319,7 +319,7 @@ struct HomeDashboard: View {
                     stat("Heat", icon: "thermometer.medium", "\(last.temp_c)°", Double(last.temp_c).map { PLStatus.higherIsWorse($0, warn: 70, bad: 85) })
                     stat("CPU", icon: "cpu", "\(last.cpu_pct)%", Double(last.cpu_pct).map { PLStatus.higherIsWorse($0, warn: 70, bad: 90) })
                     stat("Free RAM", icon: "memorychip", pc?.ram_total_gb.map { "\(last.free_ram_gb) of \($0) GB" } ?? "\(last.free_ram_gb) GB", Double(last.free_ram_gb).map { PLStatus.lowerIsWorse($0, warn: 4, bad: 2) })
-                    stat("Disk free", icon: "internaldrive", pc?.disk_free_gb.map { f in pc?.disk_total_gb.map { "\(Int(f)) of \(Int($0)) GB" } ?? "\(Int(f)) GB" } ?? "·", (pc?.disk_free_gb).map { PLStatus.lowerIsWorse($0, warn: 80, bad: 30) })
+                    stat("Disk free", icon: "internaldrive", pc?.disk_free_gb.map { "\(Int($0)) GB" } ?? "·", (pc?.disk_free_gb).map { PLStatus.lowerIsWorse($0, warn: 80, bad: 30) })
                     // battery only matters while unplugged; plugged in it carries no good or bad
                     stat(last.on_ac == "True" ? "Plugged in" : "On battery", icon: last.on_ac == "True" ? "battery.100percent.bolt" : "battery.50percent", "\(last.battery_pct)%",
                          last.on_ac == "True" ? nil : Double(last.battery_pct).map { PLStatus.lowerIsWorse($0, warn: 30, bad: 15) })
@@ -459,7 +459,8 @@ struct HomeDashboard: View {
             Text(name).plLabel(10).plStatusName(level).lineLimit(1).minimumScaleFactor(0.6)   // "Standing" kept its g on one line (11-13)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, level == nil ? 0 : 8).padding(.vertical, level == nil ? 0 : 6)
+        .padding(.horizontal, 8).padding(.vertical, 6)   // every tile the same box (his ask 12-10: bare and tinted tiles side by side read as broken)
+        .background { if level == nil { RoundedRectangle(cornerRadius: PLRadius.row, style: .continuous).fill(Color.primary.opacity(0.06)) } }
         .plStatusTile(level)
         .accessibilityElement(children: .combine)
         .accessibilityValue(level.map { $0 == .good ? "fine" : $0 == .warn ? "watch" : "needs you" } ?? "")
