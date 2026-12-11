@@ -325,8 +325,9 @@ struct HomeDashboard: View {
                          last.on_ac == "True" ? nil : Double(last.battery_pct).map { PLStatus.lowerIsWorse($0, warn: 30, bad: 15) })
                     // percent of the chip's base speed: over 100 is boost; low while busy means it is slowing itself down
                     stat("CPU speed", icon: "speedometer", "\(last.clock_pct)%", (Double(last.clock_pct) ?? 100) < 70 && (Double(last.cpu_pct) ?? 0) > 50 ? PLStatus.warn : nil)
-                    if let g = pc?.gpu_pct { stat("Graphics", icon: "cube", "\(g)%", nil) }   // busy graphics is what a game should do: no tint
+                    // Wi-Fi before Graphics (his ask 12-10): the tinted tiles stack in the first column instead of one sitting mid-row
                     if let w = pc?.wifi_pct { stat("Wi-Fi", icon: "wifi", "\(w)%", PLStatus.lowerIsWorse(Double(w), warn: 50, bad: 30)) }
+                    if let g = pc?.gpu_pct { stat("Graphics", icon: "cube", "\(g)%", nil) }   // busy graphics is what a game should do: no tint
                     stat("Up", icon: "clock", pc?.uptime_h.map { $0 >= 48 ? "\(Int($0 / 24)) d" : "\(Int($0)) h" } ?? "·", nil)
                     // kernel pool: grows with file activity and only a reboot clears it; amber at 3 GB, red (reboot) at 5 GB (his ask 11-13)
                     if let k = pc?.pool?.last {
