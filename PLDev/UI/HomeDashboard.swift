@@ -305,6 +305,8 @@ struct HomeDashboard: View {
             HStack {
                 Text(ThemeFeed.text("home.card.pc", "The PC")).plHand(20)
                 Image(systemName: "display").font(Font.pl(.caption)).foregroundStyle(.secondary).accessibilityHidden(true)   // shows the card opens Remote Desktop
+                // uptime moved here from its own tile (12-10): nine tiles fill three rows, no lone tile at the bottom
+                if let u = pc?.uptime_h { Text("up " + (u >= 48 ? "\(Int(u / 24)) d" : "\(Int(u)) h")).font(Font.pl(.caption2)).foregroundStyle(.secondary) }
                 Spacer()
                 if let at = pc?.thermal?.last?.date {
                     // the PC logs every 5 minutes: a reading over 10 minutes old is late, over 30 means the logger has stopped
@@ -318,7 +320,7 @@ struct HomeDashboard: View {
                     // instant, free RAM (under 2 GB it pages to disk), free disk. Uptime has no good or bad of its own: the kernel pool is its signal.
                     stat("Heat", icon: "thermometer.medium", "\(last.temp_c)°", Double(last.temp_c).map { PLStatus.higherIsWorse($0, warn: 70, bad: 85) })
                     stat("CPU", icon: "cpu", "\(last.cpu_pct)%", Double(last.cpu_pct).map { PLStatus.higherIsWorse($0, warn: 70, bad: 90) })
-                    stat("Free RAM", icon: "memorychip", pc?.ram_total_gb.map { "\(last.free_ram_gb) of \($0) GB" } ?? "\(last.free_ram_gb) GB", Double(last.free_ram_gb).map { PLStatus.lowerIsWorse($0, warn: 4, bad: 2) })
+                    stat("Free RAM", icon: "memorychip", "\(last.free_ram_gb) GB", Double(last.free_ram_gb).map { PLStatus.lowerIsWorse($0, warn: 4, bad: 2) })
                     stat("Disk free", icon: "internaldrive", pc?.disk_free_gb.map { "\(Int($0)) GB" } ?? "·", (pc?.disk_free_gb).map { PLStatus.lowerIsWorse($0, warn: 80, bad: 30) })
                     // battery only matters while unplugged; plugged in it carries no good or bad
                     stat(last.on_ac == "True" ? "Plugged in" : "On battery", icon: last.on_ac == "True" ? "battery.100percent.bolt" : "battery.50percent", "\(last.battery_pct)%",
@@ -328,7 +330,6 @@ struct HomeDashboard: View {
                     // Wi-Fi before Graphics (his ask 12-10): the tinted tiles stack in the first column instead of one sitting mid-row
                     if let w = pc?.wifi_pct { stat("Wi-Fi", icon: "wifi", "\(w)%", PLStatus.lowerIsWorse(Double(w), warn: 50, bad: 30)) }
                     if let g = pc?.gpu_pct { stat("Graphics", icon: "cube", "\(g)%", nil) }   // busy graphics is what a game should do: no tint
-                    stat("Up", icon: "clock", pc?.uptime_h.map { $0 >= 48 ? "\(Int($0 / 24)) d" : "\(Int($0)) h" } ?? "·", nil)
                     // kernel pool: grows with file activity and only a reboot clears it; amber at 3 GB, red (reboot) at 5 GB (his ask 11-13)
                     if let k = pc?.pool?.last {
                         stat("Kernel pool", icon: "square.stack.3d.down.right", String(format: "%.1f GB", k.gb), PLStatus.higherIsWorse(k.gb, warn: 3, bad: 5))
