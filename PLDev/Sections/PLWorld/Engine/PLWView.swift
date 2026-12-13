@@ -61,6 +61,8 @@ private struct PLWHud: View {
     let quiet: Bool
     @State private var showTitle = true      // the page's name shows for a few seconds on arrival, then leaves the screen to the world
     @State private var showHint = true       // each new line of help shows once, then fades; the world is the interface
+    @State private var pack: PackKey?        // the seed pack being opened at the hub
+    @State private var packNote = ""
 
     var body: some View {
         let _ = runtime.found
@@ -78,8 +80,20 @@ private struct PLWHud: View {
                     if page != .hub {                  // only the count, in his hand and house gold, no plate behind it
                         Text("\(got) of 3").font(PLWBook.hand(34)).foregroundStyle(PLG.gold)
                             .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minHeight: 44)
-                            .accessibilityLabel("Glyphs found on this page, \(got) of 3")
+                            .accessibilityLabel("Seeds found on this page, \(got) of 3")
+                    } else if let key = runtime.store.save.packKeys?.first {   // packs open here, never mid-walk (spec premise 3)
+                        let n = runtime.store.save.packKeys?.count ?? 0
+                        Button {
+                            if OfflineState.shared.online { packNote = ""; pack = PackKey(id: key) } else { packNote = "Opens when you are online" }
+                        } label: {
+                            Label(n == 1 ? "1 pack" : "\(n) packs", systemImage: "shippingbox.fill").font(PLWBook.hand(28)).foregroundStyle(PLG.gold)
+                                .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel(n == 1 ? "1 seed pack to open" : "\(n) seed packs to open")
                     }
+                }
+                if !packNote.isEmpty {
+                    Text(packNote).font(.subheadline.weight(.medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.85), radius: 3, y: 1)
                 }
                 Text(page.title).font(PLWBook.hand(30)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.85), radius: 4, y: 2).opacity(showTitle ? 1 : 0).animation(.easeInOut(duration: 0.8), value: showTitle)
@@ -104,6 +118,16 @@ private struct PLWHud: View {
         .padding(.horizontal, 16).padding(.top, 14)
         .task(id: page) { showTitle = true; try? await Task.sleep(for: .seconds(3.5)); showTitle = false }
         .task(id: runtime.hint) { showHint = true; try? await Task.sleep(for: .seconds(6)); showHint = false }
+        .earnsPack($pack)
+        .onChange(of: pack) { was, now in
+            // The pack leaves the bag only once the server holds it (one pack per key for good, so asking again deals nothing new).
+            guard now == nil, let key = was?.id else { return }
+            Task {
+                guard (try? await Packs.open(key, model: AppModel.shared)) != nil else { packNote = "That pack is still in your bag."; return }
+                runtime.store.commit { $0.packKeys?.removeAll { $0 == key }; $0.packs = $0.packKeys?.count }
+                packNote = "Kept on the PL World shelf in PL Binder."   // the save store is not observed: this change redraws the count
+            }
+        }
         .overlay {
             if runtime.loadFailed { Text("This place did not load. Pause and pick another.").font(.footnote).padding(12).background(.thinMaterial, in: Capsule()) }
         }

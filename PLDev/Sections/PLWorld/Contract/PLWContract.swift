@@ -71,6 +71,7 @@ struct PLWSave: Codable, Sendable {
     var roomFlags: [Int: Set<String>] = [:] // keyed by PLWArea.rawValue
     var unlocks: Set<String> = []           // materials and dream colours earned by finishing pages
     var packs: Int?                         // seed packs in the bag, unopened (S367 card pack spec); optional so older saves still open
+    var packKeys: [String]?                 // the server key of each unopened pack, oldest first ("plw-p6-1"); opened at the hub
 }
 
 /// Gate policy. His S341 ruling: the open world is the game, nothing is locked but the customisations, so every gate is `.open`.

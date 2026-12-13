@@ -22,6 +22,7 @@ import WebKit
         if f.hasPrefix("prod-") { return "PL Prod" }
         if f.hasPrefix("prog-") { return "PL Prog" }
         if f.hasPrefix("gate-") { return "Gate" }
+        if f.hasPrefix("plw-") { return "PL World" }
         return "Other"
     }
 }
