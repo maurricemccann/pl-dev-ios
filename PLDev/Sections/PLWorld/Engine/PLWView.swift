@@ -31,10 +31,10 @@ struct PLWView: View {
                 .allowsHitTesting(false).sensoryFeedback(PLHaptic.select, trigger: rt.caption)
             }
             PLWHud(runtime: rt, quiet: quiet)
-            if !quiet, let g = rt.kept {     // a glyph kept: his glyph large in house gold and its name, for a moment, then it goes (the reference opens a card; ours must not stop the walk)
+            if !quiet, rt.kept != nil {     // a glyph kept: his glyph large in house gold and its name, for a moment, then it goes (the reference opens a card; ours must not stop the walk)
                 VStack(spacing: 8) {
-                    PLIcon.symbol(g == .moneyGrin ? "smiley" : g.rawValue).renderingMode(.template).resizable().scaledToFit().frame(height: 110).foregroundStyle(PLG.gold)
-                    Text(g.title).font(PLWBook.hand(38)).foregroundStyle(.white)
+                    Circle().fill(PLG.gold).frame(width: 64, height: 64)   // the seed: a gold sphere, as it sits in the world
+                    Text("Seed pack").font(PLWBook.hand(38)).foregroundStyle(.white)
                 }
                 .shadow(color: .black.opacity(0.9), radius: 8, y: 3).offset(y: -30).transition(.scale(scale: 0.7).combined(with: .opacity)).allowsHitTesting(false)
                 .accessibilityElement(children: .combine)
