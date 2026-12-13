@@ -23,6 +23,8 @@ import UserNotifications
         NotificationHub.itemActions["needs.skip"] = { await state.noticeTask($0, done: false) }
         NotificationHub.itemActions["needs.dueDone"] = { await state.noticeDue($0, snooze: false) }
         NotificationHub.itemActions["needs.snooze"] = { await state.noticeDue($0, snooze: true) }
+        NotificationHub.itemActions["needs.keep"] = { await state.noticeCurate($0, "keep") }
+        NotificationHub.itemActions["needs.cut"] = { await state.noticeCurate($0, "cut") }
         func act(_ id: String, _ title: String, _ icon: String, auth: Bool = false) -> UNNotificationAction {
             UNNotificationAction(identifier: id, title: title, options: auth ? [.authenticationRequired] : [], icon: UNNotificationActionIcon(systemImageName: icon))
         }
@@ -30,6 +32,7 @@ import UserNotifications
             UNNotificationCategory(identifier: "needs.draft", actions: [act("needs.approve", "Approve", "checkmark", auth: true), act("needs.hold", "Hold", "pause")], intentIdentifiers: []),
             UNNotificationCategory(identifier: "needs.task", actions: [act("needs.taskDone", "Done", "checkmark", auth: true), act("needs.skip", "Skip", "forward")], intentIdentifiers: []),
             UNNotificationCategory(identifier: "needs.deadline", actions: [act("needs.dueDone", "Done", "checkmark", auth: true), act("needs.snooze", "Snooze 1 day", "clock")], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "needs.curate", actions: [act("needs.keep", "Keep", "checkmark", auth: true), act("needs.cut", "Cut", "xmark", auth: true)], intentIdentifiers: []),
         ]
     }
     static func handle(link: DeepLink, model: AppModel) -> Bool { true }
@@ -38,6 +41,7 @@ import UserNotifications
         await state.loadMessages(model: model)
         await state.loadAhead(model: model)
         await DuetModel.shared.load(model: model)   // Duet's card lives on Today; the notice is raised from here too
+        await state.prefetchCurate(model: model)
         state.scheduleNotices()
         let fresh = await state.newItemNotices(model: model)
         let n = state.support.count + state.unread.count
@@ -131,6 +135,7 @@ import UserNotifications
         // Do-it slots (S367, his ask 12-08, Plans/SPEC — PL DEV DO-IT SLOTS (S367).md): replaces the one 4:30 PM count. Each slot is a
         // moment he is already in (home: 3, 8, 11 PM; work night: 4:45 PM, then his breaks 7:45 PM, 10 PM, 1:15 AM) and holds ONE task.
         let tasks = slotTasks
+        var planned: [[String]] = []
         let works = Set((-1...1).map { Self.day($0) }.filter { workNight($0) })
         for (i, when) in Self.slotTimes(cal: cal, workDays: works).prefix(6).enumerated() where i < tasks.count {
             let t = tasks[i]
@@ -138,15 +143,59 @@ import UserNotifications
             content.title = t.title; content.body = t.body; content.sound = .default
             if let c = t.category { content.categoryIdentifier = c }
             content.userInfo = [NotificationHub.linkKey: t.link]
+            if let shot = t.image {   // a curate needs the piece on the notice; the system takes the file, so it gets its own copy
+                let copy = FileManager.default.temporaryDirectory.appendingPathComponent("needs-curate-\(i)." + shot.pathExtension)
+                try? FileManager.default.removeItem(at: copy)
+                if (try? FileManager.default.copyItem(at: shot, to: copy)) != nil, let a = try? UNNotificationAttachment(identifier: "piece", url: copy) { content.attachments = [a] }
+            }
             var parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: when)
             parts.timeZone = Self.pacific
             let id = t.id + "#slot\(i)"
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
             set.append(id)
+            planned.append([t.id, String(when.timeIntervalSince1970)])
+        }
+        // Phase 3: the slots that already fired stay in the log (3 days), the coming ones are replaced by this plan.
+        let now = Date().timeIntervalSince1970
+        let fired = Self.slotLog().filter { $0.at <= now && $0.at > now - 3 * 86_400 }.map { [$0.id, String($0.at)] }
+        d.set(fired + planned, forKey: Self.slotLogKey)
+    }
+
+    private static let slotLogKey = "pldev.needs.slotLog", doneDaysKey = "pldev.needs.doneDays"
+    private static func slotLog() -> [(id: String, at: Double)] {
+        ((UserDefaults.standard.array(forKey: slotLogKey) as? [[String]]) ?? []).compactMap { e in
+            e.count == 2 ? Double(e[1]).map { (id: e[0], at: $0) } : nil
         }
     }
 
-    struct SlotTask { let id: String; let title: String; let body: String; let category: String?; let link: String }
+    /// The tally (phase 3): a day counts when one slot's task was done from its notice. No streak, nothing lost by a quiet day.
+    var doneDays: Int { Set(UserDefaults.standard.stringArray(forKey: Self.doneDaysKey) ?? []).count }
+    private func countToday() {
+        var days = Set(UserDefaults.standard.stringArray(forKey: Self.doneDaysKey) ?? [])
+        days.insert(Self.day(0))
+        UserDefaults.standard.set(Array(days.sorted().suffix(400)), forKey: Self.doneDaysKey)
+    }
+
+    /// The next piece to curate, with its picture already on the phone so a slot notice can show it (phase 2).
+    /// Only when the Library has been read this launch: a slot never costs its own download of the whole index.
+    private(set) var curateShot: (item: LibraryItem, file: URL)?
+    func prefetchCurate(model: AppModel) async {
+        let lib = LibraryData.shared
+        guard lib.marksLoaded else { curateShot = nil; return }
+        if let c = curateShot, lib.marks[c.item.vault_id] == nil { return }   // still waiting: keep it
+        curateShot = nil
+        for it in CurateQueue.build(.everything, items: lib.items, marks: lib.marks).prefix(8) {
+            guard let still = lib.media(it, model: model).still,
+                  let (data, resp) = try? await URLSession.shared.data(from: still),
+                  (resp as? HTTPURLResponse)?.statusCode == 200, data.count > 1000 else { continue }
+            let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("needs-curate." + (still.pathExtension.isEmpty ? "jpg" : still.pathExtension))   // the system reads the type from the name
+            guard (try? data.write(to: file, options: .atomic)) != nil else { continue }
+            curateShot = (it, file)
+            return
+        }
+    }
+
+    struct SlotTask { let id: String; let title: String; let body: String; let category: String?; let link: String; var image: URL? = nil }
 
     /// One small task per slot, in the order of what it unblocks: due soon, a draft holding up the queue, a GlyphBot question, a board row.
     var slotTasks: [SlotTask] {
@@ -161,10 +210,19 @@ import UserNotifications
         if lastSit == 0 || Self.dayOf(Date(timeIntervalSince1970: lastSit)) != Self.day(0) {
             out.append(SlotTask(id: "needs.glyphbot", title: "Two minutes with GlyphBot", body: "One question. Some come with answers to tap.", category: nil, link: "pldev://section/glyphbot"))
         }
+        if let c = curateShot {   // phase 2: one piece, Keep or Cut on the notice itself
+            out.append(SlotTask(id: "needs.curate.\(c.item.vault_id)", title: "One piece: keep or cut",
+                                body: (c.item.name ?? "A piece from the library") + ". Press and hold to see it, then Keep or Cut.",
+                                category: "needs.curate", link: "pldev://section/curate", image: c.file))
+        }
         out += (board?.rows ?? []).filter { !$0.call }.prefix(2).map {
             SlotTask(id: "needs.task.\(Self.stableID($0.text))", title: "Your hands", body: $0.text, category: "needs.task", link: needs)
         }
-        return out
+        // phase 3: a task handed over in 2 slots and left moves up one place
+        let passes = SlotOrder.passes(log: Self.slotLog(), now: Date().timeIntervalSince1970, waiting: Set(out.map(\.id)))
+        guard !passes.isEmpty else { return out }
+        let byID = Dictionary(out.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return SlotOrder.aged(out.map(\.id), passes: passes).compactMap { byID[$0] }
     }
 
     /// Work nights come from the shared calendar's "shifts" items ("Work, 5:30 PM"). shortcut: only this month is loaded, so the first
@@ -210,6 +268,7 @@ import UserNotifications
         problem = approvals.result != nil || board == nil || day == nil || !calendar.loaded
             ? "Some lists did not answer, so this may not be everything. Pull to try again." : nil
         loaded = true
+        await prefetchCurate(model: model)
         scheduleNotices()
     }
 
@@ -332,6 +391,7 @@ import UserNotifications
         do {
             try await Console.post("api/drafts/moderate", ["draft_id": id, "action": action], model: AppModel.shared)
             approvals.drafts.removeAll { $0.id == id }
+            countToday()
             await confirm(action == "approve" ? "Approved" : "Held", noticeText(noticeID))
         } catch { await confirm("Not saved", "Open Needs you and try again. \(error.localizedDescription)") }
     }
@@ -344,7 +404,24 @@ import UserNotifications
         if !done { settle(text, until: Self.tomorrow); await confirm("Skipped until tomorrow", text); return }
         if let fail = await toClaude("Done from his phone (notice): " + text, model: AppModel.shared) { await confirm("Not sent", fail); return }
         settle(text, until: "9999-12-31")
+        countToday()
         await confirm("Done, the PC hears at the next open", text)
+    }
+
+    /// Keep or Cut from a slot notice: one write to the same taste store Curate uses.
+    func noticeCurate(_ noticeID: String, _ verdict: String) async {
+        let vault = String(Self.baseID(noticeID).dropFirst("needs.curate.".count))
+        await AppModel.shared.restoreIfNeeded()
+        let lib = LibraryData.shared
+        if !lib.marksLoaded { try? await lib.load(model: AppModel.shared) }   // a cold launch from the notice: the store must be read before a write
+        guard !vault.isEmpty, await lib.post(["id": vault, "v": verdict], model: AppModel.shared) else {
+            await confirm("Not saved", "Open Curate and mark it there."); return
+        }
+        lib.marks[vault] = TasteMark(v: verdict, comment: lib.marks[vault]?.comment)
+        if curateShot?.item.vault_id == vault { curateShot = nil }
+        countToday()
+        scheduleNotices()
+        await confirm(verdict == "keep" ? "Kept" : "Cut", "Saved to the library.")
     }
 
     func noticeDue(_ noticeID: String, snooze: Bool) async {
@@ -353,6 +430,7 @@ import UserNotifications
         guard let id = Int(noticeID.dropFirst("needs-due-".count)) else { return }
         let ok = await calendar.send(snooze ? ["action": "move", "id": id, "days": 1] : ["action": "done", "id": id], model: AppModel.shared)
         scheduleNotices()
+        if ok && !snooze { countToday() }
         await confirm(ok ? (snooze ? "Snoozed a day" : "Done") : "Not saved", ok ? "" : "Open Needs you and try again.")
     }
 
@@ -384,10 +462,13 @@ struct NeedsView: View {
                     Text("Next").plFont(.caption).foregroundStyle(.secondary)
                     Text(next.title).plFont(.headline)
                     Text(next.body).plFont(.callout).lineLimit(3)
-                    if next.link.hasSuffix("glyphbot"), let u = URL(string: next.link) {
+                    if next.link.hasSuffix("glyphbot") || next.link.hasSuffix("curate"), let u = URL(string: next.link) {
                         Link(destination: u) { Label("Start", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent)
                     } else {
                         Text("It is in the list below.").plFont(.footnote).foregroundStyle(.secondary)
+                    }
+                    if state.doneDays > 0 {
+                        Text(state.doneDays == 1 ? "1 day with a slot done" : "\(state.doneDays) days with a slot done").plFont(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)

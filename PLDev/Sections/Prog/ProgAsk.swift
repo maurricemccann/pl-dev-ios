@@ -97,7 +97,9 @@ struct ProgAskSheet: View {
             let o = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
             if let a = o["answer"] as? String, !a.isEmpty {
                 let engine = (o["engine"] as? String) ?? ""
-                turns.append(Turn(you: false, text: a, via: engine.hasPrefix("claude") ? "" : "answered by the backup model"))
+                // the server's own note says why the backup answered (the month's cap is used); show it when it sends one
+                let note = (o["note"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                turns.append(Turn(you: false, text: a, via: engine.hasPrefix("claude") ? "" : (note ?? "answered by the backup model")))
                 return
             }
         } catch {}
