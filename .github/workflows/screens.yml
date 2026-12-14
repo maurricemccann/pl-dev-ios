@@ -88,7 +88,7 @@ jobs:
             tmo xcrun simctl terminate "$DEV" "$BID" || true
             if [ "$l" = "today" ]; then tmo xcrun simctl launch "$DEV" "$BID" -simConfig "$CFG" -pldev.setup.done YES -simHomePage 0; elif [ "$l" = "pulse" ]; then tmo xcrun simctl launch "$DEV" "$BID" -simConfig "$CFG" -pldev.setup.done YES -simHomePage 2; else tmo xcrun simctl launch "$DEV" "$BID" -simConfig "$CFG" -pldev.setup.done YES -simLink "pldev://$l"; fi; sleep ${{ inputs.wait }}
             # his fix 11-22: one shot caught the launch frame (blank rust, OI-059); four shots a few seconds apart catch the screen once it draws
-            sample PLDev 2 -file "shots/sample-$n.txt" >/dev/null 2>&1 || true   # where the app's main thread is (S367: blank PL World screens)
+            tmo sample PLDev 2 -file "shots/sample-$n.txt" >/dev/null 2>&1 || true   # where the app's main thread is (S367: blank PL World screens)
             for k in 1 2 3 4; do tmo xcrun simctl io "$DEV" screenshot "shots/$n-$k.png"; sleep 3; done; echo "shot $n x4"
             i=$((i+1))
           done
@@ -97,7 +97,7 @@ jobs:
           cp "$DATA/Documents/plw-feel.txt" shots/ 2>/dev/null && cat shots/plw-feel.txt || true   # the feel probe (section/plworld/p1/feel): measured walk, run, stop and jump numbers
           # S367: a link that shows the Apps grid or a blank screen needs its reason: crash reports and the app's own log lines
           cp "$HOME"/Library/Logs/DiagnosticReports/PLDev*.ips shots/ 2>/dev/null || true
-          xcrun simctl spawn "$DEV" log show --last 40m --style compact --predicate 'process == "PLDev" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "plworld" OR eventMessage CONTAINS "route:" OR eventMessage CONTAINS[c] "feel:")' 2>/dev/null | tail -150 > shots/app-log.txt || true   # the PL World player bot (section/plworld/p1/bot)
+          tmo xcrun simctl spawn "$DEV" log show --last 40m --style compact --predicate 'process == "PLDev" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "plworld" OR eventMessage CONTAINS "route:" OR eventMessage CONTAINS[c] "feel:")' 2>/dev/null | tail -150 > shots/app-log.txt || true   # the PL World player bot (section/plworld/p1/bot)
           # S368: run 49194338173 finished its pictures in 10 minutes, then the upload sat 38 minutes until the cap with the app still drawing in the simulator; stop both before the upload
           tmo xcrun simctl terminate "$DEV" "$BID" || true
           tmo xcrun simctl shutdown "$DEV" || true
