@@ -22,6 +22,7 @@ import UserNotifications
     var mice = 0
     var keyboard = false
     var mouseEvents = 0
+    var appOpen = false            // the PL Desktop app is on the phone's screen: it carries the trackpad itself
     var previewing = false         // PL Desktop open with no display: the desktop drawn on the phone itself, in landscape
 
     @ObservationIgnored weak var window: UIWindow?
@@ -294,7 +295,7 @@ struct DesktopPad: View {
     var body: some View {
         if compact {
             if state.padShown { pad } else { chip }
-        } else if state.connected && !state.previewing {
+        } else if state.connected && !state.previewing && !state.appOpen {
             if state.padShown { pad.padding(.bottom, 8) } else { chip.padding(.bottom, 12) }
         }
     }
@@ -388,30 +389,100 @@ struct DesktopAppView: View {
     @Environment(\.dismiss) private var dismiss
     private var state: DesktopState { DesktopState.shared }
     @State private var started = false
+    private var onDisplay: Bool { state.connected && !state.previewing }
 
     var body: some View {
         ZStack {
             Backdrop().ignoresSafeArea()
-            VStack(spacing: 12) {
-                Image(systemName: "display").font(.largeTitle)
-                Text(state.connected && !state.previewing ? "The desktop is on your display. The trackpad is at the bottom of this screen." : "Opening the desktop")
-                    .multilineTextAlignment(.center)
+            if onDisplay {
+                DesktopFullPad()   // a display is connected: the whole phone is the trackpad (his words 12-13)
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "display").font(.largeTitle)
+                    Text("Opening the desktop")
+                }
+                .padding()
             }
-            .padding()
         }
         .task {
-            guard !(state.connected && !state.previewing) else { return }   // a real display: nothing to preview
+            state.appOpen = true
+            guard !onDisplay else { return }   // a real display: nothing to preview
             PLOrientation.allow(.landscape)
             try? await Task.sleep(for: .milliseconds(700))   // the turn finishes before the windows are measured
             state.setPreview(true)
             started = true
         }
         .onChange(of: state.previewing) { _, on in
-            if started && !on { dismiss() }   // Close on the pad leaves the app
+            guard started, !on else { return }
+            if state.connected { PLOrientation.allow(.portrait); started = false }   // a display took over: stay, as the trackpad
+            else { dismiss() }                                                        // Close on the pad leaves the app
         }
         .onDisappear {
+            state.appOpen = false
             state.setPreview(false)
             PLOrientation.allow(.portrait)
         }
+    }
+}
+
+/// The phone while a display shows the desktop: one large trackpad, a scroll strip, the app switch and the readout.
+struct DesktopFullPad: View {
+    private var state: DesktopState { DesktopState.shared }
+    @State private var last = CGSize.zero
+    @State private var travelled: CGFloat = 0
+    @State private var lastScroll: CGFloat = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Menu {
+                    ForEach(SectionRegistry.all.map(\.manifest).filter { $0.id != "desktop" }, id: \.id) { m in
+                        Button(m.title) { state.open = m.id; state.note("opened \(m.title)") }
+                    }
+                } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: 44) }
+                Spacer()
+                Text("On your display").font(.footnote).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(.white.opacity(0.10))
+                    .overlay { Text("Drag to move · tap to click").font(.footnote).foregroundStyle(.secondary) }
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { g in
+                                let dx = g.translation.width - last.width, dy = g.translation.height - last.height
+                                last = g.translation
+                                travelled += abs(dx) + abs(dy)
+                                state.move(dx: dx * 3.2, dy: dy * 3.2)
+                            }
+                            .onEnded { _ in
+                                if travelled < 6 { state.click() }
+                                last = .zero; travelled = 0
+                            }
+                    )
+                    .accessibilityLabel("Trackpad. Drag to move the pointer, tap to click.")
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(.white.opacity(0.10))
+                    .overlay { Image(systemName: "arrow.up.and.down").foregroundStyle(.secondary) }
+                    .frame(width: 56)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { g in
+                                state.scroll(dy: -(g.translation.height - lastScroll) * 3)
+                                lastScroll = g.translation.height
+                            }
+                            .onEnded { _ in lastScroll = 0 }
+                    )
+                    .accessibilityLabel("Scroll strip")
+            }
+            Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
+                .font(.caption.monospacedDigit())
+            ForEach(Array(state.log.prefix(4).enumerated()), id: \.offset) { _, line in
+                Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .padding(16)
     }
 }
