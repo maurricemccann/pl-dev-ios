@@ -485,7 +485,7 @@ enum Desk {
 
     func note(_ line: String) {
         log.insert(line, at: 0)
-        if log.count > 10 { log.removeLast() }
+        if log.count > 24 { log.removeLast() }
     }
 
     func addNote(_ text: String) {
@@ -768,9 +768,63 @@ enum Desk {
         case "keys": show("keys")
         case "menu": show("status"); popup = DeskPopup(at: CGPoint(x: Desk.mark + 64, y: Desk.bar), rows: barMenu("View"), target: nil)
         case "quarters": show("status"); snap("status", .tl); show("files"); snap("files", .bl); show("web"); snap("web", .right)
+        case "tour": await tour()
         default: await touchDemo()
         }
         NSLog("route: desktop %@, windows %ld, size %ld x %ld, touches %@", demo, windows.count, Int(size.width), Int(size.height), touchWorks ? "land" : "do not land")
+    }
+
+    /// One picture run for every surface: sets each one up, waits for it to draw and keeps a picture of the desktop in
+    /// Documents/desk-shots, which the run collects. (Nine separate launches ran past the run's time limit, run 49328886066.)
+    private func tour() async {
+        let dir = DeskFiles.root.appendingPathComponent("desk-shots")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func keep(_ name: String) async {
+            try? await Task.sleep(for: .milliseconds(2500))
+            guard let w = previewWindow else { return }
+            let image = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+            try? image.pngData()?.write(to: dir.appendingPathComponent(name + ".png"))
+        }
+        func clear() { windows = []; sheet = nil; popup = nil; launcher = false }
+        await touchDemo()
+        await keep("1-click-in-files")
+        clear(); show("status"); snap("status", .tl); show("files"); snap("files", .bl); show("web"); snap("web", .right)
+        await keep("2-quarters")
+        sheet = .tasks
+        await keep("3-all-windows")
+        sheet = .quick
+        await keep("4-quick-settings")
+        addNote("Connection is back."); sheet = .notes; unread = false
+        await keep("5-notifications")
+        sheet = nil; popup = DeskPopup(at: CGPoint(x: Desk.mark + 64, y: Desk.bar), rows: barMenu("View"), target: nil)
+        await keep("6-view-menu")
+        clear(); show("settings")
+        await keep("7-settings")
+        if let w = windows.first(where: { $0.id == "settings" }) {   // a click on the first switch: wide windows goes off if the click lands
+            let before = prefs.wide
+            cursor = CGPoint(x: w.frame.midX, y: w.frame.minY + Desk.title + 78)
+            click()
+            try? await Task.sleep(for: .milliseconds(900))
+            note("settings click: wide windows \(before) to \(prefs.wide)")
+            if prefs.wide != before { prefs.wide = before; prefs.save() }
+        }
+        clear(); show("keys")
+        if let w = windows.first(where: { $0.id == "keys" }) {
+            cursor = CGPoint(x: w.frame.midX, y: w.frame.midY)
+            for dy in stride(from: CGFloat(-40), through: 60, by: 12) where !DeskVault.shared.open {
+                cursor.y = w.frame.midY + dy
+                click()
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+            note("passwords unlock by click: \(DeskVault.shared.open)")
+        }
+        await keep("8-passwords")
+        clear(); typed = ""; launcher = true
+        await keep("9-all-apps")
+        clear(); show("calendar"); show("house"); show("practice")
+        await keep("10-three-apps")
+        let text = log.joined(separator: "\n") + "\ntouches \(touchWorks ? "land" : "do not land") · landed count \(DeskTouch.landed)\n"
+        try? text.write(to: dir.appendingPathComponent("desk-log.txt"), atomically: true, encoding: .utf8)
     }
 
     /// Walks down the Files window clicking until a file opens in the viewer: proof that a click inside a window does something.
