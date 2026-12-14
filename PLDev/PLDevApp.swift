@@ -33,6 +33,8 @@ struct PLDevApp: App {
                 .overlay { PhoneTourOverlay() }   // the cable tour's corner label and Stop (his pick 11-26)
                 .overlay { LookReveal() }   // the new look revealed like a pack card after a check-in (his ask 11-26)
                 .overlay { NightDim() }   // the 4 AM to 3 PM dim before his daytime sleep (Duet job 71)
+                .overlay(alignment: .bottom) { DesktopPad() }   // desktop mode spike: the phone trackpad while a display is connected (S368)
+                .background { DesktopAccessory().frame(width: 0, height: 0) }   // registers the display scene (iOS 27 scene accessory)
                 .toolbar {   // every keyboard gets a way out, typed in or not (his report 11-14)
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
