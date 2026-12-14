@@ -384,6 +384,7 @@ struct HomeView: View {
         case .section(let id, _, _):
             showSettings = false
             guard let entry = model.sections.first(where: { $0.id == id }), entry.readiness.isReady else {
+                NSLog("route: %@ not opened, listed %d", id, model.sections.contains(where: { $0.id == id }) ? 1 : 0)   // S368: section/binder showed the Apps grid in run 49203730998 with no reason on record
                 path = []
                 // a cold launch from a link can arrive before the config has made the section ready: wait up to 3 s, then
                 // say why instead of landing on Home in silence (11-14: section/practice landed Home in the screens run)

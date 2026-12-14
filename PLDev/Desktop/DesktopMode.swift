@@ -407,6 +407,7 @@ struct DesktopAppView: View {
                 .padding()
             }
         }
+        .toolbar(state.previewing ? .hidden : .automatic, for: .navigationBar)   // S368: the back button sat in the margin against the preview's top bar (run 49203730998); the pad's X is the way out while previewing
         .task {
             state.appOpen = true
             guard !onDisplay else { return }   // a real display: nothing to preview
