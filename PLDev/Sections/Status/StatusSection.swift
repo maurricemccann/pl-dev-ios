@@ -54,9 +54,12 @@ import UserNotifications
                 group.addTask { (name, await model.reach(name)) }
             }
             for await (name, answer) in group {
-                reach[name] = answer
+                // a check stopped part way (the screen closed, a display was unplugged) is not an answer: every address
+                // read "certificate did not match" on his display 12-14 because the stopped requests were kept as failures
+                if !Task.isCancelled { reach[name] = answer }
             }
         }
+        if Task.isCancelled { return }
         checkedAt = Date()
     }
 }

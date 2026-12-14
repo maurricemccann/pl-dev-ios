@@ -475,7 +475,7 @@ enum Desk {
     /// once, and press buttons through the screen's own list of controls from then on.
     private func checkLanded(after before: Int, at p: CGPoint, tap: Bool) {
         Task {
-            try? await Task.sleep(for: .milliseconds(180))
+            try? await Task.sleep(for: .milliseconds(700))   // 180 ms called it too early: the touches arrived after the verdict (run 49346802610)
             guard DeskTouch.landed == before, touchWorks else { return }
             touchWorks = false
             note("touches do not land here: pressing buttons instead")
@@ -947,7 +947,15 @@ final class DesktopWindow: UIWindow {
     }
 
     override func sendEvent(_ event: UIEvent) {
-        if event.type == .touches { DeskTouch.landed += 1 }
+        if event.type == .touches {
+            DeskTouch.landed += 1
+            let state = DesktopState.shared
+            if let touch = event.allTouches?.first, let canvas = state.canvas, DeskTouch.landed <= 6 || !state.touchWorks {
+                let p = touch.location(in: canvas)
+                state.note("touch landed at \(Int(p.x)),\(Int(p.y)), pointer at \(Int(state.cursor.x)),\(Int(state.cursor.y))")
+            }
+            if !state.touchWorks { state.touchWorks = true }   // they do land, only late: go back to real touches
+        }
         super.sendEvent(event)
     }
 }
