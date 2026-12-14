@@ -15,6 +15,9 @@ import simd
     private let mouths = [Mouth(a: -.pi / 2 - 0.62, hw: 3.0, hh: 5.2, col: 0x3FAE5A, name: "forest"), Mouth(a: -.pi / 2, hw: 3.0, hh: 5.2, col: 0x3A55C8, name: "exit"),
                           Mouth(a: -.pi / 2 + 0.62, hw: 3.0, hh: 5.2, col: 0xE0B040, name: "luxe")]
     private var ribbonHub = Entity(), orb: ModelEntity?, seals: [ModelEntity] = [], sealMats: [(idx: Int, base: PLWEMat)] = [], dreamLight: Int?
+    private var secretIdx: Int?, secretFound = false
+    private var secretDir: PLWEV3 { PLWEV3(cos(0.3), 0, sin(0.3)) }   // the east bank, off the path
+    private var secretAt: PLWEV3 { C + secretDir * (Self.RB - 0.5) + [0, 1.3, 0] }
     private var embraced = false, t: Float = -1, still: Float = 0, from = PLWEV3.zero, sentStart = false, done = false, hinted = false
 
     init() { super.init(area: .p11, defaultSaturation: 0.7) }
@@ -91,6 +94,11 @@ import simd
             if let e = await piece(PLWEKit.grid([arc, arc.map { _ in c }], double: true, uv: { _, _, _ in .zero }), sm, name: "mouthSeal_\(m.name)", solid: true) { seals.append(e); sealMats.append((paints.count - 1, sm)) }
         }
 
+        // The secret: his curve set into the east bank, away from the pier, gold when found (the page 10 pattern).
+        var sec = PLWEMat(0x4A3214, rough: 0.6); sec.curve = (PLWEKit.rgb(0xB8A060), PLWEKit.rgb(0x4A3214))
+        let secEntity = await piece(MeshResource.generatePlane(width: 1.1, height: 0.8), sec, name: "embraceSecret", at: secretAt)
+        secEntity?.orientation = simd_quatf(from: [0, 0, 1], to: -secretDir); secretIdx = paints.count - 1
+
         // Light: a low warm sun, the pool's cyan, the dream's gold once it rests. (Starting values, tuned on the device.)
         light(PLWEKit.sun(color: PLWEKit.rgb(0xFFD9A0), lux: 2400, dir: [0.3, -0.55, -0.75]), base: 2400)
         light(PLWEKit.point(color: PLWEKit.rgb(0x40D8F0), lumens: 50000, radius: 14, at: C + [0, 1.2, 0]), base: 50000)
@@ -107,6 +115,7 @@ import simd
     }
 
     override func restoreRoom(_ s: PLWSave) {
+        if s.marks.contains("p11.secret") { secretFound = true }
         guard s.completed.contains(.p11), !embraced else { return }
         embraced = true; t = 99; done = true; settle(7)
     }
@@ -149,6 +158,16 @@ import simd
             let w = PLWEKit.smooth(0, 0.8, t) * (1 - PLWEKit.smooth(6.2, 7, t))
             if w > 0.001 { out.append(.camera(position: C + [4, 4.5, 9], target: C + [0, 1, -2], weight: w)) }
             if t >= 6, !done { done = true; out.append(.completeMoment(.p11)) }
+        }
+        if !secretFound, f.actPressed, hypot(p.x - secretAt.x, p.z - secretAt.z) < 2.4 {
+            secretFound = true; out += [.mark("p11.secret"), .caption("his curve, by the water")]
+            if let i = secretIdx {
+                Task { @MainActor in
+                    guard let tex = await PLWEKit.curveTexture(tile: tile, line: PLWEKit.saturate(PLWEKit.rgb(0xFFF2B0), look.saturation), ground: PLWEKit.saturate(PLWEKit.rgb(0x6A4E14), look.saturation)), i < paints.count else { return }
+                    curveTex[i] = tex; paints[i].mat.curve = (PLWEKit.rgb(0xFFF2B0), PLWEKit.rgb(0x6A4E14))
+                    paints[i].entity.model?.materials = [PLWEKit.material(paints[i].mat, look: look, tex: tex)]
+                }
+            }
         }
         return out
     }

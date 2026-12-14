@@ -28,6 +28,8 @@ import simd
     private var said: Set<String> = [], taken: Set<UInt8> = []
     private enum Gift { case waiting, flying, done }
     private var saved = PLWSave()   // restore may arrive before or after load
+    private var secret: ModelEntity?, secretFound = false
+    private static let secretAt: SIMD3<Float> = [0, 0.36, Tune.statueZ - 5.03]   // the back face of the bottom plinth tier (10 m deep)
 
     init() {
         let w = Tune.wellZ
@@ -260,6 +262,10 @@ import simd
             }
         }
         try add(rays, mats.shaft, name: "shaft")
+
+        // the secret: one of his tiles set alone into the back of the cream plinth, out of the shaft's light; it glows once found
+        let sec = ModelEntity(mesh: .generatePlane(width: 0.9, height: 0.55), materials: [mats.tier]); sec.name = "birthSecret"
+        sec.position = Self.secretAt; sec.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0]); root.addChild(sec); secret = sec
         restore(saved)
     }
 
@@ -271,6 +277,14 @@ import simd
         gift = done ? .done : .waiting; held = done ? Tune.holdSeconds : 0; orb.isEnabled = false
         taken = Set(glyphs.filter { save.glyphs.contains($0.key) }.map { $0.key.slot })
         for (slot, e) in keyEntities { e.isEnabled = !taken.contains(slot) }
+        secretFound = save.marks.contains("p1.secret"); if secretFound { glowSecret() }
+    }
+
+    private func glowSecret() {
+        guard let secret else { return }
+        var m = mats.tier
+        m.emissiveColor = .init(color: P1Materials.ui([1, 0.8, 0.35]), texture: m.baseColor.texture); m.emissiveIntensity = 1.2
+        secret.model?.materials = [m]
     }
 
     func step(_ f: PLWFrame) -> [PLWCommand] {
@@ -282,6 +296,10 @@ import simd
         // keys: ACT within reach collects the nearest, once
         if f.actPressed, let g = glyphs.first(where: { !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
             taken.insert(g.key.slot); keyEntities[g.key.slot]?.isEnabled = false; out.append(.collect(g.key))
+        }
+
+        if !secretFound, f.actPressed, simd_length(SIMD2(f.position.x - Self.secretAt.x, f.position.z - Self.secretAt.z)) < 2.4 {
+            secretFound = true; glowSecret(); out += [.mark("p1.secret"), .caption("his tile, kept back")]
         }
 
         let well = SIMD3<Float>(0, 0, Tune.wellZ), near = simd_length(SIMD2(f.position.x, f.position.z - Tune.wellZ)) < Tune.wellRadius
@@ -334,6 +352,6 @@ import simd
 
     func unload() {
         root.children.removeAll(); keyEntities.removeAll(); lights.removeAll(); orb.children.removeAll(); orb.components.remove(ModelComponent.self)
-        held = 0; gift = .waiting; said.removeAll(); taken.removeAll(); lastRise = -1; elapsed = 0
+        held = 0; gift = .waiting; said.removeAll(); taken.removeAll(); lastRise = -1; elapsed = 0; secret = nil; secretFound = false
     }
 }
