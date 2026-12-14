@@ -48,6 +48,7 @@ struct PLWView: View {
         .animation(.easeOut(duration: 0.2), value: rt.paused)
         .background(Color.black)
         .onChange(of: phase) { _, p in if p != .active { store.flush(); if rt.ready, !quiet { rt.pause() } } }
+        .onChange(of: rt.ready) { _, ready in if ready, PLWLaunch.shared.play?.pause == true { rt.pause() } }   // pldev://section/plworld/p1/hud/pause
         .onAppear { if !quiet { PLOrientation.allow(.landscape) } }   // the game is landscape, as the reference is; the title and pick stay upright
         .onDisappear { rt.stop(); if !quiet { PLOrientation.allow(.portrait) } }
         .toolbar(.hidden, for: .tabBar)
