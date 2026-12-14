@@ -15,7 +15,9 @@ public struct PLDevConfig: Codable, Sendable, Equatable {
     /// PL Desktop's own addresses. The R1 serves its Linux desktop over plain http on the private network, so it is not an origin.
     public struct Desktop: Codable, Sendable, Equatable {
         public var r1: String?
-        public init(r1: String? = nil) { self.r1 = r1 }
+        /// The same desktop on the home network, tried when the first address does not answer (the private network is off).
+        public var r1Home: String?
+        public init(r1: String? = nil, r1Home: String? = nil) { self.r1 = r1; self.r1Home = r1Home }
     }
 
     public struct Origin: Codable, Sendable, Equatable {

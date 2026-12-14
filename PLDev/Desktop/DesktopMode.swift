@@ -769,9 +769,36 @@ enum Desk {
         case "menu": show("status"); popup = DeskPopup(at: CGPoint(x: Desk.mark + 64, y: Desk.bar), rows: barMenu("View"), target: nil)
         case "quarters": show("status"); snap("status", .tl); show("files"); snap("files", .bl); show("web"); snap("web", .right)
         case "tour": await tour()
+        case "apps": await appsTour()
         default: await touchDemo()
         }
         NSLog("route: desktop %@, windows %ld, size %ld x %ld, touches %@", demo, windows.count, Int(size.width), Int(size.height), touchWorks ? "land" : "do not land")
+    }
+
+    /// Opens every app in a window, one at a time, clicks in its middle and keeps a picture of each (his word 12-14:
+    /// "I need everything and every app to work"). The log says which apps drew a screen and which said what they lack.
+    private func appsTour() async {
+        let dir = DeskFiles.root.appendingPathComponent("desk-shots")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var lines: [String] = []
+        for (n, item) in apps.enumerated() {
+            windows = []; sheet = nil; popup = nil; launcher = false
+            show(item.id)
+            if item.id == "prog" { close("r1") }
+            fill(item.id)
+            try? await Task.sleep(for: .milliseconds(3000))
+            let lacks = AppModel.shared.sections.first(where: { $0.id == item.id })?.readiness.plDetail
+            let before = DeskTouch.landed
+            cursor = CGPoint(x: size.width / 2, y: size.height / 2)
+            click()
+            try? await Task.sleep(for: .milliseconds(900))
+            lines.append("\(item.id): " + (lacks.map { "says it lacks: \($0)" } ?? "drew its screen") + " · click \(DeskTouch.landed > before ? "landed" : "did not land")")
+            if let w = previewWindow {
+                let image = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+                try? image.pngData()?.write(to: dir.appendingPathComponent(String(format: "app-%02d-%@.png", n + 1, item.id)))
+            }
+        }
+        try? (lines.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("desk-log.txt"), atomically: true, encoding: .utf8)
     }
 
     /// One picture run for every surface: sets each one up, waits for it to draw and keeps a picture of the desktop in

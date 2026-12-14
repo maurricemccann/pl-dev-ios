@@ -26,6 +26,19 @@ import WebKit
     var address = ""
     var loading = false
     var problem: String?
+    /// Other addresses for the same page, tried in order when one does not answer.
+    @ObservationIgnored private var fallbacks: [URL] = []
+    var route = 0   // which address is being tried, counted from 1
+
+    /// Opens the first address that answers. Each gets 7 seconds.
+    func connect(_ routes: [URL]) {
+        guard let first = routes.first else { return }
+        fallbacks = Array(routes.dropFirst())
+        route = 1
+        problem = nil
+        loading = true
+        view.load(URLRequest(url: first, timeoutInterval: 7))
+    }
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -96,7 +109,14 @@ import WebKit
     private func sync(_ webView: WKWebView, _ error: Error? = nil) {
         loading = webView.isLoading
         if let url = webView.url, !url.isFileURL { address = url.absoluteString }
-        if let error, (error as NSError).code != NSURLErrorCancelled { problem = "That page did not open: " + error.localizedDescription }
+        guard let error, (error as NSError).code != NSURLErrorCancelled else { return }
+        if !fallbacks.isEmpty {   // the next address for the same page
+            route += 1
+            loading = true
+            webView.load(URLRequest(url: fallbacks.removeFirst(), timeoutInterval: 7))
+            return
+        }
+        problem = "That page did not open: " + error.localizedDescription
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { sync(webView) }
@@ -146,23 +166,33 @@ struct DeskBrowser: View {
 /// The R1's Linux desktop, served by the R1 itself over the private network. Its address comes from the config (or was typed
 /// once on the phone); it is never in this code.
 struct DeskR1: View {
+    /// The addresses to try: the private network's first, then the home network's.
+    private var routes: [URL] {
+        var list = [DesktopState.shared.r1Address]
+        if let home = AppModel.shared.config?.desktop?.r1Home { list.append(home) }
+        return list.filter { !$0.isEmpty }.compactMap { URL(string: ($0.hasSuffix("/") ? $0 : $0 + "/") + "vnc.html?autoconnect=1&resize=scale") }
+    }
+
     var body: some View {
-        let base = DesktopState.shared.r1Address
-        if !base.isEmpty, let url = URL(string: (base.hasSuffix("/") ? base : base + "/") + "vnc.html?autoconnect=1&resize=scale") {
+        let routes = routes
+        let web = DeskWeb.r1
+        if !routes.isEmpty {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    Button { DeskWeb.r1.view.load(URLRequest(url: url)) } label: { Label("Connect again", systemImage: "arrow.clockwise").frame(minHeight: 32) }
-                    if let problem = DeskWeb.r1.problem {
-                        Text(problem + " Check the R1 is on and this phone's private network is connected.").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                    Button { web.connect(routes) } label: { Label("Connect again", systemImage: "arrow.clockwise").frame(minHeight: 32) }
+                    if let problem = web.problem {
+                        Text(problem + " Check the R1 is on. Away from home, this phone's private network must be on.").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                    } else if web.loading {
+                        Text(web.route > 1 ? "No answer on the private network. Trying the home network…" : "Connecting to the R1…").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     } else {
                         Text("Type on your phone: words, Enter and the delete key go to Linux while this window is in front.").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10).frame(height: 36)
-                DeskWebView(web: DeskWeb.r1.view)
+                DeskWebView(web: web.view)
             }
-            .task { if DeskWeb.r1.view.url == nil { DeskWeb.r1.view.load(URLRequest(url: url)) } }
+            .task { if web.view.url == nil, !web.loading { web.connect(routes) } }
         } else {
             Text("The R1's address is not set. Load the config that names it (Settings on your phone, Load config), or open PL Desktop on your phone, type the address and tap Set R1.")
                 .font(.system(size: 15)).multilineTextAlignment(.center).padding(24)
