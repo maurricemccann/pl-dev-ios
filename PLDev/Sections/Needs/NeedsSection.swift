@@ -107,6 +107,7 @@ import UserNotifications
 
     /// Two kinds of notice on the phone: anything due, two days ahead at 4:20 PM Pacific; and a count at the next 4:30 PM.
     func scheduleNotices() {
+        if UserDefaults.standard.string(forKey: "simLink") != nil { return }   // a picture run: the notification service never answers on the CI simulator and this call waits on it (run 49272558623 froze here, as RisingScale did in S367)
         let center = UNUserNotificationCenter.current(), d = UserDefaults.standard
         center.removePendingNotificationRequests(withIdentifiers: d.stringArray(forKey: "pldev.needs.notified") ?? [])
         var set: [String] = []
