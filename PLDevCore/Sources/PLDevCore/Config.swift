@@ -10,6 +10,13 @@ public struct PLDevConfig: Codable, Sendable, Equatable {
     public var capture: Capture?
     public var slash: [Slash]?
     public var words: [String]?
+    public var desktop: Desktop?
+
+    /// PL Desktop's own addresses. The R1 serves its Linux desktop over plain http on the private network, so it is not an origin.
+    public struct Desktop: Codable, Sendable, Equatable {
+        public var r1: String?
+        public init(r1: String? = nil) { self.r1 = r1 }
+    }
 
     public struct Origin: Codable, Sendable, Equatable {
         public var base: String
@@ -51,9 +58,9 @@ public struct PLDevConfig: Codable, Sendable, Equatable {
     }
 
     public init(v: Int = 1, sections: [String], origins: [String: Origin] = [:], keys: [String: String] = [:],
-                theme: Theme? = nil, capture: Capture? = nil, slash: [Slash]? = nil, words: [String]? = nil) {
+                theme: Theme? = nil, capture: Capture? = nil, slash: [Slash]? = nil, words: [String]? = nil, desktop: Desktop? = nil) {
         self.v = v; self.sections = sections; self.origins = origins; self.keys = keys
-        self.theme = theme; self.capture = capture; self.slash = slash; self.words = words
+        self.theme = theme; self.capture = capture; self.slash = slash; self.words = words; self.desktop = desktop
     }
 
     // Custom decode so a config without origins or keys still loads and fails on the real rule instead.
@@ -67,6 +74,7 @@ public struct PLDevConfig: Codable, Sendable, Equatable {
         capture = try c.decodeIfPresent(Capture.self, forKey: .capture)
         slash = try c.decodeIfPresent([Slash].self, forKey: .slash)
         words = try c.decodeIfPresent([String].self, forKey: .words)
+        desktop = try c.decodeIfPresent(Desktop.self, forKey: .desktop)
     }
 
     public static func load(_ data: Data) throws -> PLDevConfig {

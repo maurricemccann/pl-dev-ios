@@ -1,17 +1,19 @@
 import SwiftUI
 import UIKit
 import GameController
+import Network
 import UserNotifications
 import WebKit
 
-// PL Desktop, phase 0: the spike (vault: Plans/SPEC - PL DEV DESKTOP MODE (S368), his asks 12-13).
-// Plug the phone into a display and PL DEV draws its own desktop there. iOS gives that display a scene that takes
-// no touches, so the pointer is ours: a small trackpad on the phone, and a mouse where iOS hands one over.
-// With no display, the PL Desktop app turns the phone and draws the same desktop on the phone to try it anywhere.
-// This build measures three things on his phone: does the scene connect, does a mouse report,
-// and what a click and a scroll can do to an existing section. The log on the desktop shows each answer.
+// PL Desktop (vault: Plans/SPEC - PL DEV DESKTOP MODE (S368), his asks 12-13 and 12-14).
+// Plug the phone into a display and PL DEV draws its own desktop there: every app in its own window, a top bar with
+// menus and a tray, a dock, a list of all apps, quarters and halves, a Settings app, a browser, files, passwords and
+// the R1's Linux desktop. iOS gives that display a scene that takes no touches, so the pointer is ours: the phone as a
+// trackpad, and a mouse where iOS hands one over. A press at the pointer is sent into the window as a real touch
+// (`DeskTouch`), so every screen works as it does under a finger. With no display, the PL Desktop app turns the phone
+// and draws the same desktop on the phone.
 
-/// One app the desktop can open: a PL DEV section, or one of the desktop's own (Browser, Files, R1 Linux).
+/// One app the desktop can open: a PL DEV section, or one of the desktop's own.
 struct DeskApp: Identifiable, Equatable { let id: String; let title: String; let symbol: String }
 
 /// One open window. `back` is where it sat before it was snapped or filled; `hidden` is minimised.
@@ -23,12 +25,51 @@ struct DeskWindow: Identifiable, Equatable {
     var hidden = false
 }
 
+enum DeskSnap: String { case left, right, full, tl, tr, bl, br }
+enum DeskSheet { case tasks, quick, notes }
+
+/// One line of a menu: what it says, and the action it names (`DesktopState.perform`).
+struct DeskRow: Equatable { let title: String; let action: String }
+struct DeskPopup: Equatable { var at: CGPoint; var rows: [DeskRow]; var target: String? }
+struct DeskNote: Identifiable, Equatable { let id = UUID(); let text: String; let at: Date }
+
+/// One line of a tray panel. Only a line with an action can be clicked.
+struct DeskPanelRow {
+    enum Kind { case head, info, button, month }
+    let kind: Kind
+    let text: String
+    let height: CGFloat
+    var action: String?
+}
+
+/// What he has set in the desktop's Settings app. Kept on the phone.
+struct DeskPrefs: Codable, Equatable {
+    var wide = true
+    var cards = true
+    var icons = true
+    var speed = 3.2
+    var pins = ["needs", "calendar", "house", "jarvis", "curate", "practice", "status", "web", "files", "keys", "settings", "r1"]
+    var wallpaper: String?
+
+    static func load() -> DeskPrefs {
+        guard let data = UserDefaults.standard.data(forKey: "desktop.prefs"),
+              let made = try? JSONDecoder().decode(DeskPrefs.self, from: data) else { return DeskPrefs() }
+        return made
+    }
+    func save() {
+        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: "desktop.prefs") }
+    }
+}
+
 /// Sizes the drawing and the pointer both read, so a click lands on what is drawn.
 enum Desk {
     static let bar: CGFloat = 32, title: CGFloat = 36, dock: CGFloat = 60, gap: CGFloat = 10, slot: CGFloat = 56
     static let cell = CGSize(width: 150, height: 118), icon: CGFloat = 96
-    static let menu = ["Left half", "Right half", "Fill the screen", "Minimise", "Close", "Show desktop"]
-    static let menuRow: CGFloat = 38, menuX: CGFloat = 54, menuW: CGFloat = 220
+    static let menuRow: CGFloat = 36, menuW: CGFloat = 240
+    static let mark: CGFloat = 54, menus: [(String, CGFloat)] = [("File", 64), ("View", 64), ("Window", 84)]
+    static let clockW: CGFloat = 200, quickW: CGFloat = 150, tasksW: CGFloat = 44
+    static let panelW: CGFloat = 330
+    static let card = CGSize(width: 240, height: 150), cardStep = CGSize(width: 256, height: 166)
 }
 
 @MainActor @Observable final class DesktopState {
@@ -37,13 +78,25 @@ enum Desk {
     var connected = false
     var size = CGSize(width: 1920, height: 1080)
     var cursor = CGPoint(x: 400, y: 300)
-    var windows: [DeskWindow] = []   // every open window (his ask 12-14: "Build all even the 25")
+    var windows: [DeskWindow] = []
     var launcher = false           // the full-screen list of every app
-    var menu = false               // the Window menu in the top bar
+    var popup: DeskPopup?          // a bar menu or a right-click menu
+    var sheet: DeskSheet?          // all windows, quick settings or notifications
     var typed = ""                 // typed on the phone: filters the launcher
     var viewing: URL?              // the file open in the viewer window
-    var r1Address = UserDefaults.standard.string(forKey: "desktop.r1web") ?? ""   // typed once on the phone, kept on the phone
-    var demo: String?              // picture runs only: pldev://section/desktop/<demo|launcher>
+    var r1Typed = UserDefaults.standard.string(forKey: "desktop.r1web") ?? ""   // typed once on the phone, when the config has none
+    var prefs = DeskPrefs.load()
+    var wall: UIImage?             // his own picture behind the desktop, chosen in Files
+    var notes: [DeskNote] = []
+    var unread = false
+    var online = true
+    var battery: Float = -1
+    var charging = false
+    var settingsFor: String?       // the Settings app is showing this one app's page
+    var typing = false             // the small pad is showing its typing row
+    var padInset: CGFloat = 0      // how much of the desktop's width the small pad covers, so the dock stays clear of it
+    var touchWorks = true          // false once a sent touch was seen not to land: clicks then press buttons instead
+    var demo: String?              // picture runs only: pldev://section/desktop/<name>
     var log: [String] = []
     var padShown = true
     var mice = 0
@@ -52,25 +105,38 @@ enum Desk {
     var appOpen = false            // the PL Desktop app is on the phone's screen: it carries the trackpad itself
     var previewing = false         // PL Desktop open with no display: the desktop drawn on the phone itself, in landscape
 
+    private enum PressMode { case none, furniture, drag(String, Bool), content }
+
     @ObservationIgnored weak var window: UIWindow?
+    @ObservationIgnored weak var focus: UIView?    // the text box last clicked in a PL DEV screen
     @ObservationIgnored private var attached = Set<ObjectIdentifier>()
     @ObservationIgnored private var watcher: Task<Void, Never>?
-    @ObservationIgnored private var previewWindow: DesktopPreviewWindow?
+    @ObservationIgnored private var previewWindow: DesktopWindow?
     @ObservationIgnored private var padWindow: UIWindow?
     @ObservationIgnored private var zTop = 0
     @ObservationIgnored private var pressed = false
     @ObservationIgnored private var travel: CGFloat = 0
-    @ObservationIgnored private var drag: (id: String, resize: Bool)?
+    @ObservationIgnored private var mode = PressMode.none
+    @ObservationIgnored private var landedBefore = 0
+    @ObservationIgnored private var monitor: NWPathMonitor?
+    @ObservationIgnored private var onlineKnown = false
+    @ObservationIgnored private var lowTold = false
+    @ObservationIgnored private var webCount = 1
+
+    /// The R1's web desktop: from the config when it names one, else what was typed on the phone.
+    var r1Address: String {
+        let fromConfig = AppModel.shared.config?.desktop?.r1 ?? ""
+        return fromConfig.isEmpty ? r1Typed : fromConfig
+    }
 
     /// The PL Desktop app with no display connected: a 1280 x 720 desktop scaled to fill the turned phone, in its own
-    /// window. It ignores fingers the way the real display does, so the small trackpad (a second window, bottom right)
-    /// is the only way in.
+    /// window. It ignores fingers the way the real display does, so the small trackpad (a second window) is the only way in.
     func setPreview(_ on: Bool) {
         if !on {
             guard previewing else { return }
             previewWindow?.isHidden = true; previewWindow = nil
             padWindow?.isHidden = true; padWindow = nil
-            previewing = false; connected = false
+            previewing = false; connected = false; typing = false; padInset = 0
             note("preview ended")
             return
         }
@@ -79,7 +145,8 @@ enum Desk {
         let canvas = CGSize(width: 1280, height: 720)
         let screen = scene.coordinateSpace.bounds.size
         let scale = min(screen.width / canvas.width, screen.height / canvas.height)
-        let w = DesktopPreviewWindow(windowScene: scene)
+        let w = DesktopWindow(windowScene: scene)
+        w.passFingers = true
         w.frame = CGRect(origin: .zero, size: canvas)
         w.rootViewController = UIHostingController(rootView: DesktopView())
         w.windowLevel = .normal + 1
@@ -102,21 +169,27 @@ enum Desk {
         Task { await runDemo() }
     }
 
-    /// The pad's window is exactly the pad's size, so the rest of the screen stays the desktop's.
+    /// The pad's window is exactly the pad's size, so the rest of the screen stays the desktop's. While its typing row is
+    /// up it sits at the top, clear of the phone's keyboard.
     func placePad() {
         guard let pad = padWindow, let scene = pad.windowScene else { return }
         let screen = scene.coordinateSpace.bounds.size
         let insets = scene.windows.first?.safeAreaInsets ?? .zero
-        let box = padShown ? CGSize(width: 214, height: 160) : CGSize(width: 140, height: 48)
-        pad.frame = CGRect(x: screen.width - box.width - max(insets.right, 10), y: screen.height - box.height - max(insets.bottom, 10),
-                           width: box.width, height: box.height)
+        let box = !padShown ? CGSize(width: 140, height: 48) : typing ? CGSize(width: 244, height: 262) : CGSize(width: 244, height: 160)
+        let right = max(insets.right, 10)
+        let y = typing && padShown ? max(insets.top, 6) : screen.height - box.height - max(insets.bottom, 10)
+        pad.frame = CGRect(x: screen.width - box.width - right, y: y, width: box.width, height: box.height)
+        let scale = min(screen.width / size.width, screen.height / size.height)
+        let side = (screen.width - size.width * scale) / 2
+        padInset = padShown && !typing ? max(0, (box.width + right - side) / scale + 12) : 0
+        if typing && padShown { pad.makeKey() }
     }
 
     static let builtIn = [DeskApp(id: "web", title: "Browser", symbol: "globe"), DeskApp(id: "files", title: "Files", symbol: "folder"),
+                          DeskApp(id: "keys", title: "Passwords", symbol: "key"), DeskApp(id: "settings", title: "Settings", symbol: "gearshape"),
                           DeskApp(id: "r1", title: "R1 Linux", symbol: "desktopcomputer")]
-    static let pins = ["needs", "calendar", "house", "jarvis", "curate", "practice", "status", "web", "files", "r1"]
 
-    /// Every app the desktop can open: each PL DEV section, then the desktop's own three.
+    /// Every app the desktop can open: each PL DEV section, then the desktop's own.
     var apps: [DeskApp] {
         var list: [DeskApp] = []
         for section in SectionRegistry.all {
@@ -128,14 +201,15 @@ enum Desk {
 
     func app(_ id: String) -> DeskApp? {
         if id == "view" { return DeskApp(id: "view", title: viewing?.lastPathComponent ?? "Viewer", symbol: "doc") }
+        if id.hasPrefix("web:") { return DeskApp(id: id, title: "Browser", symbol: "globe") }
         return apps.first { $0.id == id }
     }
 
-    var pinned: [DeskApp] { Self.pins.compactMap { app($0) } }
+    var pinned: [DeskApp] { prefs.pins.compactMap { app($0) } }
     /// The dock: the pinned apps, then anything else that is open.
     var dockItems: [DeskApp] {
         var list = pinned
-        for w in windows where !Self.pins.contains(w.id) { if let a = app(w.id) { list.append(a) } }
+        for w in windows where !prefs.pins.contains(w.id) { if let a = app(w.id) { list.append(a) } }
         return list
     }
     var launcherApps: [DeskApp] {
@@ -144,27 +218,122 @@ enum Desk {
     }
     var front: DeskWindow? { windows.filter { !$0.hidden }.max { $0.z < $1.z } }
     var area: CGRect { CGRect(x: 0, y: Desk.bar, width: size.width, height: size.height - Desk.bar - Desk.dock - Desk.gap * 2) }
+    var dockRect: CGRect {
+        let w = CGFloat(dockItems.count + 1) * Desk.slot
+        let mid = max(w / 2 + 6, (size.width - padInset) / 2)
+        return CGRect(x: mid - w / 2, y: size.height - Desk.gap - Desk.dock, width: w, height: Desk.dock)
+    }
+    var taskList: [DeskWindow] { windows.sorted { $0.z > $1.z } }
+    var launcherCols: Int { max(3, min(8, Int((size.width - 120) / Desk.cell.width))) }
+    var iconRows: Int { max(1, Int((area.height - 20) / Desk.icon)) }
+    /// The two cards top right: 0 the clock, 1 Needs you.
+    func widgetRect(_ i: Int) -> CGRect {
+        CGRect(x: size.width - 256, y: Desk.bar + 14 + CGFloat(i) * 122, width: 240, height: 110)
+    }
+    func taskRect(_ i: Int) -> CGRect {
+        let cols = max(1, Int((size.width - 104) / Desk.cardStep.width))
+        let shown = min(cols, max(1, windows.count))
+        let x0 = (size.width - CGFloat(shown) * Desk.cardStep.width + 16) / 2
+        return CGRect(x: x0 + CGFloat(i % cols) * Desk.cardStep.width, y: Desk.bar + 90 + CGFloat(i / cols) * Desk.cardStep.height,
+                      width: Desk.card.width, height: Desk.card.height)
+    }
+    func popupRect(_ p: DeskPopup) -> CGRect {
+        let h = CGFloat(p.rows.count) * Desk.menuRow
+        return CGRect(x: min(max(p.at.x, 0), size.width - Desk.menuW), y: max(Desk.bar, min(p.at.y, size.height - h - 4)), width: Desk.menuW, height: h)
+    }
+    func panelRect(_ rows: [DeskPanelRow]) -> CGRect {
+        CGRect(x: size.width - Desk.panelW - 8, y: Desk.bar + 6, width: Desk.panelW, height: rows.reduce(0) { $0 + $1.height })
+    }
+
+    var trayText: String {
+        var text = online ? "Online" : "Offline"
+        if battery >= 0 { text += " · \(Int((battery * 100).rounded()))%" + (charging ? " ⚡" : "") }
+        return text
+    }
+
+    /// What a tray panel holds, top to bottom. The view draws these and a click reads the same list.
+    func panelRows(_ kind: DeskSheet) -> [DeskPanelRow] {
+        if kind == .quick {
+            let power = battery < 0 ? "Battery: not read yet" : "Battery \(Int((battery * 100).rounded()))%" + (charging ? ", charging" : "")
+            var rows = [DeskPanelRow(kind: .head, text: "Quick settings", height: 42),
+                        DeskPanelRow(kind: .info, text: online ? "Connected" : "No connection", height: 26),
+                        DeskPanelRow(kind: .info, text: power, height: 26),
+                        DeskPanelRow(kind: .info, text: "Display \(Int(size.width)) x \(Int(size.height))" + (previewing ? " (preview on the phone)" : ""), height: 26),
+                        DeskPanelRow(kind: .info, text: "Mouse: \(mice) · keyboard: \(keyboard ? "yes" : "no")", height: 26),
+                        DeskPanelRow(kind: .info, text: touchWorks ? "Clicks arrive as touches" : "Clicks press buttons only", height: 30)]
+            for (name, value) in [("Slow", 1.8), ("Normal", 3.2), ("Fast", 5.0)] {
+                rows.append(DeskPanelRow(kind: .button, text: "Pointer: \(name)" + (prefs.speed == value ? "  ●" : ""), height: 38, action: "speed:\(value)"))
+            }
+            rows.append(DeskPanelRow(kind: .button, text: "Show desktop", height: 38, action: "showDesktop"))
+            rows.append(DeskPanelRow(kind: .button, text: "Settings", height: 38, action: "settings"))
+            return rows
+        }
+        var rows = [DeskPanelRow(kind: .head, text: "Notifications", height: 42)]
+        if notes.isEmpty {
+            rows.append(DeskPanelRow(kind: .info, text: "Nothing yet. Connection and battery changes show here.", height: 44))
+        } else {
+            for n in notes.prefix(6) {
+                rows.append(DeskPanelRow(kind: .button, text: n.at.formatted(date: .omitted, time: .shortened) + "  " + n.text, height: 36, action: "quick"))
+            }
+            rows.append(DeskPanelRow(kind: .button, text: "Clear all", height: 36, action: "clear"))
+        }
+        rows.append(DeskPanelRow(kind: .month, text: "", height: 214))
+        rows.append(DeskPanelRow(kind: .button, text: "Open Calendar", height: 40, action: "open:calendar"))
+        return rows
+    }
+
+    private func barMenu(_ name: String) -> [DeskRow] {
+        switch name {
+        case "File":
+            return [DeskRow(title: "New Browser window", action: "newweb"), DeskRow(title: "Close window", action: "close")]
+        case "View":
+            var rows = Self.shapeRows
+            if prefs.wallpaper != nil { rows.append(DeskRow(title: "House background", action: "plain")) }
+            return rows
+        default:
+            var rows = [DeskRow(title: "Minimise", action: "minimise"), DeskRow(title: "All windows", action: "tasks"),
+                        DeskRow(title: "Show desktop", action: "showDesktop"), DeskRow(title: "All apps", action: "launcher")]
+            for w in taskList { rows.append(DeskRow(title: app(w.id)?.title ?? w.id, action: "front:" + w.id)) }
+            return rows
+        }
+    }
+    private static let shapeRows = [DeskRow(title: "Left half", action: "snap:left"), DeskRow(title: "Right half", action: "snap:right"),
+                                    DeskRow(title: "Fill the screen", action: "snap:full"), DeskRow(title: "Top left quarter", action: "snap:tl"),
+                                    DeskRow(title: "Top right quarter", action: "snap:tr"), DeskRow(title: "Bottom left quarter", action: "snap:bl"),
+                                    DeskRow(title: "Bottom right quarter", action: "snap:br")]
 
     // MARK: windows
 
+    private func raise(_ id: String) {
+        zTop += 1
+        if let i = windows.firstIndex(where: { $0.id == id }) { windows[i].z = zTop }
+    }
+
     /// Opens an app in its own window, or brings its window to the front.
     func show(_ id: String) {
-        launcher = false; menu = false
+        launcher = false; popup = nil; sheet = nil
+        if let i = windows.firstIndex(where: { $0.id == id }) { windows[i].hidden = false; raise(id); return }
         zTop += 1
-        if let i = windows.firstIndex(where: { $0.id == id }) { windows[i].z = zTop; windows[i].hidden = false; return }
-        let wide = ["web", "r1", "view", "plworld"].contains(id)
+        let wide = prefs.wide || ["web", "r1", "view", "plworld", "settings"].contains(id) || id.hasPrefix("web:")
         let w = min(wide ? 960 : 480, area.width - 40), h = min(wide ? 600 : 780, area.height - 20)
         let step = CGFloat(windows.count % 6) * 28
         let x = min(max(10, area.midX - w / 2 - 70 + step), area.maxX - w - 10)
         let y = min(area.minY + 10 + step, area.maxY - h)
         windows.append(DeskWindow(id: id, frame: CGRect(x: x, y: y, width: w, height: h), z: zTop))
         note("opened \(app(id)?.title ?? id)")
-        if id == "prog", !windows.contains(where: { $0.id == "r1" }) {   // his ask 12-14: PL Prog opens with the R1 desktop beside it
-            show("r1"); snap("prog", left: true); snap("r1", left: false)
+        if id == "prog", !r1Address.isEmpty, !windows.contains(where: { $0.id == "r1" }) {   // his ask: PL Prog opens with the R1's Linux desktop beside it
+            show("r1"); snap("prog", .left); snap("r1", .right)
         }
     }
 
-    func close(_ id: String) { windows.removeAll { $0.id == id } }
+    func newBrowser() { webCount += 1; show("web:\(webCount)") }
+
+    func close(_ id: String) {
+        windows.removeAll { $0.id == id }
+        if id.hasPrefix("web:") { DeskWeb.extra[id] = nil }
+        if id == "keys" { DeskVault.shared.lock() }
+        if id == "settings" { settingsFor = nil }
+    }
     func minimise(_ id: String) { if let i = windows.firstIndex(where: { $0.id == id }) { windows[i].hidden = true } }
     func showDesktop() { for i in windows.indices { windows[i].hidden = true } }
 
@@ -173,8 +342,17 @@ enum Desk {
         if windows[i].back == nil { windows[i].back = windows[i].frame }
         windows[i].frame = rect
     }
-    func snap(_ id: String, left: Bool) {
-        place(id, CGRect(x: left ? area.minX : area.midX, y: area.minY, width: area.width / 2, height: area.height))
+    func snap(_ id: String, _ to: DeskSnap) {
+        let a = area, w = a.width / 2, h = a.height / 2
+        switch to {
+        case .left: place(id, CGRect(x: a.minX, y: a.minY, width: w, height: a.height))
+        case .right: place(id, CGRect(x: a.midX, y: a.minY, width: w, height: a.height))
+        case .full: place(id, a)
+        case .tl: place(id, CGRect(x: a.minX, y: a.minY, width: w, height: h))
+        case .tr: place(id, CGRect(x: a.midX, y: a.minY, width: w, height: h))
+        case .bl: place(id, CGRect(x: a.minX, y: a.midY, width: w, height: h))
+        case .br: place(id, CGRect(x: a.midX, y: a.midY, width: w, height: h))
+        }
     }
     /// Fills the screen, or puts the window back where it was.
     func fill(_ id: String) {
@@ -186,33 +364,101 @@ enum Desk {
         windows.filter { !$0.hidden && $0.frame.contains(p) }.max { $0.z < $1.z }
     }
 
-    /// The pointer goes down: a title bar starts a move, the bottom right corner a resize.
-    func press() {
-        pressed = true; travel = 0; drag = nil
-        guard !launcher, !menu, cursor.y > Desk.bar, let w = top(at: cursor) else { return }
-        zTop += 1
-        if let i = windows.firstIndex(where: { $0.id == w.id }) { windows[i].z = zTop }
-        let x = cursor.x - w.frame.minX, r = w.frame.maxX - cursor.x
-        if r < 26, w.frame.maxY - cursor.y < 26 { drag = (w.id, true) }
-        else if cursor.y - w.frame.minY < Desk.title, x > 86, r > 72 { drag = (w.id, false) }
+    /// One named action, from a menu row, a panel row or a button on the phone.
+    func perform(_ action: String, target: String? = nil) {
+        let parts = action.split(separator: ":", maxSplits: 1).map(String.init)
+        let value = parts.count > 1 ? parts[1] : ""
+        let id = target ?? front?.id
+        switch parts[0] {
+        case "newweb": newBrowser()
+        case "close": if let id { close(id) }
+        case "minimise": if let id { minimise(id) }
+        case "snap": if let id, let to = DeskSnap(rawValue: value) { if to == .full { fill(id) } else { snap(id, to) } }
+        case "front", "open": show(value)
+        case "tasks": launcher = false; sheet = .tasks
+        case "quick": sheet = .quick
+        case "launcher": sheet = nil; typed = ""; launcher = true
+        case "showDesktop": sheet = nil; showDesktop()
+        case "settings": settingsFor = value.isEmpty ? nil : value; show("settings")
+        case "clear": notes = []
+        case "speed": prefs.speed = Double(value) ?? 3.2; prefs.save()
+        case "plain": setWallpaper(nil)
+        default: break
+        }
     }
 
-    /// The pointer comes up: a press that did not travel is a click; a window dropped on an edge snaps there.
+    func setWallpaper(_ name: String?) {
+        prefs.wallpaper = name; prefs.save()
+        loadWallpaper()
+    }
+    private func loadWallpaper() {
+        guard let name = prefs.wallpaper else { wall = nil; return }
+        wall = UIImage(contentsOfFile: DeskFiles.root.appendingPathComponent(name).path)
+        if wall == nil { note("that picture is gone: house background") }
+    }
+
+    // MARK: the pointer
+
+    /// The pointer goes down: a title bar starts a move, the bottom right corner a resize, and inside a window a touch begins.
+    func press() {
+        pressed = true; travel = 0; mode = .furniture
+        guard popup == nil, sheet == nil, !launcher, cursor.y > Desk.bar, !dockRect.contains(cursor), let w = top(at: cursor) else { return }
+        raise(w.id)
+        let x = cursor.x - w.frame.minX, r = w.frame.maxX - cursor.x
+        if r < 26, w.frame.maxY - cursor.y < 26 { mode = .drag(w.id, true); return }
+        if cursor.y - w.frame.minY < Desk.title {
+            if x > 86, r > 108 { mode = .drag(w.id, false) }
+            return
+        }
+        guard touchWorks, let window else { return }
+        landedBefore = DeskTouch.landed
+        focus = DeskTouch.textInput(at: cursor, in: window)
+        if DeskTouch.send(.down, at: cursor, in: window) { mode = .content }
+    }
+
+    /// The pointer comes up: a press that did not travel is a click; a window dropped on an edge or a corner snaps there.
     func release() {
         guard pressed else { return }
         pressed = false
-        let held = drag
-        drag = nil
-        if travel < 6 { click(); return }
-        guard let held, !held.resize else { return }
-        if cursor.x <= 2 { snap(held.id, left: true) }
-        else if cursor.x >= size.width - 2 { snap(held.id, left: false) }
-        else if cursor.y <= Desk.bar { place(held.id, area) }
+        let was = mode
+        mode = .none
+        switch was {
+        case .content:
+            if let window { DeskTouch.send(.up, at: cursor, in: window) }
+            checkLanded(after: landedBefore, at: cursor, tap: travel < 6)
+        case .drag(let id, let resize):
+            if travel < 6 { click(); return }
+            if resize { return }
+            let high = cursor.y < Desk.bar + 90, low = cursor.y > size.height - 170
+            if cursor.x <= 2 { snap(id, high ? .tl : low ? .bl : .left) }
+            else if cursor.x >= size.width - 2 { snap(id, high ? .tr : low ? .br : .right) }
+            else if cursor.y <= Desk.bar { place(id, area) }
+        default:
+            if travel < 6 { click() }
+        }
+    }
+
+    /// A sent touch that reached the window raises `DeskTouch.landed`. If it did not, this iOS is not taking them: say so
+    /// once, and press buttons through the screen's own list of controls from then on.
+    private func checkLanded(after before: Int, at p: CGPoint, tap: Bool) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(180))
+            guard DeskTouch.landed == before, touchWorks else { return }
+            touchWorks = false
+            note("touches do not land here: pressing buttons instead")
+            if tap { pressButton(at: p) }
+        }
     }
 
     func note(_ line: String) {
         log.insert(line, at: 0)
         if log.count > 10 { log.removeLast() }
+    }
+
+    func addNote(_ text: String) {
+        notes.insert(DeskNote(text: text, at: Date()), at: 0)
+        if notes.count > 20 { notes.removeLast() }
+        if sheet != .notes { unread = true }
     }
 
     func move(dx: CGFloat, dy: CGFloat) {
@@ -221,40 +467,43 @@ enum Desk {
         cursor.y = min(max(cursor.y + dy, 0), size.height)
         guard pressed else { return }
         travel += abs(dx) + abs(dy)
-        guard let drag, let i = windows.firstIndex(where: { $0.id == drag.id }) else { return }
-        let mx = cursor.x - before.x, my = cursor.y - before.y
-        if drag.resize {
-            windows[i].frame.size.width = max(320, windows[i].frame.width + mx)
-            windows[i].frame.size.height = max(240, windows[i].frame.height + my)
-        } else {
-            if let b = windows[i].back {   // a snapped window comes off the edge at its own size, under the pointer
-                windows[i].frame = CGRect(x: cursor.x - b.width / 2, y: windows[i].frame.minY, width: b.width, height: b.height)
+        switch mode {
+        case .content:
+            if let window { DeskTouch.send(.move, at: cursor, in: window) }
+        case .drag(let id, let resize):
+            guard let i = windows.firstIndex(where: { $0.id == id }) else { return }
+            let mx = cursor.x - before.x, my = cursor.y - before.y
+            if resize {
                 windows[i].back = nil
+                windows[i].frame.size.width = max(320, windows[i].frame.width + mx)
+                windows[i].frame.size.height = max(240, windows[i].frame.height + my)
+            } else {
+                if let b = windows[i].back {   // a snapped window comes off the edge at its own size, under the pointer
+                    windows[i].frame = CGRect(x: cursor.x - b.width / 2, y: windows[i].frame.minY, width: b.width, height: b.height)
+                    windows[i].back = nil
+                }
+                windows[i].frame.origin.x += mx
+                windows[i].frame.origin.y = max(Desk.bar, windows[i].frame.origin.y + my)
             }
-            windows[i].frame.origin.x += mx
-            windows[i].frame.origin.y = max(Desk.bar, windows[i].frame.origin.y + my)
+        default: break
         }
     }
 
-    /// A click at the cursor. The desktop's own furniture (bar, dock, launcher, title bars, icons) is found by where it is drawn;
-    /// what is inside a window is pressed through the page (Browser) or the accessibility tree (every PL DEV screen).
+    /// A click at the cursor. The desktop's own furniture (bar, dock, menus, panels, title bars, icons) is found by where it is
+    /// drawn; what is inside a window gets a real touch.
     func click() {
         let p = cursor
-        if menu {
-            menu = false
-            let row = Int((p.y - Desk.bar) / Desk.menuRow)
-            guard p.x >= Desk.menuX, p.x < Desk.menuX + Desk.menuW, p.y >= Desk.bar, row < Desk.menu.count else { return }
-            if row == 5 { showDesktop(); return }
-            guard let id = front?.id else { return }
-            switch row {
-            case 0: snap(id, left: true)
-            case 1: snap(id, left: false)
-            case 2: fill(id)
-            case 3: minimise(id)
-            default: close(id)
+        if let open = popup {
+            popup = nil
+            let rect = popupRect(open)
+            if rect.contains(p) {
+                let row = min(open.rows.count - 1, Int((p.y - rect.minY) / Desk.menuRow))
+                if row >= 0 { perform(open.rows[row].action, target: open.target) }
             }
             return
         }
+        if p.y < Desk.bar { barClick(p); return }
+        if let kind = sheet { sheetClick(kind, p); return }
         if launcher {
             let list = launcherApps
             let cols = launcherCols
@@ -264,97 +513,136 @@ enum Desk {
             if col >= 0, col < cols, row >= 0, row * cols + col < list.count { show(list[row * cols + col].id) }
             return
         }
-        if p.y < Desk.bar {
-            if p.x < Desk.menuX { launcher = true } else if p.x < Desk.menuX + 90 { menu = true }
-            return
-        }
-        let dockTop = size.height - Desk.gap - Desk.dock
-        if p.y >= dockTop {
+        let dock = dockRect
+        if dock.contains(p) {
             let items = dockItems
-            let x0 = (size.width - CGFloat(items.count + 1) * Desk.slot) / 2
-            let i = Int(floor((p.x - x0) / Desk.slot))
-            if i == 0 { launcher = true } else if i > 0, i <= items.count {
+            let i = Int(floor((p.x - dock.minX) / Desk.slot))
+            if i == 0 { typed = ""; launcher = true } else if i > 0, i <= items.count {
                 let id = items[i - 1].id
                 if front?.id == id { minimise(id) } else { show(id) }   // the front app's own button puts it away
             }
             return
         }
         if let w = top(at: p) {
-            zTop += 1
-            if let i = windows.firstIndex(where: { $0.id == w.id }) { windows[i].z = zTop }
+            raise(w.id)
             if p.y - w.frame.minY < Desk.title {
                 let x = p.x - w.frame.minX, r = w.frame.maxX - p.x
                 if x < 34 { close(w.id) } else if x < 60 { minimise(w.id) } else if x < 86 { fill(w.id) }
-                else if r < 36 { snap(w.id, left: false) } else if r < 72 { snap(w.id, left: true) }
+                else if r < 36 { snap(w.id, .right) } else if r < 72 { snap(w.id, .left) }
+                else if r < 108 { perform("settings:" + w.id) }
                 return
             }
-            guard let window else { note("click: no display window"); return }
-            note("click \(Int(p.x)),\(Int(p.y)) in \(w.id): \(contentClick(in: window))")
+            tapContent(at: p)
             return
         }
-        if widgetRect(1).contains(p) { show("needs"); return }
+        if prefs.cards, widgetRect(1).contains(p) { show("needs"); return }
+        if prefs.cards, widgetRect(0).contains(p) { sheet = .notes; unread = false; return }
+        guard prefs.icons else { return }
         let rows = iconRows
         let col = Int(floor((p.x - 16) / Desk.icon)), row = Int(floor((p.y - Desk.bar - 14) / Desk.icon))
         if col >= 0, row >= 0, row < rows, col * rows + row < pinned.count { show(pinned[col * rows + row].id) }
     }
 
-    var launcherCols: Int { max(3, min(8, Int((size.width - 120) / Desk.cell.width))) }
-    var iconRows: Int { max(1, Int((area.height - 20) / Desk.icon)) }
-    /// The two cards top right: 0 the clock, 1 Needs you.
-    func widgetRect(_ i: Int) -> CGRect {
-        CGRect(x: size.width - 256, y: Desk.bar + 14 + CGFloat(i) * 122, width: 240, height: 110)
+    private func barClick(_ p: CGPoint) {
+        let was = sheet, listing = launcher
+        sheet = nil; launcher = false
+        if p.x < Desk.mark { typed = ""; launcher = !listing; return }
+        var x = Desk.mark
+        for (name, width) in Desk.menus {
+            if p.x < x + width { popup = DeskPopup(at: CGPoint(x: x, y: Desk.bar), rows: barMenu(name), target: nil); return }
+            x += width
+        }
+        if p.x >= size.width - Desk.clockW { sheet = was == .notes ? nil : .notes; unread = false }
+        else if p.x >= size.width - Desk.clockW - Desk.quickW { sheet = was == .quick ? nil : .quick }
+        else if p.x >= size.width - Desk.clockW - Desk.quickW - Desk.tasksW { sheet = was == .tasks ? nil : .tasks }
     }
 
-    private func contentClick(in window: UIWindow) -> String {
-        let hit = window.hitTest(cursor, with: nil)
+    private func sheetClick(_ kind: DeskSheet, _ p: CGPoint) {
+        if kind == .tasks {
+            for (i, w) in taskList.enumerated() {
+                let r = taskRect(i)
+                guard r.contains(p) else { continue }
+                if p.x > r.maxX - 40, p.y < r.minY + 34 { close(w.id); if windows.isEmpty { sheet = nil } } else { sheet = nil; show(w.id) }
+                return
+            }
+            sheet = nil
+            return
+        }
+        let rows = panelRows(kind), rect = panelRect(rows)
+        guard rect.contains(p) else { sheet = nil; return }
+        var y = rect.minY
+        for row in rows {
+            if p.y < y + row.height {
+                if row.kind == .head { if p.x > rect.maxX - 48 { sheet = nil } }
+                else if let action = row.action { if action.hasPrefix("open") { sheet = nil }; perform(action) }
+                return
+            }
+            y += row.height
+        }
+    }
+
+    /// The right button, or Right click on the phone: the window's own actions, or the desktop's.
+    func context() {
+        let p = cursor
+        sheet = nil; launcher = false
+        if p.y > Desk.bar, let w = top(at: p) {
+            raise(w.id)
+            let rows = Array(Self.shapeRows.prefix(3)) + [DeskRow(title: "Minimise", action: "minimise"), DeskRow(title: "Close", action: "close"),
+                                                          DeskRow(title: "This app's settings", action: "settings:" + w.id)]
+            popup = DeskPopup(at: p, rows: rows, target: w.id)
+        } else {
+            popup = DeskPopup(at: p, rows: [DeskRow(title: "All apps", action: "launcher"), DeskRow(title: "All windows", action: "tasks"),
+                                            DeskRow(title: "New Browser window", action: "newweb"), DeskRow(title: "Files", action: "open:files"),
+                                            DeskRow(title: "Settings", action: "settings")], target: nil)
+        }
+    }
+
+    /// Escape: shuts whatever is open over the desktop, top first. In the Linux desktop it is the Esc key.
+    func escape() {
+        if popup != nil { popup = nil } else if sheet != nil { sheet = nil } else if launcher { launcher = false; typed = "" }
+        else if front?.id == "r1" { DeskWeb.r1.linuxKey(0xFF1B) }
+    }
+
+    // MARK: inside a window
+
+    /// A tap inside a window: a real touch down and up at the point. If touches do not land on this iOS, the control there is pressed instead.
+    private func tapContent(at p: CGPoint) {
+        guard let window else { note("click: no display window"); return }
+        focus = DeskTouch.textInput(at: p, in: window)
+        let before = DeskTouch.landed
+        guard touchWorks, DeskTouch.send(.down, at: p, in: window) else { pressButton(at: p); return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            if let window = self.window { DeskTouch.send(.up, at: p, in: window) }
+            checkLanded(after: before, at: p, tap: true)
+        }
+    }
+
+    /// The older way in: press the control under the point through the page (a web view) or the screen's own list of controls.
+    private func pressButton(at p: CGPoint) {
+        guard let window else { return }
+        let hit = window.hitTest(p, with: nil)
         var view = hit
         while let v = view {
             if let web = v as? WKWebView {
-                let q = web.convert(cursor, from: window)
-                web.evaluateJavaScript(DeskWeb.tapScript(q), completionHandler: nil)
-                return "page"
+                web.evaluateJavaScript(DeskWeb.tapScript(web.convert(p, from: window)), completionHandler: nil)
+                note("click \(Int(p.x)),\(Int(p.y)): page")
+                return
             }
             view = v.superview
         }
         var found = 0
-        let point = window.convert(cursor, to: nil)
+        let point = window.convert(p, to: nil)
         view = hit
         while let v = view {   // first only inside this window's own screen, so a click never lands on a window behind it
             if v.next is UINavigationController {
-                if Self.activate(in: v, at: point, depth: 0, found: &found) { return "pressed · \(found) readable items" }
+                if Self.activate(in: v, at: point, depth: 0, found: &found) { note("click \(Int(p.x)),\(Int(p.y)): pressed · \(found) readable items"); return }
                 break
             }
             view = v.superview
         }
         let acted = Self.activate(in: window, at: point, depth: 0, found: &found)
-        return "\(acted ? "pressed" : "no answer") · \(found) readable items"
-    }
-
-    /// Picture runs only: opens a set of windows and clicks once, and writes what the click did to the log the run keeps.
-    func runDemo() async {
-        guard ProcessInfo.processInfo.arguments.contains("-simLink") else { return }
-        for _ in 0..<30 where demo == nil { try? await Task.sleep(for: .milliseconds(100)) }   // the link can arrive after the preview is up (run 49278540390)
-        guard let demo else { return }
-        self.demo = nil
-        if demo == "launcher" { launcher = true; NSLog("route: desktop launcher shown, %ld apps", apps.count); return }
-        show("web"); show("files"); show("status")   // Status last, so it is in front where the clicks land
-        snap("status", left: true)
-        try? await Task.sleep(for: .seconds(5))
-        // run 49291709127: 73 readable items, but the points clicked in Status were plain rows. A file row in Files is a real
-        // button with a visible result (the viewer window opens), so walk down that window until something is pressed.
-        show("files")
-        var tried: [String] = []
-        if let w = windows.first(where: { $0.id == "files" }) {
-            for dy in stride(from: CGFloat(90), through: 260, by: 14) {
-                cursor = CGPoint(x: w.frame.minX + 120, y: w.frame.minY + dy)
-                click()
-                let line = log.first ?? ""
-                tried.append("\(Int(dy)):\(line.contains("pressed") ? "pressed" : "no")")
-                if line.contains("pressed") { break }
-            }
-        }
-        note("files rows " + tried.joined(separator: " "))
-        NSLog("route: desktop windows %ld, size %ld x %ld", windows.count, Int(size.width), Int(size.height))
+        note("click \(Int(p.x)),\(Int(p.y)): \(acted ? "pressed" : "no answer") · \(found) readable items")
     }
 
     /// Walks the accessibility tree for the deepest element under the point and presses it.
@@ -387,9 +675,94 @@ enum Desk {
         }
     }
 
-    /// SwiftUI only lists what is on a screen (buttons, rows) once the system says something wants to read it; without that a
-    /// click inside a window finds nothing to press (run 49263617518: "0 readable items"). This is the switch the system's own
-    /// screen tests turn on. It is not a public call: if a later iOS drops it, this does nothing and clicks find nothing again.
+    // MARK: words from the phone
+
+    private var frontWeb: DeskWeb? {
+        guard let id = front?.id, id == "web" || id.hasPrefix("web:") else { return nil }
+        return DeskWeb.of(id)
+    }
+
+    /// Words typed on the phone go where the pointer last worked: the app list, the Linux desktop, a web page, Passwords, or a text box.
+    @discardableResult func typeText(_ text: String) -> String? {
+        guard !text.isEmpty else { return nil }
+        if launcher { typed += text; return nil }
+        if front?.id == "r1" { DeskWeb.r1.linuxType(text); return nil }
+        if let web = frontWeb { web.insert(text); return nil }
+        if front?.id == "keys", DeskVault.shared.open { DeskVault.shared.insert(text); return nil }
+        if let focus, DeskTouch.type(text, into: focus) { return nil }
+        return "Click a text box on the desktop first, then tap Type."
+    }
+
+    func enterKey() {
+        if launcher { if let first = launcherApps.first { typed = ""; show(first.id) }; return }
+        if front?.id == "r1" { DeskWeb.r1.linuxKey(0xFF0D, submit: true) }
+        else if let web = frontWeb { web.enter() }
+        else if front?.id == "keys", DeskVault.shared.open { DeskVault.shared.add() }
+        else if let focus { DeskTouch.submit(focus) }
+    }
+
+    func deleteKey() {
+        if launcher { typed = String(typed.dropLast()); return }
+        if front?.id == "r1" { DeskWeb.r1.linuxKey(0xFF08) }
+        else if let web = frontWeb { web.backspace() }
+        else if front?.id == "keys", DeskVault.shared.open { DeskVault.shared.backspace() }
+        else if let focus { DeskTouch.delete(from: focus) }
+    }
+
+    /// An address or a search, from the phone: opens in the Browser window in front, or in Browser.
+    func go(_ text: String) {
+        if launcher { if let first = launcherApps.first { typed = ""; show(first.id) }; return }
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        if let web = frontWeb { web.go(text); return }
+        show("web")
+        DeskWeb.browser.go(text)
+    }
+
+    // MARK: picture runs
+
+    /// Picture runs only: sets the desktop up for one picture and writes what happened to the log the run keeps.
+    func runDemo() async {
+        guard ProcessInfo.processInfo.arguments.contains("-simLink") else { return }
+        for _ in 0..<30 where demo == nil { try? await Task.sleep(for: .milliseconds(100)) }   // the link can arrive after the preview is up (run 49278540390)
+        guard let demo else { return }
+        self.demo = nil
+        switch demo {
+        case "launcher": launcher = true
+        case "tasks": show("status"); show("files"); show("web"); sheet = .tasks
+        case "quick": show("status"); sheet = .quick
+        case "notes": addNote("Connection is back."); sheet = .notes; unread = false
+        case "settings": show("settings")
+        case "keys": show("keys")
+        case "menu": show("status"); popup = DeskPopup(at: CGPoint(x: Desk.mark + 64, y: Desk.bar), rows: barMenu("View"), target: nil)
+        case "quarters": show("status"); snap("status", .tl); show("files"); snap("files", .bl); show("web"); snap("web", .right)
+        default: await touchDemo()
+        }
+        NSLog("route: desktop %@, windows %ld, size %ld x %ld, touches %@", demo, windows.count, Int(size.width), Int(size.height), touchWorks ? "land" : "do not land")
+    }
+
+    /// Walks down the Files window clicking until a file opens in the viewer: proof that a click inside a window does something.
+    private func touchDemo() async {
+        show("web"); show("status"); show("files")
+        try? await Task.sleep(for: .seconds(5))
+        var tried: [String] = []
+        if let w = windows.first(where: { $0.id == "files" }) {
+            for dy in stride(from: CGFloat(90), through: 260, by: 14) {
+                cursor = CGPoint(x: w.frame.minX + 120, y: w.frame.minY + dy)
+                click()
+                try? await Task.sleep(for: .milliseconds(800))
+                let opened = windows.contains { $0.id == "view" }
+                tried.append("\(Int(dy)):\(opened ? "opened" : "no")")
+                if opened { break }
+            }
+        }
+        note("files rows " + tried.joined(separator: " ") + (touchWorks ? " · real touches" : " · buttons only"))
+    }
+
+    // MARK: devices and status
+
+    /// SwiftUI only lists what is on a screen (buttons, rows) once the system says something wants to read it; without that the
+    /// button-pressing fallback finds nothing (run 49263617518: "0 readable items"). This is the switch the system's own
+    /// screen tests turn on. It is not a public call: if a later iOS drops it, this does nothing.
     static func wakeReadableItems() {
         typealias Switch = @convention(c) (Int32) -> Void
         guard let lib = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), let sym = dlsym(lib, "_AXSSetAutomationEnabled") else {
@@ -399,9 +772,12 @@ enum Desk {
         unsafeBitCast(sym, to: Switch.self)(1)
     }
 
-    /// Looks for a mouse and a keyboard every 2 seconds while the desktop is up.
+    /// Looks for a mouse and a keyboard every 2 seconds while the desktop is up, and starts the tray's readings.
     func watchDevices() {
         Self.wakeReadableItems()
+        if !DeskTouch.ready { touchWorks = false; note("touch sending is not on this iOS: pressing buttons instead") }
+        loadWallpaper()
+        startStatus()
         guard watcher == nil else { return }
         watcher = Task { [weak self] in
             while let self, self.connected {
@@ -410,6 +786,39 @@ enum Desk {
             }
             self?.watcher = nil
         }
+    }
+
+    private func startStatus() {
+        guard monitor == nil else { return }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        readBattery()
+        for name in [UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                Task { @MainActor in DesktopState.shared.readBattery() }
+            }
+        }
+        let made = NWPathMonitor()
+        made.pathUpdateHandler = { path in
+            let ok = path.status == .satisfied
+            Task { @MainActor in DesktopState.shared.setOnline(ok) }
+        }
+        made.start(queue: DispatchQueue(label: "desktop.path"))
+        monitor = made
+    }
+
+    private func readBattery() {
+        let device = UIDevice.current
+        battery = device.batteryLevel
+        charging = device.batteryState == .charging || device.batteryState == .full
+        let low = battery >= 0 && battery <= 0.2 && !charging
+        if low && !lowTold { addNote("Battery is at \(Int((battery * 100).rounded()))%.") }
+        lowTold = low
+    }
+
+    private func setOnline(_ ok: Bool) {
+        if onlineKnown, ok != online { addNote(ok ? "Connection is back." : "Connection lost.") }
+        onlineKnown = true
+        online = ok
     }
 
     private func readDevices() {
@@ -430,6 +839,9 @@ enum Desk {
             input.leftButton.pressedChangedHandler = { _, _, pressed in
                 Task { @MainActor in if pressed { DesktopState.shared.press() } else { DesktopState.shared.release() } }
             }
+            input.rightButton?.pressedChangedHandler = { _, _, pressed in
+                Task { @MainActor in if pressed { DesktopState.shared.context() } }
+            }
             input.scroll.valueChangedHandler = { _, _, y in
                 Task { @MainActor in DesktopState.shared.scroll(dy: CGFloat(-y) * 14) }
             }
@@ -437,10 +849,19 @@ enum Desk {
     }
 }
 
-/// The preview's window: real fingers pass through it (an event is present), our own pointer probe does not.
-final class DesktopPreviewWindow: UIWindow {
+/// The desktop's window, on the display or as the phone preview. It counts the touch events it is given, which is how the
+/// desktop knows its own sent touches land. As the preview, a real finger passes through it; only our own touch is let in.
+final class DesktopWindow: UIWindow {
+    var passFingers = false
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        event == nil ? super.hitTest(point, with: nil) : nil
+        if passFingers, event != nil, Date() > DeskTouch.expectUntil { return nil }
+        return super.hitTest(point, with: event)
+    }
+
+    override func sendEvent(_ event: UIEvent) {
+        if event.type == .touches { DeskTouch.landed += 1 }
+        super.sendEvent(event)
     }
 }
 
@@ -450,7 +871,7 @@ final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
-        let window = UIWindow(windowScene: windowScene)
+        let window = DesktopWindow(windowScene: windowScene)
         window.rootViewController = UIHostingController(rootView: DesktopView())
         window.isHidden = false   // shown, never key: the phone's window keeps the keyboard
         self.window = window
@@ -461,6 +882,7 @@ final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
         state.cursor = CGPoint(x: state.size.width / 2, y: state.size.height / 2)
         state.connected = true
         state.padShown = true
+        state.touchWorks = true   // a new display: find out again whether touches land on it
         state.note("display connected \(Int(state.size.width)) x \(Int(state.size.height))")
         state.watchDevices()
     }
@@ -491,17 +913,73 @@ struct DesktopAccessory: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
-/// What the display shows (his asks 12-13 and 12-14, after ExpanseOS and Samsung DeX): the ground with icons and two cards,
-/// every open app in its own window, a top bar, a dock, the full-screen app list, the pointer. Nothing here takes a touch:
-/// `DesktopState.click` reads the same sizes this view draws with.
+/// The pointer, in its own view so moving it redraws nothing else.
+private struct DeskCursor: View {
+    var body: some View {
+        let p = DesktopState.shared.cursor
+        Image(systemName: "cursorarrow")
+            .font(.system(size: 24, weight: .semibold))
+            .foregroundStyle(.white)
+            .shadow(color: .black, radius: 2)
+            .position(x: p.x + 8, y: p.y + 11)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The month in the notifications panel, today marked.
+private struct DeskMonth: View {
+    var body: some View {
+        let calendar = Calendar.current, now = Date()
+        let first = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        let lead = calendar.component(.weekday, from: first) - 1
+        let days = calendar.range(of: .day, in: .month, for: now)?.count ?? 30
+        let today = calendar.component(.day, from: now)
+        VStack(spacing: 2) {
+            Text(now, format: .dateTime.month(.wide).year()).font(.system(size: 14, weight: .semibold)).frame(height: 28)
+            HStack(spacing: 0) {
+                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, name in
+                    Text(name).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 20)
+            ForEach(0..<6, id: \.self) { week in
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { column in
+                        dayCell(week * 7 + column - lead + 1, days: days, today: today)
+                    }
+                }
+                .frame(height: 24)
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    @ViewBuilder private func dayCell(_ day: Int, days: Int, today: Int) -> some View {
+        if day >= 1, day <= days {
+            Text("\(day)")
+                .font(.system(size: 12, weight: day == today ? .bold : .regular))
+                .foregroundStyle(day == today ? Color.black : Color.primary)
+                .frame(width: 26, height: 22)
+                .background(day == today ? PLTone.accent : Color.clear, in: Capsule())
+                .frame(maxWidth: .infinity)
+        } else {
+            Color.clear.frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// What the display shows: the ground with icons and two cards, every open app in its own window, a top bar with menus and a
+/// tray, a dock, the app list, the panels, the pointer. The desktop's own furniture takes no touch: `DesktopState.click` reads
+/// the same sizes this view draws with.
 struct DesktopView: View {
     private var state: DesktopState { DesktopState.shared }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Backdrop().ignoresSafeArea()
-            icons
-            cards
+            ground
+            if state.prefs.icons { icons }
+            if state.prefs.cards { cards }
             ZStack(alignment: .topLeading) {
                 ForEach(state.windows.filter { !$0.hidden }) { w in
                     windowView(w).zIndex(Double(w.z))
@@ -510,17 +988,22 @@ struct DesktopView: View {
             .frame(width: state.size.width, height: state.size.height)
             bar
             dock
-            if state.menu { menu }
             if state.launcher { launcher }
-            Image(systemName: "cursorarrow")
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(.white)
-                .shadow(color: .black, radius: 2)
-                .position(x: state.cursor.x + 8, y: state.cursor.y + 11)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            if let kind = state.sheet { sheetView(kind) }
+            if let open = state.popup { popupView(open) }
+            DeskCursor()
         }
         .ignoresSafeArea()
+    }
+
+    @ViewBuilder private var ground: some View {
+        if let picture = state.wall {
+            Image(uiImage: picture).resizable().scaledToFill()
+                .frame(width: state.size.width, height: state.size.height).clipped()
+                .ignoresSafeArea().accessibilityHidden(true)
+        } else {
+            Backdrop().ignoresSafeArea()
+        }
     }
 
     private func mark(_ app: DeskApp, size: CGFloat) -> some View {
@@ -533,35 +1016,111 @@ struct DesktopView: View {
 
     private var bar: some View {
         HStack(spacing: 0) {
-            Text("PL").font(.system(size: 15, weight: .bold)).foregroundStyle(PLTone.accent).frame(width: Desk.menuX)
-            Text("Window").font(.system(size: 14)).frame(width: 90)
-            Text(state.front.flatMap { state.app($0.id)?.title } ?? "PL Desktop").font(.system(size: 14, weight: .semibold)).padding(.leading, 8)
-            Spacer()
-            Text(state.log.first ?? "").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 420, alignment: .trailing)
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(context.date, format: .dateTime.weekday().month().day().hour().minute()).font(.system(size: 14).monospacedDigit())
+            Text("PL").font(.system(size: 15, weight: .bold)).foregroundStyle(PLTone.accent).frame(width: Desk.mark)
+            ForEach(Desk.menus, id: \.0) { item in
+                Text(item.0).font(.system(size: 14)).frame(width: item.1)
             }
-            .padding(.horizontal, 14)
+            Text(state.front.flatMap { state.app($0.id)?.title } ?? "PL Desktop").font(.system(size: 14, weight: .semibold)).padding(.leading, 8)
+            Spacer(minLength: 8)
+            Text(state.log.first ?? "").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 360, alignment: .trailing)
+            Image(systemName: "square.on.square").font(.system(size: 13)).frame(width: Desk.tasksW)
+            Text(state.trayText).font(.system(size: 13).monospacedDigit()).lineLimit(1).frame(width: Desk.quickW)
+            HStack(spacing: 6) {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    Text(context.date, format: .dateTime.weekday().month().day().hour().minute()).font(.system(size: 13).monospacedDigit()).lineLimit(1)
+                }
+                if state.unread { Circle().fill(PLTone.accent).frame(width: 7, height: 7) }
+            }
+            .frame(width: Desk.clockW)
         }
         .frame(width: state.size.width, height: Desk.bar)
         .background(.ultraThinMaterial)
         .position(x: state.size.width / 2, y: Desk.bar / 2)
     }
 
-    private var menu: some View {
-        VStack(spacing: 0) {
-            ForEach(Desk.menu, id: \.self) { row in
-                Text(row).font(.system(size: 15)).padding(.leading, 14)
+    private func popupView(_ open: DeskPopup) -> some View {
+        let rect = state.popupRect(open)
+        return VStack(spacing: 0) {
+            ForEach(Array(open.rows.enumerated()), id: \.offset) { _, row in
+                Text(row.title).font(.system(size: 14)).lineLimit(1).padding(.horizontal, 14)
                     .frame(width: Desk.menuW, height: Desk.menuRow, alignment: .leading)
             }
         }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .position(x: Desk.menuX + Desk.menuW / 2, y: Desk.bar + Desk.menuRow * CGFloat(Desk.menu.count) / 2)
+        .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
+        .position(x: rect.midX, y: rect.midY)
+    }
+
+    @ViewBuilder private func sheetView(_ kind: DeskSheet) -> some View {
+        if kind == .tasks { tasks } else { panel(kind) }
+    }
+
+    private var tasks: some View {
+        let list = state.taskList
+        return ZStack(alignment: .topLeading) {
+            Rectangle().fill(.ultraThickMaterial).padding(.top, Desk.bar)
+            Text(list.isEmpty ? "No windows are open. Click anywhere to go back." : "All windows · click one to bring it forward · click anywhere else to go back")
+                .font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                .position(x: state.size.width / 2, y: Desk.bar + 50)
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, w in
+                taskCard(w, state.taskRect(i))
+            }
+        }
+        .frame(width: state.size.width, height: state.size.height)
+    }
+
+    private func taskCard(_ w: DeskWindow, _ rect: CGRect) -> some View {
+        let item = state.app(w.id) ?? DeskApp(id: w.id, title: w.id, symbol: "macwindow")
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text(item.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).padding(.leading, 12)
+                Spacer(minLength: 4)
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 40, height: 34)
+            }
+            .frame(height: 34)
+            mark(item, size: 58).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text(w.hidden ? "Minimised" : " ").font(.system(size: 11)).foregroundStyle(.secondary).padding(.bottom, 8)
+        }
+        .frame(width: rect.width, height: rect.height)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .position(x: rect.midX, y: rect.midY)
+    }
+
+    private func panel(_ kind: DeskSheet) -> some View {
+        let rows = state.panelRows(kind), rect = state.panelRect(rows)
+        return VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                panelRow(row).frame(width: rect.width, height: row.height)
+            }
+        }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.45), radius: 20, y: 8)
+        .position(x: rect.midX, y: rect.midY)
+    }
+
+    @ViewBuilder private func panelRow(_ row: DeskPanelRow) -> some View {
+        switch row.kind {
+        case .head:
+            HStack(spacing: 0) {
+                Text(row.text).font(.system(size: 16, weight: .semibold)).padding(.leading, 14)
+                Spacer()
+                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).frame(width: 48, height: 42)
+            }
+        case .info:
+            Text(row.text).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
+                .padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
+        case .button:
+            Text(row.text).font(.system(size: 14)).lineLimit(1).padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(.horizontal, 10).padding(.vertical, 3)
+        case .month:
+            DeskMonth()
+        }
     }
 
     private var dock: some View {
-        let items = state.dockItems
-        let width = CGFloat(items.count + 1) * Desk.slot
+        let items = state.dockItems, rect = state.dockRect
         return HStack(spacing: 0) {
             Image(systemName: "square.grid.3x3.fill").font(.system(size: 22)).frame(width: Desk.slot, height: Desk.dock)
             ForEach(items) { item in
@@ -572,9 +1131,9 @@ struct DesktopView: View {
                 .frame(width: Desk.slot, height: Desk.dock)
             }
         }
-        .frame(width: width, height: Desk.dock)
+        .frame(width: rect.width, height: rect.height)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .position(x: state.size.width / 2, y: state.size.height - Desk.gap - Desk.dock / 2)
+        .position(x: rect.midX, y: rect.midY)
     }
 
     private var icons: some View {
@@ -621,8 +1180,8 @@ struct DesktopView: View {
         let cols = state.launcherCols
         let x0 = (state.size.width - CGFloat(cols) * Desk.cell.width) / 2, y0 = Desk.bar + 110
         return ZStack(alignment: .topLeading) {
-            Rectangle().fill(.ultraThickMaterial)
-            Text(state.typed.isEmpty ? "All apps · click one to open · click anywhere else to close" : "Showing: \(state.typed)")
+            Rectangle().fill(.ultraThickMaterial).padding(.top, Desk.bar)
+            Text(state.typed.isEmpty ? "All apps · click one to open · click anywhere else to close · type on your phone to search" : "Showing: \(state.typed)")
                 .font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
                 .position(x: state.size.width / 2, y: Desk.bar + 60)
             if list.isEmpty {
@@ -653,12 +1212,13 @@ struct DesktopView: View {
                 Spacer(minLength: 4)
                 Text(state.app(w.id)?.title ?? w.id).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
+                Image(systemName: "gearshape").frame(width: 36)
                 Image(systemName: "rectangle.lefthalf.filled").frame(width: 36)
                 Image(systemName: "rectangle.righthalf.filled").frame(width: 36)
             }
             .frame(height: Desk.title)
             .background(.thinMaterial)
-            content(w.id)
+            DeskContent(id: w.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(HouseGround())
         }
@@ -670,39 +1230,107 @@ struct DesktopView: View {
         .shadow(color: .black.opacity(0.45), radius: whole ? 0 : 24, y: 10)
         .position(x: w.frame.midX, y: w.frame.midY)
     }
+}
 
-    @ViewBuilder private func content(_ id: String) -> some View {
-        switch id {
-        case "web": DeskBrowser()
-        case "files": DeskFiles()
-        case "r1": DeskR1()
-        case "view": DeskWebView(web: DeskWeb.viewer.view)
-        default:
-            if let section = SectionRegistry.section(id) {
-                if let missing = AppModel.shared.sections.first(where: { $0.id == id })?.readiness.plDetail {
-                    Text(missing).font(.system(size: 15)).multilineTextAlignment(.center).padding(24)
-                } else {
-                    NavigationStack { section.makeRoot(model: AppModel.shared) }
-                }
+/// What is inside one window: a PL DEV section's own screen, or one of the desktop's apps.
+private struct DeskContent: View {
+    let id: String
+
+    var body: some View {
+        if id == "web" || id.hasPrefix("web:") {
+            DeskBrowser(id: id)
+        } else if id == "files" {
+            DeskFiles()
+        } else if id == "r1" {
+            DeskR1()
+        } else if id == "view" {
+            DeskWebView(web: DeskWeb.viewer.view)
+        } else if id == "keys" {
+            DeskKeys()
+        } else if id == "settings" {
+            DeskSettings()
+        } else if let section = SectionRegistry.section(id) {
+            if let missing = AppModel.shared.sections.first(where: { $0.id == id })?.readiness.plDetail {
+                Text(missing).font(.system(size: 15)).multilineTextAlignment(.center).padding(24)
             } else {
-                Text("This build does not have that app.").padding(24)
+                NavigationStack { section.makeRoot(model: AppModel.shared) }
             }
+        } else {
+            Text("This build does not have that app.").padding(24)
         }
     }
 }
 
-/// The phone's side: a small trackpad, a scroll strip, and the controls. Tap the trackpad to click.
-/// `compact` is the preview's pad (its own small window, bottom right); the other sits at the bottom of the phone while a
-/// real display is connected and carries the readout.
-struct DesktopPad: View {
-    var compact = false
+/// The trackpad surface: drag to move the pointer, tap to click, tap then touch again and drag to hold the button down.
+struct DeskTrack: View {
+    var radius: CGFloat = 12
+    var hint = false
     private var state: DesktopState { DesktopState.shared }
     @State private var last = CGSize.zero
     @State private var travelled: CGFloat = 0
-    @State private var lastScroll: CGFloat = 0
     @State private var touching = false
     @State private var holding = false
     @State private var lastTap = Date.distantPast
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(.white.opacity(0.12))
+            .overlay {
+                if hint {
+                    Text("Drag to move · tap to click\nTap, then touch again and drag to pull or draw")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        if !touching {   // a second touch straight after a tap holds the button down
+                            touching = true
+                            if Date().timeIntervalSince(lastTap) < 0.4 { holding = true; state.press() }
+                        }
+                        let dx = g.translation.width - last.width, dy = g.translation.height - last.height
+                        last = g.translation
+                        travelled += abs(dx) + abs(dy)
+                        state.move(dx: dx * state.prefs.speed, dy: dy * state.prefs.speed)
+                    }
+                    .onEnded { _ in
+                        if holding { state.release() } else if travelled < 6 { state.click(); lastTap = Date() }
+                        touching = false; holding = false
+                        last = .zero; travelled = 0
+                    }
+            )
+            .accessibilityLabel("Trackpad. Drag to move the pointer, tap to click.")
+    }
+}
+
+struct DeskScrollStrip: View {
+    var radius: CGFloat = 12
+    @State private var lastScroll: CGFloat = 0
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(.white.opacity(0.12))
+            .overlay { Image(systemName: "arrow.up.and.down").font(.caption).foregroundStyle(.secondary) }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        DesktopState.shared.scroll(dy: -(g.translation.height - lastScroll) * 3)
+                        lastScroll = g.translation.height
+                    }
+                    .onEnded { _ in lastScroll = 0 }
+            )
+            .accessibilityLabel("Scroll strip")
+    }
+}
+
+/// The phone's side: a small trackpad, a scroll strip, and the controls.
+/// `compact` is the preview's pad (its own small window); the other sits at the bottom of the phone while a real display is
+/// connected and PL Desktop is not the screen in front.
+struct DesktopPad: View {
+    var compact = false
+    private var state: DesktopState { DesktopState.shared }
 
     var body: some View {
         if compact {
@@ -721,15 +1349,22 @@ struct DesktopPad: View {
 
     private var pad: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if compact && state.typing { DesktopTypeRow(compact: true) }
             HStack(spacing: 0) {
                 Menu {
                     ForEach(state.apps) { m in
                         Button(m.title) { state.show(m.id) }
                     }
                 } label: { Image(systemName: "macwindow").frame(width: 44, height: 44) }
-                .accessibilityLabel("Open an app in the window")
-                Spacer()
-                Button { state.padShown = false; state.placePad() } label: { Image(systemName: "chevron.down").frame(width: 44, height: 44) }
+                .accessibilityLabel("Open an app in a window")
+                if compact {
+                    Button { state.typing.toggle(); state.placePad() } label: { Image(systemName: "keyboard").frame(width: 44, height: 44) }
+                        .accessibilityLabel(state.typing ? "Hide the typing row" : "Type for the desktop")
+                }
+                Button { state.context() } label: { Image(systemName: "contextualmenu.and.cursorarrow").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Right click")
+                Spacer(minLength: 0)
+                Button { state.padShown = false; state.typing = false; state.placePad() } label: { Image(systemName: "chevron.down").frame(width: 44, height: 44) }
                     .accessibilityLabel("Hide the trackpad")
                 if state.previewing {
                     Button { state.setPreview(false) } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
@@ -737,61 +1372,25 @@ struct DesktopPad: View {
                 }
             }
             HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(.white.opacity(0.12))
-                    .frame(width: 150, height: 90)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { g in
-                                if !touching {   // a second touch straight after a tap holds the button down: drag a title bar or a corner
-                                    touching = true
-                                    if Date().timeIntervalSince(lastTap) < 0.4 { holding = true; state.press() }
-                                }
-                                let dx = g.translation.width - last.width, dy = g.translation.height - last.height
-                                last = g.translation
-                                travelled += abs(dx) + abs(dy)
-                                state.move(dx: dx * 3.2, dy: dy * 3.2)
-                            }
-                            .onEnded { _ in
-                                if holding { state.release() } else if travelled < 6 { state.click(); lastTap = Date() }
-                                touching = false; holding = false
-                                last = .zero; travelled = 0
-                            }
-                    )
-                    .accessibilityLabel("Trackpad. Drag to move the pointer, tap to click.")
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(.white.opacity(0.12))
-                    .overlay { Image(systemName: "arrow.up.and.down").font(.caption).foregroundStyle(.secondary) }
-                    .frame(width: 38, height: 90)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { g in
-                                state.scroll(dy: -(g.translation.height - lastScroll) * 3)
-                                lastScroll = g.translation.height
-                            }
-                            .onEnded { _ in lastScroll = 0 }
-                    )
-                    .accessibilityLabel("Scroll strip")
+                DeskTrack().frame(width: 180, height: 90)
+                DeskScrollStrip().frame(width: 38, height: 90)
             }
             if !compact {
                 Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
                     .font(.caption.monospacedDigit())
-                ForEach(Array(state.log.prefix(4).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(state.log.prefix(3).enumerated()), id: \.offset) { _, line in
                     Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
         }
         .padding(10)
-        .frame(width: 214, alignment: .leading)
+        .frame(width: 244, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
-/// PL Desktop (his ask 12-13: "a new pl dev app pl desktop", "a smaller trackpad and a forced landscape phone preference
-/// for testing the preview"). Opening it turns the phone and draws the desktop on the phone; with a display connected the
-/// desktop is on the display and this screen says so.
+/// PL Desktop (his ask 12-13: "a new pl dev app pl desktop"). Opening it turns the phone and draws the desktop on the phone;
+/// with a display connected the desktop is on the display and this screen is the trackpad.
 @MainActor enum DesktopSection: PLSection {
     static let manifest = SectionManifest(id: "desktop", title: "PL Desktop", symbol: "display")
     static func makeRoot(model: AppModel) -> AnyView { AnyView(DesktopAppView()) }
@@ -853,15 +1452,9 @@ struct DesktopAppView: View {
     }
 }
 
-/// The phone while a display shows the desktop: one large trackpad, a scroll strip, the app switch and the readout.
+/// The phone while a display shows the desktop: the typing row, one large trackpad, a scroll strip and the readout.
 struct DesktopFullPad: View {
     private var state: DesktopState { DesktopState.shared }
-    @State private var last = CGSize.zero
-    @State private var travelled: CGFloat = 0
-    @State private var lastScroll: CGFloat = 0
-    @State private var touching = false
-    @State private var holding = false
-    @State private var lastTap = Date.distantPast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -876,47 +1469,12 @@ struct DesktopFullPad: View {
             }
             DesktopTypeRow()
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(.white.opacity(0.10))
-                    .overlay { Text("Drag to move · tap to click").font(.footnote).foregroundStyle(.secondary) }
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { g in
-                                if !touching {   // a second touch straight after a tap holds the button down: drag a title bar or a corner
-                                    touching = true
-                                    if Date().timeIntervalSince(lastTap) < 0.4 { holding = true; state.press() }
-                                }
-                                let dx = g.translation.width - last.width, dy = g.translation.height - last.height
-                                last = g.translation
-                                travelled += abs(dx) + abs(dy)
-                                state.move(dx: dx * 3.2, dy: dy * 3.2)
-                            }
-                            .onEnded { _ in
-                                if holding { state.release() } else if travelled < 6 { state.click(); lastTap = Date() }
-                                touching = false; holding = false
-                                last = .zero; travelled = 0
-                            }
-                    )
-                    .accessibilityLabel("Trackpad. Drag to move the pointer, tap to click.")
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(.white.opacity(0.10))
-                    .overlay { Image(systemName: "arrow.up.and.down").foregroundStyle(.secondary) }
-                    .frame(width: 56)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { g in
-                                state.scroll(dy: -(g.translation.height - lastScroll) * 3)
-                                lastScroll = g.translation.height
-                            }
-                            .onEnded { _ in lastScroll = 0 }
-                    )
-                    .accessibilityLabel("Scroll strip")
+                DeskTrack(radius: 22, hint: true)
+                DeskScrollStrip(radius: 22).frame(width: 56)
             }
             Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
                 .font(.caption.monospacedDigit())
-            ForEach(Array(state.log.prefix(4).enumerated()), id: \.offset) { _, line in
+            ForEach(Array(state.log.prefix(3).enumerated()), id: \.offset) { _, line in
                 Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }
         }

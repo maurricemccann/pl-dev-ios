@@ -2,17 +2,25 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-// The desktop's own apps (his ask 12-14: "a file management thing a browser ... the r1 Linux desktop when opening pl prog").
-// Browser, Files and its viewer, and the R1 Linux desktop. Each is one web view or one list inside a desktop window.
-// The display takes no touches and no keyboard, so words are typed on the phone (`DesktopTypeRow`) and sent here.
-// Passwords: none kept by this app. iPhone's own saved passwords only fill a field the phone's keyboard is on, which a
-// page on the display never is; not built until that is tried on his phone.
+// The desktop's own apps (his ask 12-14: "a file management thing a browser a password saver the r1 Linux desktop when
+// opening pl prog"). Browser, Files and its viewer, and the R1 Linux desktop are here; Passwords and Settings are in
+// DesktopSettings.swift. The display has no keyboard of its own, so words are typed on the phone (`DesktopTypeRow`).
 
-/// One web view and what it is showing. Three exist: the Browser, the R1 desktop, the file viewer.
+/// One web view and what it is showing: a Browser window, the R1 desktop, or the file viewer.
 @MainActor @Observable final class DeskWeb: NSObject, WKNavigationDelegate {
     static let browser = DeskWeb()
     static let r1 = DeskWeb()
     static let viewer = DeskWeb()
+    /// Browser windows after the first, by window id.
+    static var extra: [String: DeskWeb] = [:]
+
+    static func of(_ id: String) -> DeskWeb {
+        if id == "web" { return browser }
+        if let made = extra[id] { return made }
+        let made = DeskWeb()
+        extra[id] = made
+        return made
+    }
 
     let view: WKWebView
     var address = ""
@@ -47,10 +55,20 @@ import WebKit
         view.load(URLRequest(url: target))
     }
 
+    private static func quoted(_ text: String) -> String? {
+        guard let data = try? JSONEncoder().encode(text) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     /// Puts words into the box that was last clicked on the page.
     func insert(_ text: String) {
-        guard let data = try? JSONEncoder().encode(text), let quoted = String(data: data, encoding: .utf8) else { return }
+        guard let quoted = Self.quoted(text) else { return }
         view.evaluateJavaScript("(function(t){var e=document.activeElement;if(!e)return;if(!document.execCommand('insertText',false,t)&&'value' in e){e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}));}})(\(quoted))", completionHandler: nil)
+    }
+
+    /// Takes the last character out of the box that was last clicked on the page.
+    func backspace() {
+        view.evaluateJavaScript("(function(){var e=document.activeElement;if(!e)return;if(!document.execCommand('delete')&&'value' in e){e.value=e.value.slice(0,-1);e.dispatchEvent(new Event('input',{bubbles:true}));}})()", completionHandler: nil)
     }
 
     /// Sends the form the clicked box belongs to.
@@ -58,7 +76,19 @@ import WebKit
         view.evaluateJavaScript("(function(){var e=document.activeElement;if(e&&e.form){if(e.form.requestSubmit){e.form.requestSubmit();}else{e.form.submit();}}})()", completionHandler: nil)
     }
 
-    /// A click at a point of the page: the mouse events a desktop page listens for, then the link or button there.
+    /// Words for the Linux desktop. A box on the R1's own web page (its password prompt) takes them as text; otherwise each
+    /// character goes down the remote-desktop connection as a key press.
+    func linuxType(_ text: String) {
+        guard let quoted = Self.quoted(text) else { return }
+        view.evaluateJavaScript("(function(t){var e=document.activeElement;if(e&&(e.tagName==='INPUT'||e.tagName==='TEXTAREA')&&e.id!=='noVNC_keyboardinput'){if(!document.execCommand('insertText',false,t)){e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}));}return;}import('./app/ui.js').then(function(m){var r=m.default.rfb;if(!r)return;Array.from(t).forEach(function(c){var k=c.codePointAt(0);r.sendKey(k===10?0xFF0D:(k<256?k:0x1000000+k),null);});});})(\(quoted))", completionHandler: nil)
+    }
+
+    /// One key for the Linux desktop (Enter, Backspace, Escape). `submit` sends the R1 page's own form when a box there is in use.
+    func linuxKey(_ symbol: Int, submit: Bool = false) {
+        view.evaluateJavaScript("(function(k,s){var e=document.activeElement;if(e&&e.tagName==='INPUT'&&e.id!=='noVNC_keyboardinput'){if(s&&e.form){if(e.form.requestSubmit){e.form.requestSubmit();}else{e.form.submit();}}else if(k===0xFF08){e.value=e.value.slice(0,-1);e.dispatchEvent(new Event('input',{bubbles:true}));}return;}import('./app/ui.js').then(function(m){var r=m.default.rfb;if(r){r.sendKey(k,null);}});})(\(symbol),\(submit))", completionHandler: nil)
+    }
+
+    /// A click at a point of the page, for when a sent touch does not land: the mouse events a desktop page listens for, then the link or button there.
     static func tapScript(_ p: CGPoint) -> String {
         "(function(x,y){var e=document.elementFromPoint(x,y);if(!e)return;var o={bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,button:0};['mousedown','mouseup'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,o));});var t=e.closest('a,button,input,textarea,select,label,summary,[role=button],[onclick]')||e;if(t.focus){t.focus();}t.click();})(\(Int(p.x)),\(Int(p.y)))"
     }
@@ -83,7 +113,8 @@ struct DeskWebView: UIViewRepresentable {
 }
 
 struct DeskBrowser: View {
-    private var web: DeskWeb { DeskWeb.browser }
+    let id: String
+    private var web: DeskWeb { DeskWeb.of(id) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,6 +130,8 @@ struct DeskBrowser: View {
                     .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                     .background(.quaternary, in: Capsule())
                 if web.loading { ProgressView().controlSize(.small).padding(.horizontal, 6) }
+                Button { DesktopState.shared.newBrowser() } label: { Image(systemName: "plus").frame(width: 40, height: 36) }
+                    .accessibilityLabel("New Browser window")
             }
             .padding(.horizontal, 8).frame(height: 40)
             if let problem = web.problem {
@@ -110,16 +143,28 @@ struct DeskBrowser: View {
     }
 }
 
-/// The R1's Linux desktop, served by the R1 itself over the private network. Its address is typed once on the phone and kept
-/// on the phone (the config only takes https addresses and the R1 serves plain http); it is never in this code.
+/// The R1's Linux desktop, served by the R1 itself over the private network. Its address comes from the config (or was typed
+/// once on the phone); it is never in this code.
 struct DeskR1: View {
     var body: some View {
         let base = DesktopState.shared.r1Address
         if !base.isEmpty, let url = URL(string: (base.hasSuffix("/") ? base : base + "/") + "vnc.html?autoconnect=1&resize=scale") {
-            DeskWebView(web: DeskWeb.r1.view)
-                .task { if DeskWeb.r1.view.url == nil { DeskWeb.r1.view.load(URLRequest(url: url)) } }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Button { DeskWeb.r1.view.load(URLRequest(url: url)) } label: { Label("Connect again", systemImage: "arrow.clockwise").frame(minHeight: 32) }
+                    if let problem = DeskWeb.r1.problem {
+                        Text(problem + " Check the R1 is on and this phone's private network is connected.").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                    } else {
+                        Text("Type on your phone: words, Enter and the delete key go to Linux while this window is in front.").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10).frame(height: 36)
+                DeskWebView(web: DeskWeb.r1.view)
+            }
+            .task { if DeskWeb.r1.view.url == nil { DeskWeb.r1.view.load(URLRequest(url: url)) } }
         } else {
-            Text("The R1's address is not set. On your phone, open PL Desktop, type it (http://, the R1's address, :6080) and tap Set R1.")
+            Text("The R1's address is not set. Load the config that names it (Settings on your phone, Load config), or open PL Desktop on your phone, type the address and tap Set R1.")
                 .font(.system(size: 15)).multilineTextAlignment(.center).padding(24)
         }
     }
@@ -151,14 +196,21 @@ struct DeskFiles: View {
                     .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(items, id: \.self) { url in
-                    Button { open(url) } label: {
-                        HStack {
-                            Image(systemName: isFolder(url) ? "folder" : "doc").foregroundStyle(PLTone.accent).frame(width: 26)
-                            Text(url.lastPathComponent).lineLimit(1)
-                            Spacer()
-                            Text(isFolder(url) ? "Folder" : size(url)).font(.footnote).foregroundStyle(.secondary)
+                    HStack {
+                        Button { open(url) } label: {
+                            HStack {
+                                Image(systemName: isFolder(url) ? "folder" : "doc").foregroundStyle(PLTone.accent).frame(width: 26)
+                                Text(url.lastPathComponent).lineLimit(1)
+                                Spacer()
+                                Text(isFolder(url) ? "Folder" : size(url)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 36)
                         }
-                        .frame(minHeight: 36)
+                        .buttonStyle(.borderless)
+                        if isPicture(url) {
+                            Button("Set as background") { DesktopState.shared.setWallpaper(relative(url)) }
+                                .buttonStyle(.bordered)
+                        }
                     }
                 }
             }
@@ -167,6 +219,13 @@ struct DeskFiles: View {
     }
 
     private func isFolder(_ url: URL) -> Bool { (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+    private func isPicture(_ url: URL) -> Bool { ["png", "jpg", "jpeg", "heic", "webp"].contains(url.pathExtension.lowercased()) }
+
+    /// The file's place under the PL DEV folder, so the choice still holds after the app's folder moves on a reinstall.
+    private func relative(_ url: URL) -> String {
+        let root = Self.root.standardizedFileURL.path, full = url.standardizedFileURL.path
+        return full.hasPrefix(root) ? String(full.dropFirst(root.count).drop { $0 == "/" }) : url.lastPathComponent
+    }
 
     private func size(_ url: URL) -> String {
         let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -186,12 +245,14 @@ struct DeskFiles: View {
     }
 }
 
-/// On the phone, above the big trackpad: the words for the desktop, and the way files get in.
+/// On the phone: the words for the desktop, the keys the display has no keyboard for, and the way files get in.
+/// `compact` is the short form inside the small preview pad.
 struct DesktopTypeRow: View {
+    var compact = false
     private var state: DesktopState { DesktopState.shared }
     @State private var text = ""
     @State private var picking = false
-    @State private var added: String?
+    @State private var said: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -200,18 +261,36 @@ struct DesktopTypeRow: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .onChange(of: text) { _, t in if state.launcher { state.typed = t } }
-                .onSubmit { go() }
-            HStack(spacing: 8) {
-                Button("Go") { go() }.frame(minHeight: 44)
-                Button("Type") { DeskWeb.browser.insert(text); text = "" }.frame(minHeight: 44)
-                Button("Enter") { DeskWeb.browser.enter() }.frame(minHeight: 44)
-                Button("Set R1") { setR1() }.frame(minHeight: 44)
-                Spacer()
-                Button { picking = true } label: { Label("Add files", systemImage: "plus").frame(minHeight: 44) }
+                .onSubmit { send() }
+            if compact {
+                HStack(spacing: 0) {
+                    key("arrow.right.circle", "Go: open the address, or the first app found") { state.go(text); text = "" }
+                    key("text.cursor", "Type the words into what you clicked") { send() }
+                    key("return", "Enter") { state.enterKey() }
+                    key("delete.left", "Delete one character") { state.deleteKey() }
+                    key("escape", "Escape") { state.escape() }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Button("Go") { state.go(text); text = "" }.frame(minHeight: 44)
+                    Button("Type") { send() }.frame(minHeight: 44)
+                    Button("Enter") { state.enterKey() }.frame(minHeight: 44)
+                    Button { state.deleteKey() } label: { Image(systemName: "delete.left").frame(minHeight: 28) }.frame(minHeight: 44)
+                        .accessibilityLabel("Delete one character")
+                    Button("Esc") { state.escape() }.frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                HStack(spacing: 8) {
+                    Button("Right click") { state.context() }.frame(minHeight: 44)
+                    Button { picking = true } label: { Label("Add files", systemImage: "plus").frame(minHeight: 28) }.frame(minHeight: 44)
+                    if (AppModel.shared.config?.desktop?.r1 ?? "").isEmpty {
+                        Button("Set R1") { setR1() }.frame(minHeight: 44)
+                    }
+                }
+                .buttonStyle(.bordered)
+                Text(said ?? "Go opens an address or a search in Browser. Type puts the words where you last clicked: a page, the Linux desktop, a text box, or the app list.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .buttonStyle(.bordered)
-            Text(added ?? "Go opens it in Browser, or the first app found while All apps is open. Type puts it in the box you clicked on a page.")
-                .font(.caption).foregroundStyle(.secondary)
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
@@ -223,31 +302,29 @@ struct DesktopTypeRow: View {
                 if !FileManager.default.fileExists(atPath: target.path), (try? FileManager.default.copyItem(at: url, to: target)) != nil { count += 1 }
                 if scoped { url.stopAccessingSecurityScopedResource() }
             }
-            added = "\(count) of \(urls.count) added to Files. A file with a name already there is left alone."
+            said = "\(count) of \(urls.count) added to Files. A file with a name already there is left alone."
         }
+    }
+
+    private func key(_ symbol: String, _ label: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Image(systemName: symbol).frame(width: 44, height: 44) }.accessibilityLabel(label)
+    }
+
+    private func send() {
+        if state.launcher { state.enterKey(); text = ""; return }
+        said = state.typeText(text)
+        if said == nil { text = "" }
     }
 
     private func setR1() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: t), url.scheme == "http" || url.scheme == "https", url.host != nil else {
-            added = "That is not an address. It starts with http:// and ends with :6080."
+            said = "That is not an address. It starts with http:// and ends with :6080."
             return
         }
         UserDefaults.standard.set(t, forKey: "desktop.r1web")
-        state.r1Address = t
+        state.r1Typed = t
         text = ""
-        added = "R1 address kept on this phone. Open R1 Linux or PL Prog on the desktop."
-    }
-
-    private func go() {
-        let t = text
-        text = ""
-        if state.launcher {
-            if let first = state.launcherApps.first { state.typed = ""; state.show(first.id) }
-            return
-        }
-        guard !t.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        state.show("web")
-        DeskWeb.browser.go(t)
+        said = "R1 address kept on this phone. Open R1 Linux or PL Prog on the desktop."
     }
 }
