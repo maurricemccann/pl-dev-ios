@@ -80,6 +80,9 @@ import UserNotifications
                            width: box.width, height: box.height)
     }
 
+    /// Every app that can sit in the window (a closure, not a key path: the key path on the section types crashed the compiler, run 49191148698).
+    var apps: [SectionManifest] { SectionRegistry.all.map { $0.manifest }.filter { $0.id != "desktop" } }
+
     func note(_ line: String) {
         log.insert(line, at: 0)
         if log.count > 10 { log.removeLast() }
@@ -311,7 +314,7 @@ struct DesktopPad: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 0) {
                 Menu {
-                    ForEach(SectionRegistry.all.map(\.manifest).filter { $0.id != "desktop" }, id: \.id) { m in
+                    ForEach(state.apps) { m in
                         Button(m.title) { state.open = m.id; state.note("opened \(m.title)") }
                     }
                 } label: { Image(systemName: "macwindow").frame(width: 44, height: 44) }
@@ -436,7 +439,7 @@ struct DesktopFullPad: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Menu {
-                    ForEach(SectionRegistry.all.map(\.manifest).filter { $0.id != "desktop" }, id: \.id) { m in
+                    ForEach(state.apps) { m in
                         Button(m.title) { state.open = m.id; state.note("opened \(m.title)") }
                     }
                 } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: 44) }
