@@ -378,8 +378,21 @@ enum Desk {
         }
     }
 
+    /// SwiftUI only lists what is on a screen (buttons, rows) once the system says something wants to read it; without that a
+    /// click inside a window finds nothing to press (run 49263617518: "0 readable items"). This is the switch the system's own
+    /// screen tests turn on. It is not a public call: if a later iOS drops it, this does nothing and clicks find nothing again.
+    static func wakeReadableItems() {
+        typealias Switch = @convention(c) (Int32) -> Void
+        guard let lib = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), let sym = dlsym(lib, "_AXSSetAutomationEnabled") else {
+            DesktopState.shared.note("readable items: switch not found")
+            return
+        }
+        unsafeBitCast(sym, to: Switch.self)(1)
+    }
+
     /// Looks for a mouse and a keyboard every 2 seconds while the desktop is up.
     func watchDevices() {
+        Self.wakeReadableItems()
         guard watcher == nil else { return }
         watcher = Task { [weak self] in
             while let self, self.connected {
