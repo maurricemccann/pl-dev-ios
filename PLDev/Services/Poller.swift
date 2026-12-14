@@ -120,6 +120,9 @@ enum Quiet {
         let model = AppModel.shared
         // a run left marked by a suspended app no longer blocks forever: after two minutes a new run may start
         guard model.config != nil, !(refreshing && Date().timeIntervalSince(startedAt) < 120) else { return }
+        // a picture run: several sections schedule notices from here and the CI simulator's notification service never answers,
+        // which freezes the app (Needs you in run 49272558623, Companion in 49284729196). The screens load their own data.
+        if UserDefaults.standard.string(forKey: "simLink") != nil { return }
         refreshing = true
         startedAt = Date()
         defer { refreshing = false }
