@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 import GameController
+import UserNotifications
 
-// Desktop mode, phase 0: the spike (vault: Plans/SPEC - PL DEV DESKTOP MODE (S368), his ask 12-13).
+// PL Desktop, phase 0: the spike (vault: Plans/SPEC - PL DEV DESKTOP MODE (S368), his asks 12-13).
 // Plug the phone into a display and PL DEV draws its own desktop there. iOS gives that display a scene that takes
 // no touches, so the pointer is ours: a small trackpad on the phone, and a mouse where iOS hands one over.
-// This build exists to measure three things on his phone: does the scene connect, does a mouse report,
-// and what a click and a scroll can do to an existing section. The log on the phone shows each answer.
+// With no display, the PL Desktop app turns the phone and draws the same desktop on the phone to try it anywhere.
+// This build measures three things on his phone: does the scene connect, does a mouse report,
+// and what a click and a scroll can do to an existing section. The log on the desktop shows each answer.
 
 @MainActor @Observable final class DesktopState {
     static let shared = DesktopState()
@@ -20,41 +22,61 @@ import GameController
     var mice = 0
     var keyboard = false
     var mouseEvents = 0
-    var previewing = false         // the developer setting: the desktop drawn on the phone itself, no display needed
+    var previewing = false         // PL Desktop open with no display: the desktop drawn on the phone itself, in landscape
 
     @ObservationIgnored weak var window: UIWindow?
     @ObservationIgnored private var attached = Set<ObjectIdentifier>()
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored private var previewWindow: DesktopPreviewWindow?
+    @ObservationIgnored private var padWindow: UIWindow?
 
-    /// Settings > Debug > Desktop mode preview. A 1280 x 720 desktop, scaled to the phone's width, in its own window
-    /// at the top of the screen. It ignores fingers the way the real display does, so the trackpad is the only way in.
+    /// The PL Desktop app with no display connected: a 1280 x 720 desktop scaled to fill the turned phone, in its own
+    /// window. It ignores fingers the way the real display does, so the small trackpad (a second window, bottom right)
+    /// is the only way in.
     func setPreview(_ on: Bool) {
         if !on {
             guard previewing else { return }
             previewWindow?.isHidden = true; previewWindow = nil
+            padWindow?.isHidden = true; padWindow = nil
             previewing = false; connected = false
             note("preview ended")
             return
         }
-        guard !connected else { note("a display is already connected"); return }
+        guard !connected else { return }
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.session.role == .windowApplication }) else { return }
         let canvas = CGSize(width: 1280, height: 720)
         let screen = scene.coordinateSpace.bounds.size
-        let scale = min(screen.width, screen.height * 16 / 9) / canvas.width
-        let top = scene.windows.first?.safeAreaInsets.top ?? 0
+        let scale = min(screen.width / canvas.width, screen.height / canvas.height)
         let w = DesktopPreviewWindow(windowScene: scene)
         w.frame = CGRect(origin: .zero, size: canvas)
         w.rootViewController = UIHostingController(rootView: DesktopView())
         w.windowLevel = .normal + 1
         w.transform = CGAffineTransform(scaleX: scale, y: scale)
-        w.center = CGPoint(x: screen.width / 2, y: top + canvas.height * scale / 2)
+        w.center = CGPoint(x: screen.width / 2, y: screen.height / 2)
         w.isHidden = false
-        previewWindow = w; window = w
+        let pad = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: DesktopPad(compact: true))
+        host.view.backgroundColor = .clear
+        pad.rootViewController = host
+        pad.backgroundColor = .clear
+        pad.windowLevel = .normal + 2
+        pad.isHidden = false
+        previewWindow = w; padWindow = pad; window = w
         size = canvas; cursor = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
         previewing = true; connected = true; padShown = true
+        placePad()
         note("preview on, 1280 x 720")
         watchDevices()
+    }
+
+    /// The pad's window is exactly the pad's size, so the rest of the screen stays the desktop's.
+    func placePad() {
+        guard let pad = padWindow, let scene = pad.windowScene else { return }
+        let screen = scene.coordinateSpace.bounds.size
+        let insets = scene.windows.first?.safeAreaInsets ?? .zero
+        let box = padShown ? CGSize(width: 214, height: 160) : CGSize(width: 140, height: 48)
+        pad.frame = CGRect(x: screen.width - box.width - max(insets.right, 10), y: screen.height - box.height - max(insets.bottom, 10),
+                           width: box.width, height: box.height)
     }
 
     func note(_ line: String) {
@@ -107,7 +129,7 @@ import GameController
         }
     }
 
-    /// Looks for a mouse and a keyboard every 2 seconds while the display is connected.
+    /// Looks for a mouse and a keyboard every 2 seconds while the desktop is up.
     func watchDevices() {
         guard watcher == nil else { return }
         watcher = Task { [weak self] in
@@ -198,7 +220,7 @@ struct DesktopAccessory: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
-/// What the display shows: the ground, a top bar, one section in a window, the pointer.
+/// What the display shows: the ground, a top bar, one section in a window, the readout, the pointer.
 struct DesktopView: View {
     private var state: DesktopState { DesktopState.shared }
 
@@ -218,6 +240,18 @@ struct DesktopView: View {
             sectionWindow
                 .frame(width: 430, height: min(820, state.size.height - 120))
                 .position(x: state.size.width / 2, y: 44 + (state.size.height - 44) / 2)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
+                ForEach(Array(state.log.prefix(4).enumerated()), id: \.offset) { _, line in Text(line).lineLimit(1) }
+            }
+            .font(.system(size: 16).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(12)
+            .frame(width: 400, alignment: .leading)
+            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .position(x: 212, y: 44 + 80)
+            .allowsHitTesting(false)
 
             Image(systemName: "cursorarrow")
                 .font(.system(size: 28, weight: .semibold))
@@ -247,43 +281,52 @@ struct DesktopView: View {
     }
 }
 
-/// The phone's side while a display is connected: a small trackpad, a scroll strip, a click, and the readout.
+/// The phone's side: a small trackpad, a scroll strip, and the controls. Tap the trackpad to click.
+/// `compact` is the preview's pad (its own small window, bottom right); the other sits at the bottom of the phone while a
+/// real display is connected and carries the readout.
 struct DesktopPad: View {
+    var compact = false
     private var state: DesktopState { DesktopState.shared }
     @State private var last = CGSize.zero
     @State private var travelled: CGFloat = 0
     @State private var lastScroll: CGFloat = 0
 
     var body: some View {
-        if state.connected {
+        if compact {
             if state.padShown { pad } else { chip }
+        } else if state.connected && !state.previewing {
+            if state.padShown { pad.padding(.bottom, 8) } else { chip.padding(.bottom, 12) }
         }
     }
 
     private var chip: some View {
-        Button { state.padShown = true } label: { Label("Desktop", systemImage: "display") }
-            .buttonStyle(.borderedProminent)
-            .padding(.bottom, 12)
+        Button { state.padShown = true; state.placePad() } label: {
+            Label("Trackpad", systemImage: "hand.point.up.left").frame(minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent)
     }
 
     private var pad: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Desktop mode", systemImage: "display").font(.headline)
-                Spacer()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 0) {
                 Menu {
-                    ForEach(SectionRegistry.all.map(\.manifest), id: \.id) { m in
+                    ForEach(SectionRegistry.all.map(\.manifest).filter { $0.id != "desktop" }, id: \.id) { m in
                         Button(m.title) { state.open = m.id; state.note("opened \(m.title)") }
                     }
-                } label: { Label("Open", systemImage: "macwindow") }
-                if state.previewing { Button("End preview") { state.setPreview(false) } }
-                Button("Hide") { state.padShown = false }
+                } label: { Image(systemName: "macwindow").frame(width: 44, height: 44) }
+                .accessibilityLabel("Open an app in the window")
+                Spacer()
+                Button { state.padShown = false; state.placePad() } label: { Image(systemName: "chevron.down").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Hide the trackpad")
+                if state.previewing {
+                    Button { state.setPreview(false) } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Close PL Desktop")
+                }
             }
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.white.opacity(0.10))
-                    .overlay { Text("Trackpad").font(.caption).foregroundStyle(.secondary) }
-                    .frame(height: 150)
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.white.opacity(0.12))
+                    .frame(width: 150, height: 90)
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
@@ -291,7 +334,7 @@ struct DesktopPad: View {
                                 let dx = g.translation.width - last.width, dy = g.translation.height - last.height
                                 last = g.translation
                                 travelled += abs(dx) + abs(dy)
-                                state.move(dx: dx * 2.4, dy: dy * 2.4)
+                                state.move(dx: dx * 3.2, dy: dy * 3.2)
                             }
                             .onEnded { _ in
                                 if travelled < 6 { state.click() }   // a tap is a click
@@ -299,31 +342,76 @@ struct DesktopPad: View {
                             }
                     )
                     .accessibilityLabel("Trackpad. Drag to move the pointer, tap to click.")
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.white.opacity(0.10))
-                    .overlay { Image(systemName: "arrow.up.and.down").foregroundStyle(.secondary) }
-                    .frame(width: 52, height: 150)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.white.opacity(0.12))
+                    .overlay { Image(systemName: "arrow.up.and.down").font(.caption).foregroundStyle(.secondary) }
+                    .frame(width: 38, height: 90)
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { g in
-                                state.scroll(dy: -(g.translation.height - lastScroll) * 2)
+                                state.scroll(dy: -(g.translation.height - lastScroll) * 3)
                                 lastScroll = g.translation.height
                             }
                             .onEnded { _ in lastScroll = 0 }
                     )
                     .accessibilityLabel("Scroll strip")
             }
-            Button { state.click() } label: { Text("Click").frame(maxWidth: .infinity, minHeight: 44) }
-                .buttonStyle(.bordered)
-            Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
-                .font(.caption.monospacedDigit())
-            ForEach(Array(state.log.prefix(5).enumerated()), id: \.offset) { _, line in
-                Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            if !compact {
+                Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
+                    .font(.caption.monospacedDigit())
+                ForEach(Array(state.log.prefix(4).enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                }
             }
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 12).padding(.bottom, 8)
+        .padding(10)
+        .frame(width: 214, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// PL Desktop (his ask 12-13: "a new pl dev app pl desktop", "a smaller trackpad and a forced landscape phone preference
+/// for testing the preview"). Opening it turns the phone and draws the desktop on the phone; with a display connected the
+/// desktop is on the display and this screen says so.
+@MainActor enum DesktopSection: PLSection {
+    static let manifest = SectionManifest(id: "desktop", title: "PL Desktop", symbol: "display")
+    static func makeRoot(model: AppModel) -> AnyView { AnyView(DesktopAppView()) }
+    static func probes(model: AppModel) -> [ProbeModel.Item] { [] }
+    static func settingsRows(model: AppModel) -> AnyView? { nil }
+    static func notificationCategories() -> Set<UNNotificationCategory> { [] }
+    static func handle(link: DeepLink, model: AppModel) -> Bool { true }
+    static func refresh(model: AppModel) async -> SectionRefresh { SectionRefresh(badge: nil, notify: []) }
+}
+
+struct DesktopAppView: View {
+    @Environment(\.dismiss) private var dismiss
+    private var state: DesktopState { DesktopState.shared }
+    @State private var started = false
+
+    var body: some View {
+        ZStack {
+            Backdrop().ignoresSafeArea()
+            VStack(spacing: 12) {
+                Image(systemName: "display").font(.largeTitle)
+                Text(state.connected && !state.previewing ? "The desktop is on your display. The trackpad is at the bottom of this screen." : "Opening the desktop")
+                    .multilineTextAlignment(.center)
+            }
+            .padding()
+        }
+        .task {
+            guard !(state.connected && !state.previewing) else { return }   // a real display: nothing to preview
+            PLOrientation.allow(.landscape)
+            try? await Task.sleep(for: .milliseconds(700))   // the turn finishes before the windows are measured
+            state.setPreview(true)
+            started = true
+        }
+        .onChange(of: state.previewing) { _, on in
+            if started && !on { dismiss() }   // Close on the pad leaves the app
+        }
+        .onDisappear {
+            state.setPreview(false)
+            PLOrientation.allow(.portrait)
+        }
     }
 }
