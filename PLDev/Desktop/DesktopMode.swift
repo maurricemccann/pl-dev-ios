@@ -332,6 +332,8 @@ enum Desk {
 
     /// Picture runs only: opens a set of windows and clicks once, and writes what the click did to the log the run keeps.
     func runDemo() async {
+        guard ProcessInfo.processInfo.arguments.contains("-simLink") else { return }
+        for _ in 0..<30 where demo == nil { try? await Task.sleep(for: .milliseconds(100)) }   // the link can arrive after the preview is up (run 49278540390)
         guard let demo else { return }
         self.demo = nil
         if demo == "launcher" { launcher = true; NSLog("route: desktop launcher shown, %ld apps", apps.count); return }
