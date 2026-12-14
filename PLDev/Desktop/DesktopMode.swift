@@ -340,13 +340,20 @@ enum Desk {
         show("web"); show("files"); show("status")   // Status last, so it is in front where the clicks land
         snap("status", left: true)
         try? await Task.sleep(for: .seconds(5))
-        if let w = windows.first(where: { $0.id == "status" }) {
-            for dy in [120, 200, 280, 360] as [CGFloat] {
-                cursor = CGPoint(x: w.frame.midX, y: w.frame.minY + dy)
+        // run 49291709127: 73 readable items, but the points clicked in Status were plain rows. A file row in Files is a real
+        // button with a visible result (the viewer window opens), so walk down that window until something is pressed.
+        show("files")
+        var tried: [String] = []
+        if let w = windows.first(where: { $0.id == "files" }) {
+            for dy in stride(from: CGFloat(90), through: 260, by: 14) {
+                cursor = CGPoint(x: w.frame.minX + 120, y: w.frame.minY + dy)
                 click()
-                NSLog("route: desktop %@", log.first ?? "nothing")
+                let line = log.first ?? ""
+                tried.append("\(Int(dy)):\(line.contains("pressed") ? "pressed" : "no")")
+                if line.contains("pressed") { break }
             }
         }
+        note("files rows " + tried.joined(separator: " "))
         NSLog("route: desktop windows %ld, size %ld x %ld", windows.count, Int(size.width), Int(size.height))
     }
 
