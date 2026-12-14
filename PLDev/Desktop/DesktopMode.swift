@@ -45,8 +45,10 @@ import UserNotifications
         }
         guard !connected else { return }
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.session.role == .windowApplication }) else { return }
-        let canvas = CGSize(width: 1280, height: 720)
         let screen = scene.coordinateSpace.bounds.size
+        // S368: 720 tall and as wide as the phone's own shape, so the preview covers the whole screen. At 1280 wide it left margins where the app's back
+        // button showed (run 49203730998); hiding the bar instead stopped the preview from appearing at all (run 49228619726).
+        let canvas = CGSize(width: (720 * max(screen.width, screen.height) / max(1, min(screen.width, screen.height))).rounded(), height: 720)
         let scale = min(screen.width / canvas.width, screen.height / canvas.height)
         let w = DesktopPreviewWindow(windowScene: scene)
         w.frame = CGRect(origin: .zero, size: canvas)
@@ -66,7 +68,7 @@ import UserNotifications
         size = canvas; cursor = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
         previewing = true; connected = true; padShown = true
         placePad()
-        note("preview on, 1280 x 720")
+        note("preview on, \(Int(canvas.width)) x 720")
         watchDevices()
     }
 
@@ -407,7 +409,6 @@ struct DesktopAppView: View {
                 .padding()
             }
         }
-        .toolbar(state.previewing ? .hidden : .automatic, for: .navigationBar)   // S368: the back button sat in the margin against the preview's top bar (run 49203730998); the pad's X is the way out while previewing
         .task {
             state.appOpen = true
             guard !onDisplay else { return }   // a real display: nothing to preview
