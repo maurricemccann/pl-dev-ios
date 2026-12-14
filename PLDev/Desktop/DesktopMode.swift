@@ -20,10 +20,42 @@ import GameController
     var mice = 0
     var keyboard = false
     var mouseEvents = 0
+    var previewing = false         // the developer setting: the desktop drawn on the phone itself, no display needed
 
     @ObservationIgnored weak var window: UIWindow?
     @ObservationIgnored private var attached = Set<ObjectIdentifier>()
     @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored private var previewWindow: DesktopPreviewWindow?
+
+    /// Settings > Debug > Desktop mode preview. A 1280 x 720 desktop, scaled to the phone's width, in its own window
+    /// at the top of the screen. It ignores fingers the way the real display does, so the trackpad is the only way in.
+    func setPreview(_ on: Bool) {
+        if !on {
+            guard previewing else { return }
+            previewWindow?.isHidden = true; previewWindow = nil
+            previewing = false; connected = false
+            note("preview ended")
+            return
+        }
+        guard !connected else { note("a display is already connected"); return }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.session.role == .windowApplication }) else { return }
+        let canvas = CGSize(width: 1280, height: 720)
+        let screen = scene.coordinateSpace.bounds.size
+        let scale = min(screen.width, screen.height * 16 / 9) / canvas.width
+        let top = scene.windows.first?.safeAreaInsets.top ?? 0
+        let w = DesktopPreviewWindow(windowScene: scene)
+        w.frame = CGRect(origin: .zero, size: canvas)
+        w.rootViewController = UIHostingController(rootView: DesktopView())
+        w.windowLevel = .normal + 1
+        w.transform = CGAffineTransform(scaleX: scale, y: scale)
+        w.center = CGPoint(x: screen.width / 2, y: top + canvas.height * scale / 2)
+        w.isHidden = false
+        previewWindow = w; window = w
+        size = canvas; cursor = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+        previewing = true; connected = true; padShown = true
+        note("preview on, 1280 x 720")
+        watchDevices()
+    }
 
     func note(_ line: String) {
         log.insert(line, at: 0)
@@ -112,6 +144,13 @@ import GameController
     }
 }
 
+/// The preview's window: real fingers pass through it (an event is present), our own pointer probe does not.
+final class DesktopPreviewWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        event == nil ? super.hitTest(point, with: nil) : nil
+    }
+}
+
 /// The scene iOS connects on the display once the accessory below is registered.
 final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -123,6 +162,7 @@ final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.isHidden = false   // shown, never key: the phone's window keeps the keyboard
         self.window = window
         let state = DesktopState.shared
+        if state.previewing { state.setPreview(false) }   // a real display replaces the preview
         state.window = window
         state.size = windowScene.coordinateSpace.bounds.size
         state.cursor = CGPoint(x: state.size.width / 2, y: state.size.height / 2)
@@ -236,6 +276,7 @@ struct DesktopPad: View {
                         Button(m.title) { state.open = m.id; state.note("opened \(m.title)") }
                     }
                 } label: { Label("Open", systemImage: "macwindow") }
+                if state.previewing { Button("End preview") { state.setPreview(false) } }
                 Button("Hide") { state.padShown = false }
             }
             HStack(spacing: 10) {

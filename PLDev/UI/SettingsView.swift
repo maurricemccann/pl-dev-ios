@@ -315,6 +315,8 @@ struct SettingsView: View {
             } label: {
                 SettingsLabel("Run the tour", "play.rectangle", IOS27.SystemColors.mint)
             }
+            toggleRow("Desktop mode preview", "Shows the desktop at the top of this iPhone with no display connected, so it can be tried anywhere. Turn it off here or with End preview on the trackpad panel.",
+                      isOn: Binding(get: { DesktopState.shared.previewing }, set: { DesktopState.shared.setPreview($0) }), icon: ("display", Color(uiColor: .systemGray)))
         } header: {
             Text("Debug").plFont(.footnote)
         } footer: {
