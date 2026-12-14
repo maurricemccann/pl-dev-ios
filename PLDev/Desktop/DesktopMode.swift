@@ -335,7 +335,7 @@ enum Desk {
         guard let demo else { return }
         self.demo = nil
         if demo == "launcher" { launcher = true; NSLog("route: desktop launcher shown, %ld apps", apps.count); return }
-        show("status"); show("web"); show("files")
+        show("web"); show("files"); show("status")   // Status last, so it is in front where the clicks land
         snap("status", left: true)
         try? await Task.sleep(for: .seconds(5))
         if let w = windows.first(where: { $0.id == "status" }) {
@@ -806,7 +806,15 @@ struct DesktopAppView: View {
             state.appOpen = true
             guard !onDisplay else { return }   // a real display: nothing to preview
             PLOrientation.allow(.landscape)
-            try? await Task.sleep(for: .milliseconds(700))   // the turn finishes before the windows are measured
+            // the turn finishes before the windows are measured: wait until the screen is wider than tall, 3 seconds at most
+            // (run 49256024703: a fixed 0.7 s measured the upright screen once and drew the desktop at a third of its size)
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .milliseconds(100))
+                let wide = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    .first { $0.session.role == .windowApplication }.map { $0.coordinateSpace.bounds.width > $0.coordinateSpace.bounds.height } ?? false
+                if wide { break }
+            }
+            try? await Task.sleep(for: .milliseconds(200))
             state.setPreview(true)
             started = true
         }
