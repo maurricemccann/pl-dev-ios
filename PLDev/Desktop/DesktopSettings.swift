@@ -97,7 +97,7 @@ struct DeskSecret: Codable, Identifiable, Equatable {
     /// Copies one password to the phone's clipboard, where it stays for 60 seconds.
     func copy(_ entry: DeskSecret) {
         touch()
-        UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: entry.secret]], options: [.expirationDate: Date().addingTimeInterval(60), .localOnly: true])
+        UIPasteboard.general.setItems([["public.utf8-plain-text": entry.secret]], options: [.expirationDate: Date().addingTimeInterval(60), .localOnly: true])
         said = "Copied \(entry.name). It leaves the clipboard in 60 seconds."
     }
 
@@ -220,6 +220,18 @@ struct DeskSettings: View {
                 check("Clock and Needs you cards", state.prefs.cards) { change { $0.cards.toggle() } }
                 check("Icons on the desktop", state.prefs.icons) { change { $0.icons.toggle() } }
             }
+            if !state.previewing {
+                Section {
+                    ForEach([("Normal", 0), ("Upside down", 180), ("Turned left", 270), ("Turned right", 90)], id: \.1) { name, turn in
+                        check(name, state.prefs.rotation == turn) { state.perform("turn:\(turn)") }
+                    }
+                } header: { Text("Display: which way up") } footer: { Text("For a display that hangs upside down or stands on its side. The same switch is in the tray and on your phone.") }
+                Section {
+                    ForEach([("Normal", 1.0), ("Larger", 1.25), ("Large", 1.5), ("Largest", 2.0)], id: \.1) { name, zoom in
+                        check(name, state.prefs.zoom == zoom) { state.perform("zoom:\(zoom)") }
+                    }
+                } header: { Text("Display: size of everything") } footer: { Text(state.displayLine) }
+            }
             Section("Background") {
                 check("House background", state.prefs.wallpaper == nil) { state.setWallpaper(nil) }
                 Button("Pick a picture in Files") { state.show("files") }.frame(minHeight: 36)
@@ -259,7 +271,7 @@ struct DeskSettings: View {
                 }
             }
             Section("This desktop") {
-                Text("Display \(Int(state.size.width)) x \(Int(state.size.height))" + (state.previewing ? ", drawn on the phone" : ""))
+                Text(state.displayLine)
                 Text(state.touchWorks ? "Clicks arrive as real touches, so every screen works as it does under a finger."
                      : "This iOS does not take sent touches. Clicks press buttons and links; drags inside an app do not work.")
                 Text("Mouse: \(state.mice) · keyboard: \(state.keyboard ? "yes" : "no")")

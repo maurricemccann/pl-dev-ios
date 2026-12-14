@@ -50,6 +50,8 @@ struct DeskPrefs: Codable, Equatable {
     var speed = 3.2
     var pins = ["needs", "calendar", "house", "jarvis", "curate", "practice", "status", "web", "files", "keys", "settings", "r1"]
     var wallpaper: String?
+    var rotation = 0     // how the picture is turned on the display: 0, 90, 180 or 270
+    var zoom = 1.0       // how large everything is drawn on the display
 
     static func load() -> DeskPrefs {
         guard let data = UserDefaults.standard.data(forKey: "desktop.prefs"),
@@ -107,7 +109,9 @@ enum Desk {
 
     private enum PressMode { case none, furniture, drag(String, Bool), content }
 
-    @ObservationIgnored weak var window: UIWindow?
+    @ObservationIgnored weak var canvas: UIView?   // the view the desktop is drawn in; pointer positions are in its coordinates
+    @ObservationIgnored weak var stage: DeskStage?
+    var displaySize = CGSize.zero                  // the display as iOS reports it, before turning or enlarging
     @ObservationIgnored weak var focus: UIView?    // the text box last clicked in a PL DEV screen
     @ObservationIgnored private var attached = Set<ObjectIdentifier>()
     @ObservationIgnored private var watcher: Task<Void, Never>?
@@ -160,7 +164,7 @@ enum Desk {
         pad.backgroundColor = .clear
         pad.windowLevel = .normal + 2
         pad.isHidden = false
-        previewWindow = w; padWindow = pad; window = w
+        previewWindow = w; padWindow = pad; canvas = w.rootViewController?.view
         size = canvas; cursor = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
         previewing = true; connected = true; padShown = true
         placePad()
@@ -245,6 +249,14 @@ enum Desk {
         CGRect(x: size.width - Desk.panelW - 8, y: Desk.bar + 6, width: Desk.panelW, height: rows.reduce(0) { $0 + $1.height })
     }
 
+    var displayLine: String {
+        if previewing { return "Display \(Int(size.width)) x \(Int(size.height)), drawn on the phone" }
+        var line = "Display \(Int(displaySize.width)) x \(Int(displaySize.height))"
+        if prefs.rotation != 0 { line += prefs.rotation == 180 ? ", upside down" : ", turned" }
+        if prefs.zoom != 1 { line += ", \(Int(prefs.zoom * 100))% size" }
+        return line
+    }
+
     var trayText: String {
         var text = online ? "Online" : "Offline"
         if battery >= 0 { text += " · \(Int((battery * 100).rounded()))%" + (charging ? " ⚡" : "") }
@@ -258,11 +270,14 @@ enum Desk {
             var rows = [DeskPanelRow(kind: .head, text: "Quick settings", height: 42),
                         DeskPanelRow(kind: .info, text: online ? "Connected" : "No connection", height: 26),
                         DeskPanelRow(kind: .info, text: power, height: 26),
-                        DeskPanelRow(kind: .info, text: "Display \(Int(size.width)) x \(Int(size.height))" + (previewing ? " (preview on the phone)" : ""), height: 26),
+                        DeskPanelRow(kind: .info, text: displayLine, height: 26),
                         DeskPanelRow(kind: .info, text: "Mouse: \(mice) · keyboard: \(keyboard ? "yes" : "no")", height: 26),
                         DeskPanelRow(kind: .info, text: touchWorks ? "Clicks arrive as touches" : "Clicks press buttons only", height: 30)]
             for (name, value) in [("Slow", 1.8), ("Normal", 3.2), ("Fast", 5.0)] {
                 rows.append(DeskPanelRow(kind: .button, text: "Pointer: \(name)" + (prefs.speed == value ? "  ●" : ""), height: 38, action: "speed:\(value)"))
+            }
+            if !previewing {
+                rows.append(DeskPanelRow(kind: .button, text: prefs.rotation == 180 ? "Display is upside down  ●  click to turn back" : "Turn the display upside down", height: 38, action: "flip"))
             }
             rows.append(DeskPanelRow(kind: .button, text: "Show desktop", height: 38, action: "showDesktop"))
             rows.append(DeskPanelRow(kind: .button, text: "Settings", height: 38, action: "settings"))
@@ -383,7 +398,25 @@ enum Desk {
         case "clear": notes = []
         case "speed": prefs.speed = Double(value) ?? 3.2; prefs.save()
         case "plain": setWallpaper(nil)
+        case "flip": prefs.rotation = (prefs.rotation + 180) % 360; prefs.save(); applyDisplay()
+        case "turn": prefs.rotation = Int(value) ?? 0; prefs.save(); applyDisplay()
+        case "zoom": prefs.zoom = Double(value) ?? 1; prefs.save(); applyDisplay()
         default: break
+        }
+    }
+
+    /// Turns and sizes the picture on the display to match the settings, then keeps the pointer and every window on it.
+    func applyDisplay() {
+        guard !previewing else { return }
+        stage?.arrange()
+        cursor = CGPoint(x: min(cursor.x, size.width), y: min(cursor.y, size.height))
+        let a = area
+        for i in windows.indices {
+            if windows[i].back != nil { windows[i].back = nil; windows[i].frame = a; continue }   // a snapped window fills the new shape; View puts it back in a half or a quarter
+            var f = windows[i].frame
+            f.size.width = min(f.width, a.width); f.size.height = min(f.height, a.height)
+            f.origin.x = min(max(f.minX, a.minX), a.maxX - f.width); f.origin.y = min(max(f.minY, a.minY), a.maxY - f.height)
+            windows[i].frame = f
         }
     }
 
@@ -410,10 +443,10 @@ enum Desk {
             if x > 86, r > 108 { mode = .drag(w.id, false) }
             return
         }
-        guard touchWorks, let window else { return }
+        guard touchWorks, let canvas else { return }
         landedBefore = DeskTouch.landed
-        focus = DeskTouch.textInput(at: cursor, in: window)
-        if DeskTouch.send(.down, at: cursor, in: window) { mode = .content }
+        focus = DeskTouch.textInput(at: cursor, in: canvas)
+        if DeskTouch.send(.down, at: cursor, in: canvas) { mode = .content }
     }
 
     /// The pointer comes up: a press that did not travel is a click; a window dropped on an edge or a corner snaps there.
@@ -424,7 +457,7 @@ enum Desk {
         mode = .none
         switch was {
         case .content:
-            if let window { DeskTouch.send(.up, at: cursor, in: window) }
+            if let canvas { DeskTouch.send(.up, at: cursor, in: canvas) }
             checkLanded(after: landedBefore, at: cursor, tap: travel < 6)
         case .drag(let id, let resize):
             if travel < 6 { click(); return }
@@ -469,7 +502,7 @@ enum Desk {
         travel += abs(dx) + abs(dy)
         switch mode {
         case .content:
-            if let window { DeskTouch.send(.move, at: cursor, in: window) }
+            if let canvas { DeskTouch.send(.move, at: cursor, in: canvas) }
         case .drag(let id, let resize):
             guard let i = windows.firstIndex(where: { $0.id == id }) else { return }
             let mx = cursor.x - before.x, my = cursor.y - before.y
@@ -607,32 +640,32 @@ enum Desk {
 
     /// A tap inside a window: a real touch down and up at the point. If touches do not land on this iOS, the control there is pressed instead.
     private func tapContent(at p: CGPoint) {
-        guard let window else { note("click: no display window"); return }
-        focus = DeskTouch.textInput(at: p, in: window)
+        guard let canvas else { note("click: no display window"); return }
+        focus = DeskTouch.textInput(at: p, in: canvas)
         let before = DeskTouch.landed
-        guard touchWorks, DeskTouch.send(.down, at: p, in: window) else { pressButton(at: p); return }
+        guard touchWorks, DeskTouch.send(.down, at: p, in: canvas) else { pressButton(at: p); return }
         Task {
             try? await Task.sleep(for: .milliseconds(60))
-            if let window = self.window { DeskTouch.send(.up, at: p, in: window) }
+            if let canvas = self.canvas { DeskTouch.send(.up, at: p, in: canvas) }
             checkLanded(after: before, at: p, tap: true)
         }
     }
 
     /// The older way in: press the control under the point through the page (a web view) or the screen's own list of controls.
     private func pressButton(at p: CGPoint) {
-        guard let window else { return }
-        let hit = window.hitTest(p, with: nil)
+        guard let canvas, let window = canvas.window else { return }
+        let hit = canvas.hitTest(p, with: nil)
         var view = hit
         while let v = view {
             if let web = v as? WKWebView {
-                web.evaluateJavaScript(DeskWeb.tapScript(web.convert(p, from: window)), completionHandler: nil)
+                web.evaluateJavaScript(DeskWeb.tapScript(web.convert(p, from: canvas)), completionHandler: nil)
                 note("click \(Int(p.x)),\(Int(p.y)): page")
                 return
             }
             view = v.superview
         }
         var found = 0
-        let point = window.convert(p, to: nil)
+        let point = UIAccessibility.convertToScreenCoordinates(CGRect(origin: p, size: .zero), in: canvas).origin
         view = hit
         while let v = view {   // first only inside this window's own screen, so a click never lands on a window behind it
             if v.next is UINavigationController {
@@ -662,8 +695,8 @@ enum Desk {
 
     /// A scroll at the cursor: moves the nearest scroll view under it.
     func scroll(dy: CGFloat) {
-        guard let window else { return }
-        var view = window.hitTest(cursor, with: nil)
+        guard let canvas else { return }
+        var view = canvas.hitTest(cursor, with: nil)
         while let v = view {
             if let s = v as? UIScrollView, s.contentSize.height > s.bounds.height {
                 let top = -s.adjustedContentInset.top
@@ -865,6 +898,41 @@ final class DesktopWindow: UIWindow {
     }
 }
 
+/// Holds the desktop on the display. iOS gives an outside display no rotation or size setting of its own, so the desktop
+/// has them: the picture is drawn at its own size inside this view, then turned and enlarged to fill the display
+/// (his ask 12-14: his second display hangs upside down).
+final class DeskStage: UIViewController {
+    let host = UIHostingController(rootView: DesktopView())
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        addChild(host)
+        view.addSubview(host.view)
+        host.didMove(toParent: self)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        arrange()
+    }
+
+    func arrange() {
+        let state = DesktopState.shared
+        let full = view.bounds.size
+        guard full.width > 0, full.height > 0 else { return }
+        let zoom = min(max(state.prefs.zoom, 1), 2)
+        let sideways = state.prefs.rotation == 90 || state.prefs.rotation == 270
+        let logical = CGSize(width: (sideways ? full.height : full.width) / zoom, height: (sideways ? full.width : full.height) / zoom)
+        host.view.transform = .identity
+        host.view.bounds = CGRect(origin: .zero, size: logical)
+        host.view.center = CGPoint(x: full.width / 2, y: full.height / 2)
+        host.view.transform = CGAffineTransform(rotationAngle: CGFloat(state.prefs.rotation) * .pi / 180).scaledBy(x: zoom, y: zoom)
+        if state.displaySize != full { state.displaySize = full }
+        if state.size != logical { state.size = logical }
+    }
+}
+
 /// The scene iOS connects on the display once the accessory below is registered.
 final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -872,13 +940,19 @@ final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = DesktopWindow(windowScene: windowScene)
-        window.rootViewController = UIHostingController(rootView: DesktopView())
+        let stage = DeskStage()
+        window.rootViewController = stage
         window.isHidden = false   // shown, never key: the phone's window keeps the keyboard
         self.window = window
         let state = DesktopState.shared
         if state.previewing { state.setPreview(false) }   // a real display replaces the preview
-        state.window = window
-        state.size = windowScene.coordinateSpace.bounds.size
+        state.stage = stage
+        state.canvas = stage.host.view
+        state.displaySize = windowScene.coordinateSpace.bounds.size
+        state.size = state.displaySize
+        stage.loadViewIfNeeded()
+        stage.view.frame = window.bounds
+        stage.arrange()
         state.cursor = CGPoint(x: state.size.width / 2, y: state.size.height / 2)
         state.connected = true
         state.padShown = true
@@ -1205,9 +1279,9 @@ struct DesktopView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: 8)
-                ForEach(["xmark", "minus", "arrow.up.left.and.arrow.down.right"], id: \.self) { name in
-                    Image(systemName: name).font(.system(size: 11, weight: .bold))
-                        .frame(width: 20, height: 20).background(.quaternary, in: Circle()).frame(width: 26)
+                ForEach(Array(zip(["xmark", "minus", "arrow.up.left.and.arrow.down.right"], [Color.red, Color.yellow, Color.green])), id: \.0) { name, tint in
+                    Image(systemName: name).font(.system(size: 9, weight: .heavy)).foregroundStyle(.black.opacity(0.6))
+                        .frame(width: 18, height: 18).background(tint, in: Circle()).frame(width: 26)
                 }
                 Spacer(minLength: 4)
                 Text(state.app(w.id)?.title ?? w.id).font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -1468,6 +1542,10 @@ struct DesktopFullPad: View {
                 Text("On your display").font(.footnote).foregroundStyle(.secondary)
             }
             DesktopTypeRow()
+            Button { state.perform("flip") } label: {
+                Label(state.prefs.rotation == 180 ? "Display is upside down: turn it back" : "Turn the display upside down", systemImage: "arrow.up.arrow.down").frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
             HStack(spacing: 10) {
                 DeskTrack(radius: 22, hint: true)
                 DeskScrollStrip(radius: 22).frame(width: 56)

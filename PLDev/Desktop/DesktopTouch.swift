@@ -33,11 +33,11 @@ import UIKit
     /// Until this moment the preview window lets a touch in: ours. A real finger on the preview is passed through as before.
     static var expectUntil = Date.distantPast
 
-    /// Sends one stage of a finger at `point` (the window's own coordinates).
-    @discardableResult static func send(_ phase: Phase, at point: CGPoint, in window: UIWindow) -> Bool {
-        guard ready, let hand, let finger, let append, let setInt, let aim, window.responds(to: NSSelectorFromString("_contextId")),
+    /// Sends one stage of a finger at `point`, given in the desktop's own drawing (which may be turned or enlarged on the display).
+    @discardableResult static func send(_ phase: Phase, at point: CGPoint, in canvas: UIView) -> Bool {
+        guard ready, let hand, let finger, let append, let setInt, let aim, let window = canvas.window, window.responds(to: NSSelectorFromString("_contextId")),
               let context = window.value(forKey: "_contextId") as? NSNumber else { return false }
-        let p = window.convert(point, to: window.screen.coordinateSpace)
+        let p = window.convert(canvas.convert(point, to: nil), to: window.screen.coordinateSpace)
         let time = mach_absolute_time()
         let touching = phase != .up
         let mask: UInt32 = phase == .move ? 4 : 3   // position, or range and touch
@@ -52,8 +52,8 @@ import UIKit
     }
 
     /// The text box under a point, if there is one: typing on the phone goes into it.
-    static func textInput(at point: CGPoint, in window: UIWindow) -> UIView? {
-        var view = window.hitTest(point, with: nil)
+    static func textInput(at point: CGPoint, in canvas: UIView) -> UIView? {
+        var view = canvas.hitTest(point, with: nil)
         while let v = view {
             if v is UITextField || v is UITextView { return v }
             view = v.superview
