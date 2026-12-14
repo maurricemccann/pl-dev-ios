@@ -164,7 +164,7 @@ enum Desk {
         pad.backgroundColor = .clear
         pad.windowLevel = .normal + 2
         pad.isHidden = false
-        previewWindow = w; padWindow = pad; canvas = w.rootViewController?.view
+        previewWindow = w; padWindow = pad; self.canvas = w.rootViewController?.view
         size = canvas; cursor = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
         previewing = true; connected = true; padShown = true
         placePad()
