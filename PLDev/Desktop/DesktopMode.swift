@@ -638,6 +638,11 @@ enum Desk {
         sheet = nil; launcher = false
         if p.y > Desk.bar, let w = top(at: p) {
             raise(w.id)
+            // Inside the Linux picture a right click is Linux's own; the window's menu stays on its title bar.
+            if w.id == "r1", let canvas, case let web = DeskWeb.r1.view, web.window != nil {
+                let q = web.convert(p, from: canvas)
+                if web.bounds.contains(q) { popup = nil; web.evaluateJavaScript(DeskWeb.rightClickScript(q), completionHandler: nil); return }
+            }
             let rows = Array(Self.shapeRows.prefix(3)) + [DeskRow(title: "Minimise", action: "minimise"), DeskRow(title: "Close", action: "close"),
                                                           DeskRow(title: "This app's settings", action: "settings:" + w.id)]
             popup = DeskPopup(at: p, rows: rows, target: w.id)

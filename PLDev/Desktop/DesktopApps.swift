@@ -111,6 +111,11 @@ import WebKit
         "(function(x,y,d){var e=document.elementFromPoint(x,y)||document.body;e.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,deltaY:d,deltaMode:0}));})(\(Int(p.x)),\(Int(p.y)),\(Int(dy)))"
     }
 
+    /// A right click at a point of the Linux desktop: the right mouse button down and up where the pointer is.
+    static func rightClickScript(_ p: CGPoint) -> String {
+        "(function(x,y){var e=document.elementFromPoint(x,y);if(!e)return;['mousemove','mousedown','mouseup'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,{bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,button:n==='mousemove'?0:2,buttons:n==='mousedown'?2:0}));});})(\(Int(p.x)),\(Int(p.y)))"
+    }
+
     /// A click at a point of the page, for when a sent touch does not land: the mouse events a desktop page listens for, then the link or button there.
     static func tapScript(_ p: CGPoint) -> String {
         "(function(x,y){var e=document.elementFromPoint(x,y);if(!e)return;var o={bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,button:0};['mousedown','mouseup'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,o));});var t=e.closest('a,button,input,textarea,select,label,summary,[role=button],[onclick]')||e;if(t.focus){t.focus();}t.click();})(\(Int(p.x)),\(Int(p.y)))"
