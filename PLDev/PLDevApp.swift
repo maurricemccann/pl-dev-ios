@@ -41,6 +41,7 @@ struct PLDevApp: App {
                         Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
                     }
                 }
+                .task { AppTour.start() }
                 #if targetEnvironment(simulator)
                 // Simulator only (the screens workflow): a config file and a link handed in at launch, so every screen can be
                 // photographed without the system's "Open in PL DEV?" prompt. Never compiled into a device build.
@@ -65,6 +66,40 @@ struct PLDevApp: App {
         // the system's background refresh: registered here, requested by the poller each time the app leaves the front
         .backgroundTask(.appRefresh(Poller.taskID)) {
             await Poller.shared.backgroundRefresh()
+        }
+    }
+}
+
+/// The whole-app picture tour on his phone (his word 12-15: "all of PL DEV"): the screens workflow's job without the simulator.
+/// A file app-shots/run.txt put in Documents from the computer, one pldev:// path per line. Each is opened, given 8 seconds to
+/// draw and pictured from the window into app-shots; DONE holds one line per screen. 3D views come out black in a window
+/// picture, so PL World has its own tour (PLWLaunch.tour).
+@MainActor enum AppTour {
+    private static var watch: Task<Void, Never>?
+    static func start() {
+        guard watch == nil else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("app-shots")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        watch = Task {
+            let ask = dir.appendingPathComponent("run.txt")
+            while !Task.isCancelled {
+                if let text = try? String(contentsOf: ask, encoding: .utf8) {
+                    try? FileManager.default.removeItem(at: ask)
+                    try? FileManager.default.removeItem(at: dir.appendingPathComponent("DONE"))
+                    var log = ""
+                    for (i, line) in text.split(whereSeparator: \.isNewline).enumerated() {
+                        guard let u = URL(string: "pldev://" + line), let link = DeepLink(url: u) else { log += "FAILED \(line): not a link\n"; continue }
+                        AppModel.shared.open(link)
+                        try? await Task.sleep(for: .seconds(8))
+                        guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { log += "FAILED \(line): no window\n"; continue }
+                        let png = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }.pngData()
+                        let name = String(format: "%02d-%@.png", i + 1, String(line).replacingOccurrences(of: "/", with: "-"))
+                        do { try png?.write(to: dir.appendingPathComponent(name)); log += "shot \(name)\n" } catch { log += "FAILED \(line): \(error)\n" }
+                    }
+                    try? Data(log.utf8).write(to: dir.appendingPathComponent("DONE"))
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
         }
     }
 }
