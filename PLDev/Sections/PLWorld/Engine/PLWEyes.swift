@@ -11,7 +11,16 @@ import RealityKit
     private struct Cmds: Decodable { struct C: Decodable { let id: Int; let cmd: String; let arg: String? }; let cmds: [C]? }
     private struct Answer: Encodable { let id: Int; let ok: Bool; let result: String }
 
+    private static weak var live: WorldEngine?
+    /// The 3D view as his screen shows it, full size (the phone picture tour, PLWLaunch.tour).
+    static func png() async -> Data? {
+        guard let view = live?.view else { return nil }
+        let img: UIImage? = await withCheckedContinuation { k in view.snapshot(saveToHDR: false) { k.resume(returning: $0) } }
+        return img?.pngData()
+    }
+
     func start(engine: WorldEngine, handle: @escaping @MainActor (String, String) async -> (Bool, String)) {
+        Self.live = engine
         task?.cancel()
         task = Task { [weak engine] in
             while !Task.isCancelled {

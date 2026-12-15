@@ -23,7 +23,7 @@ struct PLWHome: View {
                 Color.black.ignoresSafeArea()
             }
         }
-        .task { PLWLog.trace("home task"); if store == nil { let s = PLWSaveStore(); hero = s.save.hero; store = s }; PLWLog.trace("home task done") }
+        .task { launch.watchForTour(); PLWLog.trace("home task"); if store == nil { let s = PLWSaveStore(); hero = s.save.hero; store = s }; PLWLog.trace("home task done") }
     }
 
     private func title(_ store: PLWSaveStore) -> some View {

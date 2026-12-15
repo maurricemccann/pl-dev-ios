@@ -8,13 +8,15 @@ import Foundation
 enum PLWLog {   // not main-actor: mesh builders call it off the main thread; only the log write hops to it
     static func note(_ s: String) { trace(s); Task { @MainActor in AppModel.shared.debug.note("plworld", s) } }
     /// Simulator only: every line also goes to Documents/plw-trace.txt, which the screens run copies out (the simulator's own log is redacted, S367).
+    nonisolated(unsafe) static var toFile = false   // his phone writes the file too, only while a picture tour runs (PLWLaunch.tour)
     static func trace(_ s: String) {
-        #if targetEnvironment(simulator)
+        #if !targetEnvironment(simulator)
+        guard toFile else { return }
+        #endif
         guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let url = dir.appendingPathComponent("plw-trace.txt")
         let line = Data("\(Date().timeIntervalSince1970) \(s)\n".utf8)
         if let h = try? FileHandle(forWritingTo: url) { defer { try? h.close() }; _ = try? h.seekToEnd(); try? h.write(contentsOf: line) } else { try? line.write(to: url) }
-        #endif
     }
     static func fail(_ what: String, _ error: Error) { note("FAILED \(what): \(String(describing: error))") }
 
