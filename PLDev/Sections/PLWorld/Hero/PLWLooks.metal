@@ -66,6 +66,6 @@ static float plw_seam(float3 p) {
     float2 c = floor(q);
     float2 o = float2(plw_h3(float3(c.x, c.y, 0.0)), plw_h3(float3(c.x, c.y, 7.1))) * 0.5 + 0.25;
     if (length(fract(q) - o) > 0.42 * (1.0 - t * 0.85) || plw_h3(float3(c.x, c.y, 1.7)) < 0.12) { discard_fragment(); }
-    params.surface().set_base_color(params.material_constants().base_color_tint());
+    params.surface().set_base_color(half3(params.material_constants().base_color_tint()));
     params.surface().set_roughness(1.0);
 }
