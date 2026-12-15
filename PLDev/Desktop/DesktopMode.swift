@@ -4,6 +4,7 @@ import AVFAudio
 import GameController
 import MediaPlayer
 import Network
+import UniformTypeIdentifiers
 import UserNotifications
 import WebKit
 
@@ -54,6 +55,7 @@ struct DeskPrefs: Codable, Equatable {
     var wallpaper: String?
     var rotation = 0     // how the picture is turned on the display: 0, 90, 180 or 270
     var zoom = 1.0       // how large everything is drawn on the display
+    var mirror: Bool?    // true: the display shows the phone itself, not the desktop
 
     static func load() -> DeskPrefs {
         guard let data = UserDefaults.standard.data(forKey: "desktop.prefs"),
@@ -130,6 +132,9 @@ enum Desk {
     @ObservationIgnored private var pressed = false
     @ObservationIgnored private var travel: CGFloat = 0
     @ObservationIgnored private var mode = PressMode.none
+    @ObservationIgnored private var grip = (left: false, right: false, bottom: false)   // which sides a resize is pulling
+    @ObservationIgnored private var parked: [Int: [DeskWindow]] = [:]                   // the windows of the desktops not in view
+    var space = 0                                                                       // which of the four desktops is in view
     @ObservationIgnored private var landedBefore = 0
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var onlineKnown = false
@@ -348,6 +353,8 @@ enum Desk {
             rows.append(DeskPanelRow(kind: .button, text: "Phone brightness \(bright)%: raise", height: 34, action: "bright:0.1"))
             rows.append(DeskPanelRow(kind: .button, text: "Volume \(loud)%: lower", height: 34, action: "volume:-0.1"))
             rows.append(DeskPanelRow(kind: .button, text: "Volume \(loud)%: raise", height: 34, action: "volume:0.1"))
+            rows.append(DeskPanelRow(kind: .button, text: "Desktop \(space + 1) of 4: next", height: 34, action: "space:\((space + 1) % 4)"))
+            rows.append(DeskPanelRow(kind: .button, text: prefs.mirror == true ? "Mirror the phone next time  ●" : "Mirror the phone next time", height: 34, action: "mirror"))
             rows.append(DeskPanelRow(kind: .button, text: "Show desktop", height: 38, action: "showDesktop"))
             rows.append(DeskPanelRow(kind: .button, text: "Settings", height: 38, action: "settings"))
             return rows
@@ -381,6 +388,7 @@ enum Desk {
             var rows = [DeskRow(title: "Minimise", action: "minimise"), DeskRow(title: "Next window", action: "next"), DeskRow(title: "All windows", action: "tasks"),
                         DeskRow(title: "Show desktop", action: "showDesktop"), DeskRow(title: "All apps", action: "launcher")]
             for w in taskList { rows.append(DeskRow(title: app(w.id)?.title ?? w.id, action: "front:" + w.id)) }
+            for n in 0..<4 { rows.append(DeskRow(title: "Desktop \(n + 1)" + (n == space ? "  ●" : ""), action: "space:\(n)")) }
             return rows
         }
     }
@@ -400,6 +408,7 @@ enum Desk {
     func show(_ id: String) {
         snapFront()
         launcher = false; popup = nil; sheet = nil
+        if let home = parked.first(where: { $0.value.contains { $0.id == id } })?.key { goSpace(home) }
         if let i = windows.firstIndex(where: { $0.id == id }) { windows[i].hidden = false; raise(id); return }
         zTop += 1
         let wide = id != "curate" && (prefs.wide || ["web", "r1", "view", "plworld", "settings"].contains(id) || id.hasPrefix("web:"))
@@ -463,7 +472,10 @@ enum Desk {
         case "newweb": newBrowser()
         case "close": if let id { close(id) }
         case "minimise": if let id { minimise(id) }
-        case "snap": if let id, let to = DeskSnap(rawValue: value) { if to == .full { fill(id) } else { snap(id, to) } }
+        case "snap": if let id, let to = DeskSnap(rawValue: value) { if to == .full { fill(id) } else { snap(id, to); pair(id, to) } }
+        case "space": goSpace(Int(value) ?? 0)
+        case "send": if let id { sendOn(id) }
+        case "mirror": prefs.mirror = !(prefs.mirror ?? false); prefs.save(); addNote(prefs.mirror == true ? "Mirror is set. Unplug the display and plug it in again." : "Desktop is set. Unplug the display and plug it in again.")
         case "front", "open": show(value)
         case "tasks": snapFront(); launcher = false; sheet = .tasks
         case "quick": sheet = .quick
@@ -482,6 +494,50 @@ enum Desk {
         case "shot": screenshot()
         default: break
         }
+    }
+
+    /// One window sent to a half with exactly one other window open: the other takes the free half.
+    private func pair(_ id: String, _ to: DeskSnap) {
+        guard to == .left || to == .right else { return }
+        let others = windows.filter { !$0.hidden && $0.id != id }
+        if others.count == 1 { snap(others[0].id, to == .left ? .right : .left) }
+    }
+
+    /// Four desktops. The windows of the ones not in view wait in `parked`.
+    /// shortcut: a parked window's screen is rebuilt when its desktop comes back, so a half-typed box there is lost; keep the views alive if that bites.
+    func goSpace(_ n: Int) {
+        guard n != space, (0..<4).contains(n) else { return }
+        snapFront()
+        popup = nil; sheet = nil; launcher = false
+        parked[space] = windows
+        windows = parked[n] ?? []
+        parked[n] = nil
+        space = n
+        note("desktop \(n + 1) of 4")
+    }
+    private func sendOn(_ id: String) {
+        guard let i = windows.firstIndex(where: { $0.id == id }) else { return }
+        let n = (space + 1) % 4
+        parked[n, default: []].append(windows.remove(at: i))
+        shots[id] = nil
+        addNote("Moved to desktop \(n + 1).")
+    }
+
+    /// Files picked on the phone (a plugged-in drive, iCloud, another app) are copied into Files, Brought in.
+    func bringIn(_ urls: [URL]) {
+        let folder = DeskFiles.root.appendingPathComponent("Brought in", isDirectory: true)
+        var done = 0, failed = ""
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: url, to: DeskFiles.free(url.lastPathComponent, in: folder))
+                done += 1
+            } catch { failed = error.localizedDescription }
+        }
+        addNote(failed.isEmpty ? "\(done) brought in. Open Files, Brought in." : "\(done) brought in, some not: \(failed)")
+        if done > 0 { show("files") }
     }
 
     /// The window furthest back comes to the front, so repeating it walks through them all.
@@ -511,7 +567,7 @@ enum Desk {
     /// file viewer are left out: one must ask for Face ID again, the other needs its file.
     private func saveLayout() {
         guard demo == nil, connected else { return }
-        let keep = windows.filter { !$0.id.hasPrefix("web:") && $0.id != "view" && $0.id != "keys" }
+        let keep = (windows + parked.values.flatMap { $0 }).filter { !$0.id.hasPrefix("web:") && $0.id != "view" && $0.id != "keys" }
         if let data = try? JSONEncoder().encode(keep) { UserDefaults.standard.set(data, forKey: "desktop.windows") }
     }
     private func restoreLayout() {
@@ -561,8 +617,9 @@ enum Desk {
         pressed = true; travel = 0; mode = .furniture
         guard popup == nil, sheet == nil, !launcher, cursor.y > Desk.bar, !dockRect.contains(cursor), let w = top(at: cursor) else { return }
         raise(w.id)
-        let x = cursor.x - w.frame.minX, r = w.frame.maxX - cursor.x
-        if r < 26, w.frame.maxY - cursor.y < 26 { mode = .drag(w.id, true); return }
+        let x = cursor.x - w.frame.minX, r = w.frame.maxX - cursor.x, b = w.frame.maxY - cursor.y
+        if r < 26, b < 26 { grip = (left: false, right: true, bottom: true); mode = .drag(w.id, true); return }
+        if x < 8 || r < 8 || b < 8 { grip = (left: x < 8, right: r < 8, bottom: b < 8); mode = .drag(w.id, true); return }
         if cursor.y - w.frame.minY < Desk.title {
             if x > 86, r > 108 { mode = .drag(w.id, false) }
             return
@@ -588,8 +645,8 @@ enum Desk {
             if travel < 6 { click(); return }
             if resize { return }
             let high = cursor.y < Desk.bar + 90, low = cursor.y > size.height - 170
-            if cursor.x <= 2 { snap(id, high ? .tl : low ? .bl : .left) }
-            else if cursor.x >= size.width - 2 { snap(id, high ? .tr : low ? .br : .right) }
+            if cursor.x <= 2 { let to: DeskSnap = high ? .tl : low ? .bl : .left; snap(id, to); pair(id, to) }
+            else if cursor.x >= size.width - 2 { let to: DeskSnap = high ? .tr : low ? .br : .right; snap(id, to); pair(id, to) }
             else if cursor.y <= Desk.bar { place(id, area) }
         default:
             if travel < 6 { click() }
@@ -633,8 +690,11 @@ enum Desk {
             let mx = cursor.x - before.x, my = cursor.y - before.y
             if resize {
                 windows[i].back = nil
-                windows[i].frame.size.width = max(320, windows[i].frame.width + mx)
-                windows[i].frame.size.height = max(240, windows[i].frame.height + my)
+                var f = windows[i].frame
+                if grip.left { let w = max(320, f.width - mx); f.origin.x += f.width - w; f.size.width = w }
+                if grip.right { f.size.width = max(320, f.width + mx) }
+                if grip.bottom { f.size.height = max(240, f.height + my) }
+                windows[i].frame = f
             } else {
                 if let b = windows[i].back {   // a snapped window comes off the edge at its own size, under the pointer
                     windows[i].frame = CGRect(x: cursor.x - b.width / 2, y: windows[i].frame.minY, width: b.width, height: b.height)
@@ -751,6 +811,7 @@ enum Desk {
                 if web.bounds.contains(q) { popup = nil; web.evaluateJavaScript(DeskWeb.rightClickScript(q), completionHandler: nil); return }
             }
             let rows = Array(Self.shapeRows.prefix(3)) + [DeskRow(title: "Minimise", action: "minimise"), DeskRow(title: "Close", action: "close"),
+                                                          DeskRow(title: "Move to the next desktop", action: "send"),
                                                           DeskRow(title: "This app's settings", action: "settings:" + w.id)]
             popup = DeskPopup(at: p, rows: rows, target: w.id)
         } else {
@@ -927,7 +988,7 @@ enum Desk {
         ("Command F", "Fill the screen, or back"), ("Command Left / Right", "Left half / right half"), ("Command Up / Down", "Fill / minimise"),
         ("Command K", "All apps"), ("Command E", "All windows"), ("Command D", "Show the desktop"), ("Command N", "New Browser window"),
         ("Command R  [  ]", "Browser: load again, back, forward"), ("Command V", "Paste"), ("Command S", "Screenshot into Files"),
-        ("Command ,", "Settings")]
+        ("Command ,", "Settings"), ("Command 1 to 4", "Desktop 1 to 4")]
 
     private func shortcut(_ code: Int) {
         switch code {
@@ -943,6 +1004,7 @@ enum Desk {
         case 17: perform("newweb")
         case 22: perform("shot")
         case 54: perform("settings")
+        case 30...33: perform("space:\(code - 30)")
         case 21: frontWeb?.view.reload()
         case 47: frontWeb?.view.goBack()
         case 48: frontWeb?.view.goForward()
@@ -1274,6 +1336,7 @@ final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
+        if DesktopState.shared.prefs.mirror == true { DesktopState.shared.note("mirror is set: no desktop drawn on the display"); return }
         let window = DesktopWindow(windowScene: windowScene)
         let stage = DeskStage(DesktopView())
         window.rootViewController = stage
@@ -1890,6 +1953,7 @@ struct DesktopAppView: View {
 /// The phone while a display shows the desktop: the typing row, one large trackpad, a scroll strip and the readout.
 struct DesktopFullPad: View {
     private var state: DesktopState { DesktopState.shared }
+    @State private var picking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1899,6 +1963,7 @@ struct DesktopFullPad: View {
                         Button(m.title) { state.show(m.id) }
                     }
                 } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: 44) }
+                Button { picking = true } label: { Label("Bring in a file", systemImage: "externaldrive").frame(minHeight: 44) }
                 Spacer()
                 Text("On your display").font(.footnote).foregroundStyle(.secondary)
             }
@@ -1918,5 +1983,11 @@ struct DesktopFullPad: View {
             }
         }
         .padding(16)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): state.bringIn(urls)
+            case .failure(let error): state.addNote("Nothing brought in: \(error.localizedDescription)")
+            }
+        }
     }
 }

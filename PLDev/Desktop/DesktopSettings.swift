@@ -234,6 +234,9 @@ struct DeskSettings: View {
                     }
                 } header: { Text("Display: size of everything") } footer: { Text(state.displayLine) }
             }
+            Section {
+                check("Mirror the phone instead of the desktop", state.prefs.mirror == true) { change { $0.mirror = !($0.mirror ?? false) } }
+            } header: { Text("Display: desktop or mirror") } footer: { Text("Takes effect the next time you plug the display in. To come back: open PL Desktop on the phone, then Settings, and untick this.") }
             Section("Background") {
                 check("House background", state.prefs.wallpaper == nil) { state.setWallpaper(nil) }
                 Button("Pick a picture in Files") { state.show("files") }.frame(minHeight: 36)
