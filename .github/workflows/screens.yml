@@ -93,6 +93,14 @@ jobs:
             for k in 1 2 3 4; do tmo xcrun simctl io "$DEV" screenshot "shots/$n-$k.png"; sleep 3; done; echo "shot $n x4"
             i=$((i+1))
           done
+
+      - name: Collect the logs and stop the phone
+        if: always()   # S368: a timed-out screenshot step skipped these copies, so three runs ended with no log
+        timeout-minutes: 12
+        run: |
+          mkdir -p shots
+          tmo() { perl -e 'alarm 90; exec @ARGV' "$@" || echo "TIMEOUT/FAIL: $*"; }
+          DATA=$(perl -e 'alarm 90; exec @ARGV' xcrun simctl get_app_container "$DEV" "$BID" data || true)
           cp "$DATA/Documents/plw-bot.txt" shots/ 2>/dev/null && cat shots/plw-bot.txt || true
           cp "$DATA/Documents/plw-trace.txt" shots/ 2>/dev/null || true
           cp "$DATA/Documents/desk-shots/"* shots/ 2>/dev/null && cat shots/desk-log.txt || true   # PL Desktop tour (section/desktop/tour): its own pictures and log

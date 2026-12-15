@@ -5,7 +5,7 @@ otherwise have to spot. Usage: plw_shot_check.py <shots folder>   |   plw_shot_c
 Checks (each only when its file is there, so a run with no PL World link passes):
   plw-bot.txt   the bot must reach BOT END, with no FELL, no STUCK and no page left "NOT done"
   plw-trace.txt no "FAILED" line (a look, texture or model that did not load)
-  *plworld*.png no flat frame
+  *plworld*.png no flat frame, four frames for every link, and the app's own log beside them
 Then it prints the pictures a reader still has to open at full size, with what to look for.
 """
 import sys, pathlib, tempfile
@@ -31,6 +31,13 @@ def check(folder: pathlib.Path) -> list[str]:
     for png in sorted(folder.glob("*plworld*.png")):
         if png.stat().st_size < FLAT_BYTES:
             bad.append(f"flat frame: {png.name} ({png.stat().st_size} bytes)")
+    # S368: a run passed with the phone's home screen for one link and a lone loading card for another
+    frames = {}
+    for png in folder.glob("*plworld*.png"):
+        key = png.name.rsplit("-", 1)[0]; frames[key] = frames.get(key, 0) + 1
+    bad += [f"missing frames: {k} has {n} of 4 (the screenshot calls timed out)" for k, n in sorted(frames.items()) if n < 4]
+    if frames and not log.exists():
+        bad.append("no plw-trace.txt beside the pictures: the app never wrote its log, or the run ended before the copy")
     return bad
 
 
@@ -39,12 +46,15 @@ def selftest() -> None:
         f = pathlib.Path(d)
         assert check(f) == []                                   # nothing from PL World: passes
         (f / "plw-bot.txt").write_text("p1 entered\np1 moment done at 40 s\nBOT END\n")
-        (f / "01-section-plworld-p1-1.png").write_bytes(b"x" * 200_000)
+        for k in "1234":
+            (f / f"01-section-plworld-p1-{k}.png").write_bytes(b"x" * 200_000)
+        assert len(check(f)) == 1, check(f)                     # pictures with no log beside them
+        (f / "plw-trace.txt").write_text("1.0 world built\n")
         assert check(f) == []
         (f / "plw-bot.txt").write_text("p1 entered\np1 STUCK at 1.0 0.0 2.0\np1 left after 120 s, moment NOT done\n")
         (f / "plw-trace.txt").write_text("1.0 FAILED look plwKintsugi: no shader library\n")
         (f / "02-section-plworld-home-1.png").write_bytes(b"x" * 500)
-        assert len(check(f)) == 5, check(f)                     # stuck, not done, no end, failed look, flat frame
+        assert len(check(f)) == 6, check(f)                     # stuck, not done, no end, failed look, flat frame, 1 of 4 frames
     print("selftest ok")
 
 
