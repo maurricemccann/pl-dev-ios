@@ -17,6 +17,7 @@ import UIKit
     private var playing: Pose?
     private var controller: AnimationPlaybackController?
     private(set) var missing = false
+    private var hero: PLWHero = .glyphGuy, restWritten = false
     private var armature: Entity?, bind = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1), checked = 0
     private let upright = Entity()   // the rig correction lives here: no clip animates this entity
     private var fit: Entity?
@@ -29,9 +30,40 @@ import UIKit
 
     /// Loads the model, scaled to `height` metres (his GlyphGuy is fitted by its longest side, as the labs do), and the three clips the runtime needs.
     static let moves: [(Pose, String)] = [(.idle, "idle"), (.walking, "walking"), (.jog, "jogging"), (.run, "running"), (.jump, "jump"), (.land, "landing"), (.stop, "run-stop")]
-    func wear(_ l: PLWHeroLook) { if let model { ThreeDModels.paint(model, l.material) } }
+    func wear(_ l: PLWHeroLook) {
+        guard let model else { return }
+        if l.needsRest, !restWritten { restWritten = true; writeRest(model) }
+        ThreeDModels.paint(model, l.material(hero))
+    }
+
+    /// His v4 has no UVs, so a look that follows the body (kintsugi's seams) has nothing to hold on to while he moves. This writes
+    /// each vertex's rest position, over the tallest part's height, into uv0. Done only when such a look is first worn, so a phone
+    /// that refuses the rewrite keeps every other look untouched.
+    private func writeRest(_ e: Entity) {
+        var meshes: [MeshResource] = []
+        func gather(_ x: Entity) { if let m = x.components[ModelComponent.self]?.mesh { meshes.append(m) }; x.children.forEach(gather) }
+        gather(e)
+        let tall = meshes.map { $0.bounds.extents.y }.max() ?? 0
+        guard tall > 0 else { PLWLog.note("FAILED rest pose: the hero has no mesh to measure"); return }
+        var done = 0
+        for mesh in meshes {
+            var c = mesh.contents
+            c.models = MeshModelCollection(c.models.map { model in
+                var m = model
+                m.parts = MeshPartCollection(model.parts.map { part in
+                    var p = part
+                    p.textureCoordinates = MeshBuffers.TextureCoordinates(part.positions.elements.map { SIMD2<Float>($0.x, $0.y) / tall })
+                    return p
+                })
+                return m
+            })
+            do { try mesh.replace(with: c); done += 1 } catch { PLWLog.fail("rest pose", error) }
+        }
+        PLWLog.note("rest pose written into \(done) of \(meshes.count) hero meshes")
+    }
 
     func load(_ hero: PLWHero, height: Float, clips: [(Pose, String)] = PLWHeroFigure.moves) async {
+        self.hero = hero
         guard let url = await ModelStore.fetch(Self.modelName(hero)) else { PLWLog.note("FAILED hero model: \(hero) is not on the phone and could not be downloaded"); missing = true; return }
         guard let e = await PLWLog.entity(contentsOf: url) else { missing = true; return }
         let fit = ThreeDModels.fitted(e, longest: height)

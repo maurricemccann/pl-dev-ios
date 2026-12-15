@@ -19,6 +19,7 @@ import simd
     private var secretDir: PLWEV3 { PLWEV3(cos(0.3), 0, sin(0.3)) }   // the east bank, off the path
     private var secretAt: PLWEV3 { C + secretDir * (Self.RB - 0.5) + [0, 1.3, 0] }
     private var embraced = false, t: Float = -1, still: Float = 0, from = PLWEV3.zero, sentStart = false, done = false, hinted = false
+    private var floatCool: Float = 0, floatHint = false   // after the embrace the pool turns him once round the dream (merged spec, Still to build 3)
 
     init() { super.init(area: .p11, defaultSaturation: 0.7) }
 
@@ -158,6 +159,16 @@ import simd
             let w = PLWEKit.smooth(0, 0.8, t) * (1 - PLWEKit.smooth(6.2, 7, t))
             if w > 0.001 { out.append(.camera(position: C + [4, 4.5, 9], target: C + [0, 1, -2], weight: w)) }
             if t >= 6, !done { done = true; out.append(.completeMoment(.p11)) }
+        }
+        // The float: once the dream rests, hold ACT in the pool and the water carries him one slow turn round it, inside the pier's end.
+        floatCool = max(0, floatCool - f.dt)
+        if embraced, t >= 7, hypot(p.x - C.x, p.z - C.z) < Self.RP - 1.5, p.y < -0.2 {
+            if !floatHint { floatHint = true; out.append(.caption("hold ACT and the water turns you round the dream")) }
+            if f.actHeld, floatCool == 0 {
+                let a0 = atan2(p.z - C.z, p.x - C.x)
+                out.append(.rail(points: (0...24).map { i in let a = a0 + Float(i) / 24 * 2 * .pi; return C + PLWEV3(cos(a) * 3.6, -0.95, sin(a) * 3.6) }, speed: 1.6))
+                floatCool = 22
+            }
         }
         if !secretFound, f.actPressed, hypot(p.x - secretAt.x, p.z - secretAt.z) < 2.4 {
             secretFound = true; out += [.mark("p11.secret"), .caption("his curve, by the water")]

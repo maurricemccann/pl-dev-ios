@@ -1,20 +1,34 @@
+import Metal
 import RealityKit
 import UIKit
 
-/// v2's crowned looks for the hero (numbers from glyph-look.js). shortcut: kintsugi, toon and fuzzy need a shader or a model with UVs, so they are not here yet.
+/// v2's crowned looks for the hero (numbers from glyph-look.js). Kintsugi and toon are drawn by `PLWLooks.metal`; fuzzy is the
+/// velvet sheen without the web version's 24 fur shells. shortcut: no shells, add them if the sheen alone reads flat on his phone.
 enum PLWHeroLook: String, CaseIterable {
-    case gold, polished, marble, mono, clay, chrome, glaze, glass
+    case gold, polished, marble, mono, clay, chrome, glaze, glass, kintsugi, toon, fuzzy
 
     /// The page whose moment earns it; nil is his from the start. Read only when gating is on.
-    private var page: Int? { [PLWHeroLook.marble: 2, .mono: 4, .clay: 6, .chrome: 8, .glaze: 9, .glass: 11][self] }
+    private var page: Int? { [PLWHeroLook.marble: 2, .mono: 4, .clay: 6, .chrome: 8, .glaze: 9, .glass: 11, .toon: 3, .kintsugi: 5, .fuzzy: 7][self] }
     func open(_ s: PLWSave) -> Bool {
         guard PLWGating.enforced, let p = page, let a = PLWArea(rawValue: p) else { return true }
         return s.completed.contains(a)
     }
     static func of(_ s: PLWSave) -> PLWHeroLook { s.look.flatMap { PLWHeroLook(rawValue: $0) } ?? .gold }
 
-    @MainActor var material: RealityKit.Material {
+    /// True when the look reads the rest pose from the mesh, which the figure writes before it is worn.
+    var needsRest: Bool { self == .kintsugi }
+
+    /// A look drawn by a function in `PLWLooks.metal`, or nil with a log line when this phone will not make it.
+    @MainActor private static func drawn(_ name: String, _ lighting: CustomMaterial.LightingModel) -> RealityKit.Material? {
+        guard let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary() else { PLWLog.note("FAILED look \(name): no shader library"); return nil }
+        do { return try CustomMaterial(surfaceShader: .init(named: name, in: library), geometryModifier: nil, lightingModel: lighting) }
+        catch { PLWLog.fail("look \(name)", error); return nil }
+    }
+
+    @MainActor func material(_ hero: PLWHero = .glyphGuy) -> RealityKit.Material {
         if self == .gold { return ThreeDModels.goldMaterial() }
+        if self == .kintsugi, let m = Self.drawn("plwKintsugi", .clearcoat) { return m }
+        if self == .toon, let m = Self.drawn("plwToon", .unlit) { return m }
         var m = PhysicallyBasedMaterial()
         func set(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, rough: Float, metal: Float = 0, coat: Float = 0) {
             m.baseColor = .init(tint: UIColor(red: r, green: g, blue: b, alpha: 1))
@@ -28,6 +42,11 @@ enum PLWHeroLook: String, CaseIterable {
         case .chrome: set(0.66, 0.72, 0.84, rough: 0.15, metal: 1)
         case .glaze: set(0.03, 0.03, 0.04, rough: 0.1, coat: 1)
         case .glass: set(0.81, 0.89, 1, rough: 0.08, coat: 1); m.blending = .transparent(opacity: .init(floatLiteral: 0.45))
+        case .kintsugi: set(0.86, 0.83, 0.76, rough: 0.18, coat: 0.6)   // only when the shader could not be made: the glaze without its seams
+        case .toon: return UnlitMaterial(color: UIColor(red: 0.94, green: 0.44, blue: 0.5, alpha: 1))
+        case .fuzzy:   // his is blue, hers pink (FUZZ in glyph-look.js, midway from base to tip)
+            if hero == .glyphGirl { set(0.47, 0.03, 0.13, rough: 1); m.sheen = .init(tint: UIColor(red: 0.8, green: 0.1, blue: 0.35, alpha: 1)) }
+            else { set(0.03, 0.13, 0.5, rough: 1); m.sheen = .init(tint: UIColor(red: 0.15, green: 0.35, blue: 0.9, alpha: 1)) }
         }
         return m
     }
@@ -41,6 +60,9 @@ enum PLWHeroLook: String, CaseIterable {
         case .chrome: return UIColor(red: 0.66, green: 0.72, blue: 0.84, alpha: 1)
         case .glaze: return UIColor(white: 0.03, alpha: 1)
         case .glass: return UIColor(red: 0.81, green: 0.89, blue: 1, alpha: 0.5)
+        case .kintsugi: return UIColor(red: 0.86, green: 0.83, blue: 0.76, alpha: 1)
+        case .toon: return UIColor(red: 0.94, green: 0.44, blue: 0.5, alpha: 1)
+        case .fuzzy: return UIColor(red: 0.03, green: 0.13, blue: 0.5, alpha: 1)
         }
     }
 }

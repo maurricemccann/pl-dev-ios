@@ -13,6 +13,8 @@ import simd
     private var beings: [Being] = []
     private var sunEntity: ModelEntity?, sunMat: UnlitMaterial?, secretIdx: Int?
     private var lastSunB: Float = 0, greetT: Float = -1, sentStart = false, done = false, secretFound = false
+    // The climb up the ladder being and the drift down the river (merged spec, Still to build 3): both are rides the integrator carries.
+    private var climbPts: [PLWEV3] = [], climbCool: Float = 0, climbHint = false, climbed = false, riverCool: Float = 0, riverHint = false
 
     init() { super.init(area: .p10, defaultSaturation: 0.7) }
 
@@ -92,6 +94,20 @@ import simd
                 let rung = await piece(PLWEKit.tube(rpath, sides: 10) { _ in R * 0.45 }, m, name: "curveBeingRung", to: anchor)
                 rung?.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
             }
+            if rungs > 0 {   // the way up: from the ground in front, rung to rung, then down onto the top rung, which is the one solid rung
+                let q = simd_quatf(angle: yaw, axis: [0, 1, 0])
+                func inRoom(_ v: PLWEV3) -> PLWEV3 { anchor.position + q.act(v) }
+                var pts = [inRoom([0, 0.7, 1.6])], top = PLWEV3.zero, span: Float = 1
+                for k in 0..<rungs {
+                    let f = 0.18 + Float(k) * 0.17, li = Int(f * Float(n - 1) * 0.42), a = path[li], b = path[n - 1 - li]
+                    top = PLWEKit.mix(a, b, 0.5) + [0, 0.12 + R * 0.45, 0]; span = simd_distance(a, b)
+                    pts.append(inRoom(top + [0, 0, 0.5]))
+                }
+                pts.append(inRoom(top + [0, 0.9, 0.3])); pts.append(inRoom(top + [0, 0.08, 0]))
+                let perch = Entity(); perch.position = q.act(top - [0, R * 0.45, 0]); perch.orientation = q; anchor.addChild(perch)
+                PLWEKit.solidBox(perch, size: [span, R * 0.9, R * 0.9 + 0.3])
+                climbPts = pts
+            }
             if let body { beings.append(Being(anchor: anchor, body: body, at: at, yaw: yaw, paint: paints.firstIndex { $0.entity === body } ?? 0)) }
         }
         await being([8.5, 0, -10], yaw: 0.4, h: 6.5, s: 1.0, R: 0.42, rungs: 4, lean: 0.1, seed: 1)   // the ladder being
@@ -138,6 +154,7 @@ import simd
     override func restoreRoom(_ s: PLWSave) {
         if s.completed.contains(.p10) { greetT = 99; done = true }
         if s.marks.contains("p10.secret") { secretFound = true }
+        if s.marks.contains("p10.climb") { climbed = true }
     }
 
     override func receive(_ e: PLWTriggerEvent) -> [PLWCommand] {
@@ -180,6 +197,21 @@ import simd
                 paints[b.paint].mat.emissive = [1, 0.68, 0]; paints[b.paint].mat.emissiveI = k
                 b.body.model?.materials = [PLWEKit.material(paints[b.paint].mat, look: look, tex: nil)]
             }
+        }
+        // The climb: hold ACT at the ladder being's feet and he goes up its rungs to stand on the top one.
+        climbCool = max(0, climbCool - f.dt); riverCool = max(0, riverCool - f.dt)
+        if let foot = climbPts.first, let top = climbPts.last {
+            let near = hypot(p.x - foot.x, p.z - foot.z) < 2.6 && p.y < 2
+            if near, !climbHint { climbHint = true; out.append(.caption("hold ACT to climb")) }
+            if near, f.actHeld, climbCool == 0 { out.append(.rail(points: climbPts, speed: 2.6)); climbCool = 8 }
+            if !climbed, simd_distance(p, top) < 1.2 { climbed = true; out += [.mark("p10.climb"), .caption("the garden, from his shoulders")] }
+        }
+        // The lazy river: hold ACT in the water and it carries him to the bank, away from the bridge (he does not fit under it).
+        let inRiver = abs(p.z - ZR) < 1.8 && p.y < -0.3, bridgeX = pathX(ZR)
+        if inRiver, !riverHint { riverHint = true; out.append(.caption("hold ACT and the river carries you")) }
+        if inRiver, f.actHeld, riverCool == 0, abs(p.x - bridgeX) > 3.2 {
+            let endX: Float = (p.x > bridgeX ? 1 : -1) * (Self.HW - 3.5)
+            if abs(endX - p.x) > 3 { out.append(.rail(points: [[p.x, -0.75, ZR], [endX, -0.75, ZR], [endX, 0.1, ZR + 2.6]], speed: 1.8)); riverCool = 14 }
         }
         let secretAt = PLWEV3(HW_secretX, 1.3, -9)
         if !secretFound, f.actPressed, hypot(p.x - secretAt.x, p.z - secretAt.z) < 2.4 {

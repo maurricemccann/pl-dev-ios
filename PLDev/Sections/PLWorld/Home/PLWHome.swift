@@ -86,6 +86,7 @@ private struct PLWHeroPreview: View {
             let fig = PLWHeroFigure()
             await fig.load(hero, height: 1.7, clips: [(.idle, "idle")])
             fig.root.position = [0, -0.85, 0]; e.add(fig.root)
+            PLWLog.note("home tile \(hero): \(fig.describe())")   // both tiles drew black in the simulator (run 49219459049); this says whether he loaded
             e.add(WorldLight.directional(3000, from: [1, 2, 3]))
             e.camera.position = [0, 0, 4.2]
         }

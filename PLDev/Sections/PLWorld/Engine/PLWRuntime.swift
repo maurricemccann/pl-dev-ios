@@ -101,6 +101,7 @@ import simd
     @ObservationIgnored private var railPoints: [SIMD3<Float>] = []             // room-local zip path; empty = not on a rail
     @ObservationIgnored private var railIndex = 0
     @ObservationIgnored private var railSpeed: Float = 0
+    @ObservationIgnored private var railClock: Float = 0                        // seconds on this rail; a ride that never arrives is let go
     private let softKick = UIImpactFeedbackGenerator(style: .soft)
     private let lightKick = UIImpactFeedbackGenerator(style: .light)
     /// glTF models face +Z. If a hero is seen walking backwards on device, this one value (set to .pi) fixes it.
@@ -470,6 +471,8 @@ import simd
 
     /// The velocity that carries his feet along the rail's room-local points at its speed; clears the rail at the last point.
     private func railVelocity(_ room: any PLWRoom, _ dt: Float) -> SIMD3<Float> {
+        railClock += dt
+        if railClock > 40 { PLWLog.note("rail let go after 40 s at point \(railIndex) of \(railPoints.count) in \(current)"); railPoints = []; return .zero }   // something stood in the way: his thumbs come back
         let feet = player.position - SIMD3(0, tuning.capsuleHeight / 2, 0)
         let d = room.root.convert(position: railPoints[railIndex], to: nil) - feet
         let dist = simd_length(d), stride = railSpeed * dt
@@ -545,7 +548,7 @@ import simd
                 if a.isFinite { pendingLift = max(0, min(30, a)) }
             case .rail(let pts, let speed):
                 guard railPoints.isEmpty, (2...64).contains(pts.count), speed.isFinite, (0.5...40).contains(speed), pts.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { continue }
-                railPoints = pts; railIndex = 0; railSpeed = speed; vel = .zero
+                railPoints = pts; railIndex = 0; railSpeed = speed; railClock = 0; vel = .zero
             case .heroPose(let name):
                 switch name {
                 case "curl": heldPose = "curl"     // no curl clip in the pack: the tucked squash below, no invented art
