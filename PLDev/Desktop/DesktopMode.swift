@@ -111,6 +111,10 @@ enum Desk {
 
     @ObservationIgnored weak var canvas: UIView?   // the view the desktop is drawn in; pointer positions are in its coordinates
     @ObservationIgnored weak var stage: DeskStage?
+    @ObservationIgnored weak var pointerStage: DeskStage?
+    @ObservationIgnored private var previewPointer: UIWindow?
+    @ObservationIgnored private var keysAttached = false
+    @ObservationIgnored private var shift = false
     var displaySize = CGSize.zero                  // the display as iOS reports it, before turning or enlarging
     @ObservationIgnored weak var focus: UIView?    // the text box last clicked in a PL DEV screen
     @ObservationIgnored private var attached = Set<ObjectIdentifier>()
@@ -139,6 +143,7 @@ enum Desk {
         if !on {
             guard previewing else { return }
             previewWindow?.isHidden = true; previewWindow = nil
+            previewPointer?.isHidden = true; previewPointer = nil
             padWindow?.isHidden = true; padWindow = nil
             previewing = false; connected = false; typing = false; padInset = 0
             note("preview ended")
@@ -157,6 +162,18 @@ enum Desk {
         w.transform = CGAffineTransform(scaleX: scale, y: scale)
         w.center = CGPoint(x: screen.width / 2, y: screen.height / 2)
         w.isHidden = false
+        let tip = UIWindow(windowScene: scene)   // the pointer, above anything an app presents and below the pad
+        tip.isUserInteractionEnabled = false
+        tip.backgroundColor = .clear
+        let tipHost = UIHostingController(rootView: DeskPointerView())
+        tipHost.view.backgroundColor = .clear
+        tip.rootViewController = tipHost
+        tip.frame = CGRect(origin: .zero, size: canvas)
+        tip.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1.5)
+        tip.transform = w.transform
+        tip.center = w.center
+        tip.isHidden = false
+        previewPointer = tip
         let pad = UIWindow(windowScene: scene)
         let host = UIHostingController(rootView: DesktopPad(compact: true))
         host.view.backgroundColor = .clear
@@ -409,6 +426,7 @@ enum Desk {
     func applyDisplay() {
         guard !previewing else { return }
         stage?.arrange()
+        pointerStage?.arrange()
         cursor = CGPoint(x: min(cursor.x, size.width), y: min(cursor.y, size.height))
         let a = area
         for i in windows.indices {
@@ -704,6 +722,10 @@ enum Desk {
                 s.contentOffset.y = min(max(s.contentOffset.y + dy, top), bottom)
                 return
             }
+            if let web = v as? WKWebView {   // a page that does not scroll by itself: hand it the wheel (the Linux desktop)
+                web.evaluateJavaScript(DeskWeb.wheelScript(web.convert(cursor, from: canvas), dy), completionHandler: nil)
+                return
+            }
             view = v.superview
         }
     }
@@ -749,6 +771,45 @@ enum Desk {
         if let web = frontWeb { web.go(text); return }
         show("web")
         DeskWeb.browser.go(text)
+    }
+
+    // MARK: a keyboard plugged into the phone
+
+    /// One key of a hardware keyboard, by its standard key number. Where the phone is already typing into a box of its
+    /// own, iOS has the key and this stays out of it. In the Linux window every key goes down and up as pressed, so
+    /// Ctrl and Alt hold; elsewhere a key types where the phone's Type button would.
+    func key(_ code: Int, _ down: Bool) {
+        if code == 225 || code == 229 { shift = down; return }
+        let linux = front?.id == "r1" && popup == nil && sheet == nil && !launcher
+        if let held = [224: 0xFFE3, 228: 0xFFE4, 226: 0xFFE9, 230: 0xFFEA][code] {   // Ctrl and Alt
+            if linux { DeskWeb.r1.linuxKey(held, down: down) }
+            return
+        }
+        if UIResponder.plFirst is UITextInput { return }
+        if linux {
+            let named = [40: 0xFF0D, 41: 0xFF1B, 42: 0xFF08, 43: 0xFF09, 76: 0xFFFF, 79: 0xFF53, 80: 0xFF51, 81: 0xFF54, 82: 0xFF52]
+            if let symbol = named[code] { DeskWeb.r1.linuxKey(symbol, down: down) }
+            else if let value = Self.character(code, shift)?.unicodeScalars.first?.value { DeskWeb.r1.linuxKey(Int(value), down: down) }
+            return
+        }
+        guard down else { return }
+        switch code {
+        case 40: enterKey()
+        case 41: escape()
+        case 42: deleteKey()
+        default: if let c = Self.character(code, shift) { typeText(String(c)) }
+        }
+    }
+
+    /// The character a key makes on a US keyboard, with or without Shift.
+    static func character(_ code: Int, _ shift: Bool) -> Character? {
+        if code >= 4, code <= 39 {
+            return Array(shift ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()" : "abcdefghijklmnopqrstuvwxyz1234567890")[code - 4]
+        }
+        if code == 44 { return " " }
+        let marks: [Int: (Character, Character)] = [45: ("-", "_"), 46: ("=", "+"), 47: ("[", "{"), 48: ("]", "}"), 49: ("\\", "|"), 51: (";", ":"),
+                                                    52: ("'", "\""), 53: ("`", "~"), 54: (",", "<"), 55: (".", ">"), 56: ("/", "?")]
+        return marks[code].map { shift ? $0.1 : $0.0 }
     }
 
     // MARK: picture runs
@@ -939,7 +1000,14 @@ enum Desk {
         let all = GCMouse.mice()
         if all.count != mice { mice = all.count; note("mouse: \(all.count) found") }
         let hasKeys = GCKeyboard.coalesced != nil
-        if hasKeys != keyboard { keyboard = hasKeys; note("keyboard: \(hasKeys ? "found" : "none")") }
+        if hasKeys != keyboard { keyboard = hasKeys; note("keyboard: \(hasKeys ? "found" : "none")"); keysAttached = false }
+        if hasKeys, !keysAttached, let input = GCKeyboard.coalesced?.keyboardInput {
+            keysAttached = true
+            input.keyChangedHandler = { _, _, code, pressed in
+                let raw = code.rawValue
+                Task { @MainActor in DesktopState.shared.key(raw, pressed) }
+            }
+        }
         for mouse in all where !attached.contains(ObjectIdentifier(mouse)) {
             attached.insert(ObjectIdentifier(mouse))
             guard let input = mouse.mouseInput else { continue }
@@ -961,6 +1029,17 @@ enum Desk {
             }
         }
     }
+}
+
+extension UIResponder {
+    private static weak var plFound: UIResponder?
+    /// What the phone's keyboard is typing into right now, if anything.
+    static var plFirst: UIResponder? {
+        plFound = nil
+        UIApplication.shared.sendAction(#selector(plMark), to: nil, from: nil, for: nil)
+        return plFound
+    }
+    @objc private func plMark() { UIResponder.plFound = self }
 }
 
 /// The desktop's window, on the display or as the phone preview. It counts the touch events it is given, which is how the
@@ -991,11 +1070,21 @@ final class DesktopWindow: UIWindow {
 /// has them: the picture is drawn at its own size inside this view, then turned and enlarged to fill the display
 /// (his ask 12-14: his second display hangs upside down).
 final class DeskStage: UIViewController {
-    let host = UIHostingController(rootView: DesktopView())
+    let host: UIViewController
+    private let clear: Bool
+
+    init<Content: View>(_ content: Content, clear: Bool = false) {
+        host = UIHostingController(rootView: content)
+        self.clear = clear
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { return nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = clear ? .clear : .black
+        if clear { host.view.backgroundColor = .clear }
         addChild(host)
         view.addSubview(host.view)
         host.didMove(toParent: self)
@@ -1025,17 +1114,27 @@ final class DeskStage: UIViewController {
 /// The scene iOS connects on the display once the accessory below is registered.
 final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var pointer: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = DesktopWindow(windowScene: windowScene)
-        let stage = DeskStage()
+        let stage = DeskStage(DesktopView())
         window.rootViewController = stage
+        let tipStage = DeskStage(DeskPointerView(), clear: true)
+        let tip = UIWindow(windowScene: windowScene)
+        tip.isUserInteractionEnabled = false
+        tip.backgroundColor = .clear
+        tip.rootViewController = tipStage
+        tip.windowLevel = .alert + 1
+        tip.isHidden = false
+        pointer = tip
         window.isHidden = false   // shown, never key: the phone's window keeps the keyboard
         self.window = window
         let state = DesktopState.shared
         if state.previewing { state.setPreview(false) }   // a real display replaces the preview
         state.stage = stage
+        state.pointerStage = tipStage
         state.canvas = stage.host.view
         state.displaySize = windowScene.coordinateSpace.bounds.size
         state.size = state.displaySize
@@ -1052,6 +1151,7 @@ final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidDisconnect(_ scene: UIScene) {
         window = nil
+        pointer = nil
         DesktopState.shared.connected = false
         DesktopState.shared.note("display disconnected")
     }
@@ -1077,6 +1177,18 @@ struct DesktopAccessory: UIViewControllerRepresentable {
 }
 
 /// The pointer, in its own view so moving it redraws nothing else.
+/// The pointer's own layer. It sits in a window above the desktop's, so a sheet, an alert or a menu an app opens
+/// does not cover it (found reading the code 12-14: the pointer was drawn under anything an app presented).
+struct DeskPointerView: View {
+    var body: some View {
+        let size = DesktopState.shared.size
+        ZStack(alignment: .topLeading) { DeskCursor() }
+            .frame(width: size.width, height: size.height)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+    }
+}
+
 private struct DeskCursor: View {
     var body: some View {
         let p = DesktopState.shared.cursor
@@ -1154,7 +1266,6 @@ struct DesktopView: View {
             if state.launcher { launcher }
             if let kind = state.sheet { sheetView(kind) }
             if let open = state.popup { popupView(open) }
-            DeskCursor()
         }
         .ignoresSafeArea()
     }
@@ -1185,7 +1296,6 @@ struct DesktopView: View {
             }
             Text(state.front.flatMap { state.app($0.id)?.title } ?? "PL Desktop").font(.system(size: 14, weight: .semibold)).padding(.leading, 8)
             Spacer(minLength: 8)
-            Text(state.log.first ?? "").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 360, alignment: .trailing)
             Image(systemName: "square.on.square").font(.system(size: 13)).frame(width: Desk.tasksW)
             Text(state.trayText).font(.system(size: 13).monospacedDigit()).lineLimit(1).frame(width: Desk.quickW)
             HStack(spacing: 6) {

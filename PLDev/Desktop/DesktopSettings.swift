@@ -275,6 +275,9 @@ struct DeskSettings: View {
                 Text(state.touchWorks ? "Clicks arrive as real touches, so every screen works as it does under a finger."
                      : "This iOS does not take sent touches. Clicks press buttons and links; drags inside an app do not work.")
                 Text("Mouse: \(state.mice) · keyboard: \(state.keyboard ? "yes" : "no")")
+                ForEach(Array(state.log.prefix(6).enumerated()), id: \.offset) { _, line in
+                    Text(line).foregroundStyle(.secondary)
+                }
             }
             .font(.footnote)
         }

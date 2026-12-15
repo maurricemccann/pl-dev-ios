@@ -101,6 +101,16 @@ import WebKit
         view.evaluateJavaScript("(function(k,s){var e=document.activeElement;if(e&&e.tagName==='INPUT'&&e.id!=='noVNC_keyboardinput'){if(s&&e.form){if(e.form.requestSubmit){e.form.requestSubmit();}else{e.form.submit();}}else if(k===0xFF08){e.value=e.value.slice(0,-1);e.dispatchEvent(new Event('input',{bubbles:true}));}return;}import('./app/ui.js').then(function(m){var r=m.default.rfb;if(r){r.sendKey(k,null);}});})(\(symbol),\(submit))", completionHandler: nil)
     }
 
+    /// One key going down or coming up on the Linux desktop: a hardware keyboard's keys, so Ctrl and Alt hold.
+    func linuxKey(_ symbol: Int, down: Bool) {
+        view.evaluateJavaScript("import('./app/ui.js').then(function(m){var r=m.default.rfb;if(r){r.sendKey(\(symbol),null,\(down));}})", completionHandler: nil)
+    }
+
+    /// A turn of the wheel at a point of a page that does not scroll by itself (the Linux desktop takes it as its own wheel).
+    static func wheelScript(_ p: CGPoint, _ dy: CGFloat) -> String {
+        "(function(x,y,d){var e=document.elementFromPoint(x,y)||document.body;e.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,deltaY:d,deltaMode:0}));})(\(Int(p.x)),\(Int(p.y)),\(Int(dy)))"
+    }
+
     /// A click at a point of the page, for when a sent touch does not land: the mouse events a desktop page listens for, then the link or button there.
     static func tapScript(_ p: CGPoint) -> String {
         "(function(x,y){var e=document.elementFromPoint(x,y);if(!e)return;var o={bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,button:0};['mousedown','mouseup'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,o));});var t=e.closest('a,button,input,textarea,select,label,summary,[role=button],[onclick]')||e;if(t.focus){t.focus();}t.click();})(\(Int(p.x)),\(Int(p.y)))"
