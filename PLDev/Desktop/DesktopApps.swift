@@ -185,7 +185,18 @@ struct DeskR1: View {
     private var routes: [URL] {
         var list = [DesktopState.shared.r1Address]
         if let home = AppModel.shared.config?.desktop?.r1Home { list.append(home) }
-        return list.filter { !$0.isEmpty }.compactMap { URL(string: ($0.hasSuffix("/") ? $0 : $0 + "/") + "vnc.html?autoconnect=1&resize=scale") }
+        // The password rides after the #, which the page reads and the network request never carries.
+        let pass = Self.password.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let tail = "vnc.html?autoconnect=1&resize=scale" + (pass.isEmpty ? "" : "#password=" + pass)
+        return list.filter { !$0.isEmpty }.compactMap { URL(string: ($0.hasSuffix("/") ? $0 : $0 + "/") + tail) }
+    }
+
+    static let passwordAccount = "desktop.r1.password"
+
+    /// The Linux screen's password: the one kept on this phone (Keychain), else the config's, else none and the page asks.
+    static var password: String {
+        if let data = KeyStore.load(account: passwordAccount), let text = String(data: data, encoding: .utf8), !text.isEmpty { return text }
+        return AppModel.shared.config?.desktop?.r1Password ?? ""
     }
 
     var body: some View {

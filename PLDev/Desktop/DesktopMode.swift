@@ -162,7 +162,9 @@ enum Desk {
         let w = DesktopWindow(windowScene: scene)
         w.passFingers = true
         w.frame = CGRect(origin: .zero, size: canvas)
-        w.rootViewController = UIHostingController(rootView: DesktopView())
+        let desk = UIHostingController(rootView: DesktopView())
+        desk.safeAreaRegions = []
+        w.rootViewController = desk
         w.windowLevel = .normal + 1
         w.transform = CGAffineTransform(scaleX: scale, y: scale)
         w.center = CGPoint(x: screen.width / 2, y: screen.height / 2)
@@ -171,6 +173,7 @@ enum Desk {
         tip.isUserInteractionEnabled = false
         tip.backgroundColor = .clear
         let tipHost = UIHostingController(rootView: DeskPointerView())
+        tipHost.safeAreaRegions = []
         tipHost.view.backgroundColor = .clear
         tip.rootViewController = tipHost
         tip.frame = CGRect(origin: .zero, size: canvas)
@@ -1134,7 +1137,9 @@ final class DeskStage: UIViewController {
     private let clear: Bool
 
     init<Content: View>(_ content: Content, clear: Bool = false) {
-        host = UIHostingController(rootView: content)
+        let hosting = UIHostingController(rootView: content)
+        hosting.safeAreaRegions = []   // the desktop stays put when a box takes the phone's keyboard (it slid up, his screenshot 12-14)
+        host = hosting
         self.clear = clear
         super.init(nibName: nil, bundle: nil)
     }

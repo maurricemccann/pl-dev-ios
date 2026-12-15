@@ -191,6 +191,8 @@ struct DeskKeys: View {
 
 struct DeskSettings: View {
     private var state: DesktopState { DesktopState.shared }
+    @State private var r1Password = ""
+    @State private var r1Saved = false
 
     var body: some View {
         if let id = state.settingsFor, let item = state.app(id) { appPage(item) } else { home }
@@ -245,6 +247,17 @@ struct DeskSettings: View {
             Section {
                 Text(state.r1Address.isEmpty ? "No address yet. Load the config that names it, or type it in PL Desktop on your phone and tap Set R1."
                      : (AppModel.shared.config?.desktop?.r1 ?? "").isEmpty ? "Address typed on this phone." : "Address read from your config.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                SecureField("Linux screen password", text: $r1Password).textContentType(.password).frame(minHeight: 36)
+                Button(r1Saved ? "Saved on this phone" : "Save the password on this phone") {
+                    do {
+                        if r1Password.isEmpty { KeyStore.delete(account: DeskR1.passwordAccount) }
+                        else { try KeyStore.save(Data(r1Password.utf8), account: DeskR1.passwordAccount) }
+                        r1Saved = true; r1Password = ""
+                    } catch { r1Saved = false; state.note("R1 password not saved: \(error.localizedDescription)") }
+                }
+                .frame(minHeight: 36)
+                Text(DeskR1.password.isEmpty ? "No password kept. The Linux window will ask for it each time." : "A password is kept. The Linux window signs in by itself. Save an empty box to forget it.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("Open the R1 Linux desktop") { state.show("r1") }.frame(minHeight: 36)
             } header: { Text("R1 Linux") }

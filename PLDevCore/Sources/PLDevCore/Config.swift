@@ -17,7 +17,9 @@ public struct PLDevConfig: Codable, Sendable, Equatable {
         public var r1: String?
         /// The same desktop on the home network, tried when the first address does not answer (the private network is off).
         public var r1Home: String?
-        public init(r1: String? = nil, r1Home: String? = nil) { self.r1 = r1; self.r1Home = r1Home }
+        /// The Linux screen's own password, if the config carries it. The phone can also keep one of its own (Settings, R1 Linux).
+        public var r1Password: String?
+        public init(r1: String? = nil, r1Home: String? = nil, r1Password: String? = nil) { self.r1 = r1; self.r1Home = r1Home; self.r1Password = r1Password }
     }
 
     public struct Origin: Codable, Sendable, Equatable {
