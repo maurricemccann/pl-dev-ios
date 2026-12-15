@@ -18,6 +18,7 @@ import UIKit
     private var controller: AnimationPlaybackController?
     private(set) var missing = false
     private var hero: PLWHero = .glyphGuy, restWritten = false
+    private var furBase: [(MeshResource, MeshResource.Contents)] = []   // each mesh as it was before the fur, so another look can take it off
     private var armature: Entity?, bind = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1), checked = 0
     private let upright = Entity()   // the rig correction lives here: no clip animates this entity
     private var fit: Entity?
@@ -32,8 +33,61 @@ import UIKit
     static let moves: [(Pose, String)] = [(.idle, "idle"), (.walking, "walking"), (.jog, "jogging"), (.run, "running"), (.jump, "jump"), (.land, "landing"), (.stop, "run-stop")]
     func wear(_ l: PLWHeroLook) {
         guard let model else { return }
+        if !furBase.isEmpty {   // the fur is extra parts in his mesh: take them off before any look is painted
+            for (mesh, was) in furBase { do { try mesh.replace(with: was) } catch { PLWLog.fail("fur off", error) } }
+            furBase = []; restWritten = false
+        }
         if l.needsRest, !restWritten { restWritten = true; writeRest(model) }
         ThreeDModels.paint(model, l.material(hero))
+        if l == .fuzzy { growFur(model) }
+    }
+
+    /// Fuzzy's fur, as glyph-look.js grows it: every skinned part is copied `PLWHeroLook.furShells` times into the same mesh, each copy
+    /// pushed further out along its normal, and `plwFur` cuts each copy down to strands. One mesh, so one skeleton moves it all.
+    /// The crown ("path11") and any unskinned part stay bare. shortcut: no drooping tips, add them if the fur reads stiff on his phone.
+    private func growFur(_ e: Entity) {
+        var hosts: [Entity] = []
+        func gather(_ x: Entity) { if x.components[ModelComponent.self] != nil { hosts.append(x) }; x.children.forEach(gather) }
+        gather(e)
+        let tall = hosts.compactMap { $0.components[ModelComponent.self]?.mesh.bounds.extents.y }.max() ?? 0
+        let n = PLWHeroLook.furShells
+        let coats = (1...n).compactMap { PLWHeroLook.fur(Float($0) / Float(n), hero) }
+        guard tall > 0, coats.count == n else { PLWLog.note("FAILED fur: \(tall > 0 ? "its shader could not be made" : "the hero has no mesh to measure")"); return }
+        let reach = 0.022 * tall
+        var grown = 0, points = 0
+        for host in hosts where !host.name.contains("path11") {
+            guard var mc = host.components[ModelComponent.self] else { continue }
+            let was = mc.mesh.contents, first = mc.materials.count
+            var c = was, added = 0
+            c.models = MeshModelCollection(was.models.map { model in
+                var m = model
+                var parts = Array(model.parts)
+                for part in model.parts {
+                    let pos = part.positions.elements
+                    guard part.jointInfluences != nil, let nor = part.normals?.elements, nor.count == pos.count else { continue }
+                    for k in 1...n {
+                        var s = MeshResource.Part(id: "\(part.id)-fur\(k)", materialIndex: first + k - 1)
+                        let out = reach * Float(k) / Float(n)
+                        s.positions = MeshBuffers.Positions(zip(pos, nor).map { $0 + simd_normalize($1) * out })
+                        s.normals = part.normals
+                        s.textureCoordinates = MeshBuffers.TextureCoordinates(pos.map { SIMD2<Float>($0.x, $0.y) / tall })
+                        s.triangleIndices = part.triangleIndices
+                        s.jointInfluences = part.jointInfluences
+                        s.skeletonID = part.skeletonID
+                        parts.append(s); added += pos.count
+                    }
+                }
+                m.parts = MeshPartCollection(parts)
+                return m
+            })
+            guard added > 0 else { continue }
+            do { try mc.mesh.replace(with: c) } catch { PLWLog.fail("fur", error); continue }
+            furBase.append((mc.mesh, was))
+            mc.materials += coats
+            host.components.set(mc)
+            grown += 1; points += added
+        }
+        PLWLog.note("fur grown on \(grown) of \(hosts.count) hero meshes, \(points) points added")
     }
 
     /// His v4 has no UVs, so a look that follows the body (kintsugi's seams) has nothing to hold on to while he moves. This writes

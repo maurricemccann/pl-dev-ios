@@ -3,7 +3,7 @@ import RealityKit
 import UIKit
 
 /// v2's crowned looks for the hero (numbers from glyph-look.js). Kintsugi and toon are drawn by `PLWLooks.metal`; fuzzy is the
-/// velvet sheen without the web version's 24 fur shells. shortcut: no shells, add them if the sheen alone reads flat on his phone.
+/// velvet sheen under the fur shells `PLWHeroFigure.growFur` adds (his pick 12-15: the sheen alone read as flat blue).
 enum PLWHeroLook: String, CaseIterable {
     case gold, polished, marble, mono, clay, chrome, glaze, glass, kintsugi, toon, fuzzy
 
@@ -23,6 +23,19 @@ enum PLWHeroLook: String, CaseIterable {
         guard let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary() else { PLWLog.note("FAILED look \(name): no shader library"); return nil }
         do { return try CustomMaterial(surfaceShader: .init(named: name, in: library), geometryModifier: nil, lightingModel: lighting) }
         catch { PLWLog.fail("look \(name)", error); return nil }
+    }
+
+    /// shortcut: 8 fur shells where the web version has 24, raise it if the strands read as steps on his phone and the frame rate allows.
+    static let furShells = 8
+    /// One fur shell, `t` of the way from skin (0) to tip (1): FUZZ base to tip in glyph-look.js, his blue and her pink.
+    @MainActor static func fur(_ t: Float, _ hero: PLWHero) -> RealityKit.Material? {
+        guard var m = drawn("plwFur", .lit) as? CustomMaterial else { return nil }
+        let a: SIMD3<Float> = hero == .glyphGirl ? [0.22, 0.004, 0.045] : [0.004, 0.03, 0.22], b: SIMD3<Float> = hero == .glyphGirl ? [0.72, 0.06, 0.22] : [0.06, 0.24, 0.78]
+        let c = a + (b - a) * t   // linear light, as three.js holds them
+        func s(_ x: Float) -> CGFloat { CGFloat(pow(x, 1 / 2.2)) }
+        m.baseColor.tint = UIColor(red: s(c.x), green: s(c.y), blue: s(c.z), alpha: 1)
+        m.custom.value = [t, 0, 0, 0]
+        return m
     }
 
     @MainActor func material(_ hero: PLWHero = .glyphGuy) -> RealityKit.Material {

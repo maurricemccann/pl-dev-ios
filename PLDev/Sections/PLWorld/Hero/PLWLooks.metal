@@ -57,3 +57,15 @@ static float plw_seam(float3 p) {
     if (abs(dot(N, V)) < 0.24) { col = float3(0.003); }
     params.surface().set_emissive_color(half3(col));
 }
+
+// Fur: one shell of fuzzy's coat. Round strands on the rest-pose grid (uv0, written by growFur), thinner toward the tip; about one
+// cell in eight grows nothing. The shell's place from skin (0) to tip (1) arrives in the custom value, its colour in the tint.
+[[visible]] void plwFur(realitykit::surface_parameters params) {
+    float t = params.uniforms().custom_parameter().x;
+    float2 q = params.geometry().uv0() * 260.0;
+    float2 c = floor(q);
+    float2 o = float2(plw_h3(float3(c.x, c.y, 0.0)), plw_h3(float3(c.x, c.y, 7.1))) * 0.5 + 0.25;
+    if (length(fract(q) - o) > 0.42 * (1.0 - t * 0.85) || plw_h3(float3(c.x, c.y, 1.7)) < 0.12) { discard_fragment(); }
+    params.surface().set_base_color(params.material_constants().base_color_tint());
+    params.surface().set_roughness(1.0);
+}
