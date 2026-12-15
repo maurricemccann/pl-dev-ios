@@ -283,6 +283,11 @@ struct DeskSettings: View {
                     }
                 }
             }
+            Section {
+                ForEach(DesktopState.shortcuts, id: \.0) { keys, what in
+                    HStack { Text(what); Spacer(); Text(keys).foregroundStyle(.secondary).monospaced() }.font(.system(size: 14))
+                }
+            } header: { Text("Keyboard shortcuts") } footer: { Text("For a keyboard joined to the phone. Arrow up and down scroll the window in front.") }
             Section("This desktop") {
                 Text(state.displayLine)
                 Text(state.touchWorks ? "Clicks arrive as real touches, so every screen works as it does under a finger."

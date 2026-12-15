@@ -19,7 +19,7 @@ import WebKit
 struct DeskApp: Identifiable, Equatable { let id: String; let title: String; let symbol: String }
 
 /// One open window. `back` is where it sat before it was snapped or filled; `hidden` is minimised.
-struct DeskWindow: Identifiable, Equatable {
+struct DeskWindow: Identifiable, Equatable, Codable {
     let id: String
     var frame: CGRect
     var z: Int
@@ -151,6 +151,7 @@ enum Desk {
             previewPointer?.isHidden = true; previewPointer = nil
             padWindow?.isHidden = true; padWindow = nil
             previewing = false; connected = false; typing = false; padInset = 0
+            UIApplication.shared.isIdleTimerDisabled = false
             note("preview ended")
             return
         }
@@ -371,13 +372,13 @@ enum Desk {
     private func barMenu(_ name: String) -> [DeskRow] {
         switch name {
         case "File":
-            return [DeskRow(title: "New Browser window", action: "newweb"), DeskRow(title: "Close window", action: "close")]
+            return [DeskRow(title: "New Browser window", action: "newweb"), DeskRow(title: "Close window", action: "close"), DeskRow(title: "Take a screenshot", action: "shot")]
         case "View":
             var rows = Self.shapeRows
             if prefs.wallpaper != nil { rows.append(DeskRow(title: "House background", action: "plain")) }
             return rows
         default:
-            var rows = [DeskRow(title: "Minimise", action: "minimise"), DeskRow(title: "All windows", action: "tasks"),
+            var rows = [DeskRow(title: "Minimise", action: "minimise"), DeskRow(title: "Next window", action: "next"), DeskRow(title: "All windows", action: "tasks"),
                         DeskRow(title: "Show desktop", action: "showDesktop"), DeskRow(title: "All apps", action: "launcher")]
             for w in taskList { rows.append(DeskRow(title: app(w.id)?.title ?? w.id, action: "front:" + w.id)) }
             return rows
@@ -401,7 +402,7 @@ enum Desk {
         launcher = false; popup = nil; sheet = nil
         if let i = windows.firstIndex(where: { $0.id == id }) { windows[i].hidden = false; raise(id); return }
         zTop += 1
-        let wide = prefs.wide || ["web", "r1", "view", "plworld", "settings"].contains(id) || id.hasPrefix("web:")
+        let wide = id != "curate" && (prefs.wide || ["web", "r1", "view", "plworld", "settings"].contains(id) || id.hasPrefix("web:"))
         let w = min(wide ? 960 : 480, area.width - 40), h = min(wide ? 600 : 780, area.height - 20)
         let step = CGFloat(windows.count % 6) * 28
         let x = min(max(10, area.midX - w / 2 - 70 + step), area.maxX - w - 10)
@@ -454,6 +455,7 @@ enum Desk {
 
     /// One named action, from a menu row, a panel row or a button on the phone.
     func perform(_ action: String, target: String? = nil) {
+        defer { saveLayout() }
         let parts = action.split(separator: ":", maxSplits: 1).map(String.init)
         let value = parts.count > 1 ? parts[1] : ""
         let id = target ?? front?.id
@@ -476,8 +478,54 @@ enum Desk {
         case "flip": prefs.rotation = (prefs.rotation + 180) % 360; prefs.save(); applyDisplay()
         case "turn": prefs.rotation = Int(value) ?? 0; prefs.save(); applyDisplay()
         case "zoom": prefs.zoom = Double(value) ?? 1; prefs.save(); applyDisplay()
+        case "next": nextWindow()
+        case "shot": screenshot()
         default: break
         }
+    }
+
+    /// The window furthest back comes to the front, so repeating it walks through them all.
+    private func nextWindow() {
+        let open = taskList.filter { !$0.hidden }
+        if open.count > 1, let last = open.last { show(last.id) }
+    }
+
+    /// The whole desktop as a picture, kept in Files under Screenshots.
+    private func screenshot() {
+        guard let canvas else { return }
+        popup = nil
+        let image = UIGraphicsImageRenderer(bounds: canvas.bounds).image { _ in canvas.drawHierarchy(in: canvas.bounds, afterScreenUpdates: false) }
+        let folder = DeskFiles.root.appendingPathComponent("Screenshots", isDirectory: true)
+        let format = DateFormatter()
+        format.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let stamp = format.string(from: Date())
+        do {
+            guard let data = image.pngData() else { addNote("Screenshot not saved: no picture came back."); return }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: folder.appendingPathComponent("Desktop \(stamp).png"))
+            addNote("Screenshot saved. Open Files, Screenshots.")
+        } catch { addNote("Screenshot not saved: \(error.localizedDescription)") }
+    }
+
+    /// Which windows are open and where, kept on the phone so the desktop comes back as he left it. Passwords and the
+    /// file viewer are left out: one must ask for Face ID again, the other needs its file.
+    private func saveLayout() {
+        guard demo == nil, connected else { return }
+        let keep = windows.filter { !$0.id.hasPrefix("web:") && $0.id != "view" && $0.id != "keys" }
+        if let data = try? JSONEncoder().encode(keep) { UserDefaults.standard.set(data, forKey: "desktop.windows") }
+    }
+    private func restoreLayout() {
+        guard windows.isEmpty, demo == nil, let data = UserDefaults.standard.data(forKey: "desktop.windows"),
+              let kept = try? JSONDecoder().decode([DeskWindow].self, from: data) else { return }
+        let a = area
+        windows = kept.filter { app($0.id) != nil }.map { w in
+            var w = w
+            w.back = nil
+            w.frame.size = CGSize(width: min(max(w.frame.width, 320), a.width), height: min(max(w.frame.height, 240), a.height))   // a smaller display than last time
+            w.frame.origin = CGPoint(x: min(max(w.frame.minX, a.minX), a.maxX - w.frame.width), y: min(max(w.frame.minY, a.minY), a.maxY - w.frame.height))
+            return w
+        }
+        zTop = windows.map(\.z).max() ?? 0
     }
 
     /// Turns and sizes the picture on the display to match the settings, then keeps the pointer and every window on it.
@@ -528,6 +576,7 @@ enum Desk {
     /// The pointer comes up: a press that did not travel is a click; a window dropped on an edge or a corner snaps there.
     func release() {
         guard pressed else { return }
+        defer { saveLayout() }
         pressed = false
         let was = mode
         mode = .none
@@ -843,6 +892,13 @@ enum Desk {
     /// Ctrl and Alt hold; elsewhere a key types where the phone's Type button would.
     func key(_ code: Int, _ down: Bool) {
         if code == 225 || code == 229 { shift = down; return }
+        if code == 227 || code == 231 { return }
+        // Command is read live, not remembered: a key-up missed while the phone was elsewhere would leave it stuck.
+        let board = GCKeyboard.coalesced?.keyboardInput
+        if board?.button(forKeyCode: .leftGUI)?.isPressed == true || board?.button(forKeyCode: .rightGUI)?.isPressed == true {
+            if down { shortcut(code) }
+            return
+        }
         let linux = front?.id == "r1" && popup == nil && sheet == nil && !launcher
         if let held = [224: 0xFFE3, 228: 0xFFE4, 226: 0xFFE9, 230: 0xFFEA][code] {   // Ctrl and Alt
             if linux { DeskWeb.r1.linuxKey(held, down: down) }
@@ -860,7 +916,40 @@ enum Desk {
         case 40: enterKey()
         case 41: escape()
         case 42: deleteKey()
+        case 81: scroll(dy: 60)
+        case 82: scroll(dy: -60)
         default: if let c = Self.character(code, shift) { typeText(String(c)) }
+        }
+    }
+
+    /// Command with a key. Command with Tab, Space or H belongs to iOS, so the desktop uses its neighbours.
+    static let shortcuts: [(String, String)] = [("Command `", "Next window"), ("Command W", "Close the window"), ("Command M", "Minimise"),
+        ("Command F", "Fill the screen, or back"), ("Command Left / Right", "Left half / right half"), ("Command Up / Down", "Fill / minimise"),
+        ("Command K", "All apps"), ("Command E", "All windows"), ("Command D", "Show the desktop"), ("Command N", "New Browser window"),
+        ("Command R  [  ]", "Browser: load again, back, forward"), ("Command V", "Paste"), ("Command S", "Screenshot into Files"),
+        ("Command ,", "Settings")]
+
+    private func shortcut(_ code: Int) {
+        switch code {
+        case 53: perform("next")
+        case 26: perform("close")
+        case 16, 81: perform("minimise")
+        case 9, 82: perform("snap:full")
+        case 80: perform("snap:left")
+        case 79: perform("snap:right")
+        case 14: perform("launcher")
+        case 8: perform("tasks")
+        case 7: perform("showDesktop")
+        case 17: perform("newweb")
+        case 22: perform("shot")
+        case 54: perform("settings")
+        case 21: frontWeb?.view.reload()
+        case 47: frontWeb?.view.goBack()
+        case 48: frontWeb?.view.goForward()
+        case 25:
+            if UIResponder.plFirst is UITextInput { return }   // the phone's own box pastes by itself
+            if let text = UIPasteboard.general.string { typeText(text) }
+        default: break
         }
     }
 
@@ -1015,6 +1104,8 @@ enum Desk {
         Self.wakeReadableItems()
         if !DeskTouch.ready { touchWorks = false; note("touch sending is not on this iOS: pressing buttons instead") }
         loadWallpaper()
+        restoreLayout()
+        UIApplication.shared.isIdleTimerDisabled = true   // a sleeping phone would black the display out
         startStatus()
         guard watcher == nil else { return }
         watcher = Task { [weak self] in
@@ -1218,6 +1309,7 @@ final class DesktopSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window = nil
         pointer = nil
         DesktopState.shared.connected = false
+        UIApplication.shared.isIdleTimerDisabled = false
         DesktopState.shared.note("display disconnected")
     }
 }
