@@ -118,6 +118,8 @@ enum Desk {
 
     private enum PressMode { case none, furniture, drag(String, Bool), content }
 
+    @ObservationIgnored private var touring = false
+    @ObservationIgnored private var tourWatch: Task<Void, Never>?
     @ObservationIgnored weak var canvas: UIView?   // the view the desktop is drawn in; pointer positions are in its coordinates
     @ObservationIgnored weak var stage: DeskStage?
     @ObservationIgnored weak var pointerStage: DeskStage?
@@ -1007,15 +1009,17 @@ enum Desk {
             return
         }
         let linux = front?.id == "r1" && popup == nil && sheet == nil && !launcher
+        // On a German, French or UK keyboard the right Alt picks a key's third character, so it is not sent on as Alt.
+        let third = prefs.layout != nil && board?.button(forKeyCode: .rightAlt)?.isPressed == true
         if let held = [224: 0xFFE3, 228: 0xFFE4, 226: 0xFFE9, 230: 0xFFEA][code] {   // Ctrl and Alt
-            if linux { DeskWeb.r1.linuxKey(held, down: down) }
+            if linux, !(code == 230 && prefs.layout != nil) { DeskWeb.r1.linuxKey(held, down: down) }
             return
         }
         if UIResponder.plFirst is UITextInput { return }
         if linux {
             let named = [40: 0xFF0D, 41: 0xFF1B, 42: 0xFF08, 43: 0xFF09, 76: 0xFFFF, 79: 0xFF53, 80: 0xFF51, 81: 0xFF54, 82: 0xFF52]
             if let symbol = named[code] { DeskWeb.r1.linuxKey(symbol, down: down) }
-            else if let value = Self.character(code, shift, prefs.layout)?.unicodeScalars.first?.value { DeskWeb.r1.linuxKey(Int(value), down: down) }
+            else if let value = Self.character(code, shift, prefs.layout, third)?.unicodeScalars.first?.value { DeskWeb.r1.linuxKey(Int(value), down: down) }
             return
         }
         guard down else { return }
@@ -1025,7 +1029,7 @@ enum Desk {
         case 42: deleteKey()
         case 81: scroll(dy: 60)
         case 82: scroll(dy: -60)
-        default: if let c = Self.character(code, shift, prefs.layout) { typeText(String(c)) }
+        default: if let c = Self.character(code, shift, prefs.layout, third) { typeText(String(c)) }
         }
     }
 
@@ -1062,7 +1066,6 @@ enum Desk {
     }
 
     /// The keys that differ from a US keyboard, by layout: plain, then with Shift.
-    /// shortcut: the right-Alt third level (@ and the euro sign on German and French) is not here; add a third column when he uses one.
     static let layouts = ["US", "UK", "German", "French"]
     private static let other: [String: [Int: (Character, Character)]] = [
         "UK": [31: ("2", "\""), 32: ("3", "£"), 52: ("'", "@"), 50: ("#", "~"), 53: ("`", "¬"), 100: ("\\", "|")],
@@ -1074,8 +1077,16 @@ enum Desk {
                    45: (")", "°"), 46: ("=", "+"), 47: ("^", "¨"), 48: ("$", "£"), 50: ("*", "µ"), 52: ("ù", "%"), 53: ("²", "²"),
                    54: (";", "."), 55: (":", "/"), 56: ("!", "§"), 100: ("<", ">")]]
 
+    /// The third character of a key, made with the right Alt held.
+    private static let thirds: [String: [Int: Character]] = [
+        "UK": [33: "€"],
+        "German": [20: "@", 8: "€", 16: "µ", 31: "²", 32: "³", 36: "{", 37: "[", 38: "]", 39: "}", 45: "\\", 48: "~", 100: "|"],
+        "French": [8: "€", 31: "~", 32: "#", 33: "{", 34: "[", 35: "|", 36: "`", 37: "\\", 38: "^", 39: "@", 45: "]", 46: "}", 48: "¤"]]
+
     /// The character a key makes, with or without Shift, on the layout chosen in Settings (US when none).
-    static func character(_ code: Int, _ shift: Bool, _ layout: String? = nil) -> Character? {
+    /// With the right Alt held, a key that has no third character makes nothing.
+    static func character(_ code: Int, _ shift: Bool, _ layout: String? = nil, _ third: Bool = false) -> Character? {
+        if third { return thirds[layout ?? "US"]?[code] }
         if let pair = other[layout ?? "US"]?[code] { return shift ? pair.1 : pair.0 }
         if code >= 4, code <= 39 {
             return Array(shift ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()" : "abcdefghijklmnopqrstuvwxyz1234567890")[code - 4]
@@ -1123,17 +1134,51 @@ enum Desk {
             fill(item.id)
             try? await Task.sleep(for: .milliseconds(3000))
             let lacks = AppModel.shared.sections.first(where: { $0.id == item.id })?.readiness.plDetail
+            picture(dir.appendingPathComponent(String(format: "app-%02d-%@.png", n + 1, item.id)))
             let before = DeskTouch.landed
             cursor = CGPoint(x: size.width / 2, y: size.height / 2)
             click()
             try? await Task.sleep(for: .milliseconds(900))
             lines.append("\(item.id): " + (lacks.map { "says it lacks: \($0)" } ?? "drew its screen") + " · click \(DeskTouch.landed > before ? "landed" : "did not land")")
-            if let w = previewWindow {
-                let image = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
-                try? image.pngData()?.write(to: dir.appendingPathComponent(String(format: "app-%02d-%@.png", n + 1, item.id)))
-            }
+            picture(dir.appendingPathComponent(String(format: "app-%02d-%@-clicked.png", n + 1, item.id)))
         }
-        try? (lines.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("desk-log.txt"), atomically: true, encoding: .utf8)
+        try? (lines.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("apps-log.txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// A picture of the whole desktop as it is drawn now, kept as a file.
+    private func picture(_ file: URL) {
+        guard let canvas else { return }
+        let image = UIGraphicsImageRenderer(bounds: canvas.bounds).image { _ in canvas.drawHierarchy(in: canvas.bounds, afterScreenUpdates: true) }
+        try? image.pngData()?.write(to: file)
+    }
+
+    /// Both picture runs on the phone itself, into Files, desk-shots (his word 12-15: the tours run on his phone once it is
+    /// plugged in). Started from Settings, or by a file named run.txt put in desk-shots from the computer.
+    func runTours() async {
+        guard !touring else { return }
+        touring = true
+        let kept = windows
+        addNote("Taking pictures of every screen. About four minutes; leave the pointer alone.")
+        await tour()
+        await appsTour()
+        windows = kept; sheet = nil; popup = nil; launcher = false
+        touring = false
+        addNote("Pictures done. Open Files, desk-shots.")
+    }
+
+    private func watchForTour() {
+        guard tourWatch == nil else { return }
+        tourWatch = Task { [weak self] in
+            let ask = DeskFiles.root.appendingPathComponent("desk-shots/run.txt")
+            while let self, self.connected {
+                if FileManager.default.fileExists(atPath: ask.path) {
+                    try? FileManager.default.removeItem(at: ask)
+                    await self.runTours()
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
+            self?.tourWatch = nil
+        }
     }
 
     /// One picture run for every surface: sets each one up, waits for it to draw and keeps a picture of the desktop in
@@ -1143,9 +1188,7 @@ enum Desk {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         func keep(_ name: String) async {
             try? await Task.sleep(for: .milliseconds(2500))
-            guard let w = previewWindow else { return }
-            let image = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
-            try? image.pngData()?.write(to: dir.appendingPathComponent(name + ".png"))
+            picture(dir.appendingPathComponent(name + ".png"))
         }
         func clear() { windows = []; sheet = nil; popup = nil; launcher = false }
         await touchDemo()
@@ -1172,6 +1215,7 @@ enum Desk {
         }
         clear(); show("keys")
         if let w = windows.first(where: { $0.id == "keys" }) {
+            #if targetEnvironment(simulator)   // on a phone every click here would ask for Face ID, so the locked screen is pictured as it is
             cursor = CGPoint(x: w.frame.midX, y: w.frame.midY)
             for dy in stride(from: CGFloat(-40), through: 60, by: 12) where !DeskVault.shared.open {
                 cursor.y = w.frame.midY + dy
@@ -1179,12 +1223,36 @@ enum Desk {
                 try? await Task.sleep(for: .milliseconds(700))
             }
             note("passwords unlock by click: \(DeskVault.shared.open)")
+            #else
+            _ = w
+            #endif
         }
         await keep("8-passwords")
         clear(); typed = ""; launcher = true
         await keep("9-all-apps")
         clear(); show("calendar"); show("house"); show("practice")
         await keep("10-three-apps")
+        popup = DeskPopup(at: CGPoint(x: Desk.mark + 8, y: Desk.bar), rows: barMenu("File"), target: nil)
+        await keep("11-file-menu")
+        popup = DeskPopup(at: CGPoint(x: Desk.mark + 120, y: Desk.bar), rows: barMenu("Window"), target: nil)
+        await keep("12-window-menu")
+        clear(); perform("space:1"); show("files")
+        await keep("13-desktop-2")
+        perform("space:0"); clear(); show("status"); show("files"); snap("files", .left)
+        await keep("14-snap-pairs-the-other")
+        clear(); launcher = true; typed = "pa"
+        await keep("15-search-all-apps")
+        clear(); show("web"); fill("web")
+        await keep("16-browser-filled")
+        clear(); show("paint")
+        await keep("17-paint-window")
+        clear(); show("files"); show("house"); perform("showDesktop")
+        await keep("18-show-desktop")
+        clear(); show("r1")
+        await keep("19-linux-window")
+        clear(); show("status"); sheet = .quick
+        await keep("20-tray-with-music")
+        clear()
         let text = log.joined(separator: "\n") + "\ntouches \(touchWorks ? "land" : "do not land") · landed count \(DeskTouch.landed)\n"
         try? text.write(to: dir.appendingPathComponent("desk-log.txt"), atomically: true, encoding: .utf8)
     }
@@ -1223,6 +1291,7 @@ enum Desk {
 
     /// Looks for a mouse and a keyboard every 2 seconds while the desktop is up, and starts the tray's readings.
     func watchDevices() {
+        watchForTour()
         Self.wakeReadableItems()
         if !DeskTouch.ready { touchWorks = false; note("touch sending is not on this iOS: pressing buttons instead") }
         loadWallpaper()

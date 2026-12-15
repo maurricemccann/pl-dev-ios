@@ -246,7 +246,7 @@ struct DeskSettings: View {
                 ForEach(DesktopState.layouts, id: \.self) { name in
                     check(name, (state.prefs.layout ?? "US") == name) { change { $0.layout = name == "US" ? nil : name } }
                 }
-            } header: { Text("Keyboard layout") } footer: { Text("For a keyboard joined to the phone. The right Alt key's third characters are not there yet on German and French.") }
+            } header: { Text("Keyboard layout") } footer: { Text("For a keyboard joined to the phone. The right Alt key makes a key's third character, such as @ and the euro sign.") }
             Section {
                 check("Keep an app's sheets inside its window", state.prefs.loose != true) { change { $0.loose = $0.loose == true ? nil : true } }
             } footer: { Text("Untick this if a sheet or an alert comes out in the wrong place.") }
@@ -300,6 +300,8 @@ struct DeskSettings: View {
                 }
             } header: { Text("Keyboard shortcuts") } footer: { Text("For a keyboard joined to the phone. Arrow up and down scroll the window in front.") }
             Section("This desktop") {
+                Button("Take pictures of every screen and app") { Task { await state.runTours() } }
+                Text("About four minutes. Pictures go to Files, desk-shots. Leave the pointer alone while it runs.").font(.footnote).foregroundStyle(.secondary)
                 Text(state.displayLine)
                 Text(state.touchWorks ? "Clicks arrive as real touches, so every screen works as it does under a finger."
                      : "This iOS does not take sent touches. Clicks press buttons and links; drags inside an app do not work.")
