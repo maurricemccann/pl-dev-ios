@@ -4,6 +4,8 @@
 <dict>
 	<key>LSSupportsGameMode</key>
 	<true/>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Play, pause and skip your music from the desktop's tray.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to capture into the intake.</string>
 	<key>NSContactsUsageDescription</key>

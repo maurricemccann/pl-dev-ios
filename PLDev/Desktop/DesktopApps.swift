@@ -291,10 +291,12 @@ struct DeskFiles: View {
                                 Text(isFolder(url) ? "Folder" : size(url)).font(.footnote).foregroundStyle(.secondary)
                             }
                             .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in DesktopState.shared.pressedFile = url })
                         }
                         .buttonStyle(.borderless)
                         if isPicture(url) {
-                            Button("Set as background") { DesktopState.shared.setWallpaper(relative(url)) }
+                            Button("Set as background") { DesktopState.shared.setWallpaper(Self.relative(url)) }
                                 .buttonStyle(.bordered)
                         }
                         if url.standardizedFileURL.path != Self.bin.standardizedFileURL.path {
@@ -317,7 +319,7 @@ struct DeskFiles: View {
     private func isPicture(_ url: URL) -> Bool { ["png", "jpg", "jpeg", "heic", "webp"].contains(url.pathExtension.lowercased()) }
 
     /// The file's place under the PL DEV folder, so the choice still holds after the app's folder moves on a reinstall.
-    private func relative(_ url: URL) -> String {
+    static func relative(_ url: URL) -> String {
         let root = Self.root.standardizedFileURL.path, full = url.standardizedFileURL.path
         return full.hasPrefix(root) ? String(full.dropFirst(root.count).drop { $0 == "/" }) : url.lastPathComponent
     }

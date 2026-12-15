@@ -53,7 +53,7 @@ import UIKit
 
     /// The text box under a point, if there is one: typing on the phone goes into it.
     static func textInput(at point: CGPoint, in canvas: UIView) -> UIView? {
-        var view = canvas.hitTest(point, with: nil)
+        var view = canvas.window?.hitTest(canvas.convert(point, to: nil), with: nil) ?? canvas.hitTest(point, with: nil)
         while let v = view {
             if v is UITextField || v is UITextView { return v }
             view = v.superview

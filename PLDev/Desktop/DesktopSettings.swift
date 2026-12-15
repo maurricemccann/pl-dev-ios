@@ -242,6 +242,14 @@ struct DeskSettings: View {
                 Button("Pick a picture in Files") { state.show("files") }.frame(minHeight: 36)
                 if let name = state.prefs.wallpaper { Text("Showing \(name)").font(.footnote).foregroundStyle(.secondary) }
             }
+            Section {
+                ForEach(DesktopState.layouts, id: \.self) { name in
+                    check(name, (state.prefs.layout ?? "US") == name) { change { $0.layout = name == "US" ? nil : name } }
+                }
+            } header: { Text("Keyboard layout") } footer: { Text("For a keyboard joined to the phone. The right Alt key's third characters are not there yet on German and French.") }
+            Section {
+                check("Keep an app's sheets inside its window", state.prefs.loose != true) { change { $0.loose = $0.loose == true ? nil : true } }
+            } footer: { Text("Untick this if a sheet or an alert comes out in the wrong place.") }
             Section("Pointer") {
                 ForEach([("Slow", 1.8), ("Normal", 3.2), ("Fast", 5.0)], id: \.0) { name, value in
                     check(name, state.prefs.speed == value) { change { $0.speed = value } }

@@ -55,6 +55,8 @@ struct DeskPrefs: Codable, Equatable {
     var wallpaper: String?
     var rotation = 0     // how the picture is turned on the display: 0, 90, 180 or 270
     var zoom = 1.0       // how large everything is drawn on the display
+    var layout: String?  // the keyboard's layout; none is US
+    var loose: Bool?     // true: an app's sheets are left to cover the whole desktop, as before build 613
     var mirror: Bool?    // true: the display shows the phone itself, not the desktop
 
     static func load() -> DeskPrefs {
@@ -134,6 +136,8 @@ enum Desk {
     @ObservationIgnored private var mode = PressMode.none
     @ObservationIgnored private var grip = (left: false, right: false, bottom: false)   // which sides a resize is pulling
     @ObservationIgnored private var parked: [Int: [DeskWindow]] = [:]                   // the windows of the desktops not in view
+    var carrying: URL?                                                                  // a file from Files, held under the pointer
+    @ObservationIgnored var pressedFile: URL?                                           // the Files row the press began on
     var space = 0                                                                       // which of the four desktops is in view
     @ObservationIgnored private var landedBefore = 0
     @ObservationIgnored private var monitor: NWPathMonitor?
@@ -341,7 +345,7 @@ enum Desk {
                         DeskPanelRow(kind: .info, text: displayLine, height: 26),
                         DeskPanelRow(kind: .info, text: "Mouse: \(mice) · keyboard: \(keyboard ? "yes" : "no")", height: 26),
                         DeskPanelRow(kind: .info, text: touchWorks ? "Clicks arrive as touches" : "Clicks press buttons only", height: 30)]
-            for (name, value) in [("Slow", 1.8), ("Normal", 3.2), ("Fast", 5.0)] {
+            for (name, value) in size.height < 900 ? [] : [("Slow", 1.8), ("Normal", 3.2), ("Fast", 5.0)] {   // the small preview has no room; Settings has them
                 rows.append(DeskPanelRow(kind: .button, text: "Pointer: \(name)" + (prefs.speed == value ? "  ●" : ""), height: 38, action: "speed:\(value)"))
             }
             if !previewing {
@@ -353,6 +357,9 @@ enum Desk {
             rows.append(DeskPanelRow(kind: .button, text: "Phone brightness \(bright)%: raise", height: 34, action: "bright:0.1"))
             rows.append(DeskPanelRow(kind: .button, text: "Volume \(loud)%: lower", height: 34, action: "volume:-0.1"))
             rows.append(DeskPanelRow(kind: .button, text: "Volume \(loud)%: raise", height: 34, action: "volume:0.1"))
+            let tune = MPMediaLibrary.authorizationStatus() == .authorized ? (MPMusicPlayerController.systemMusicPlayer.nowPlayingItem?.title ?? "nothing playing") : "Apple Music"
+            rows.append(DeskPanelRow(kind: .button, text: "Play or pause: \(tune)", height: 30, action: "music:toggle"))
+            rows.append(DeskPanelRow(kind: .button, text: "Next track", height: 30, action: "music:next"))
             rows.append(DeskPanelRow(kind: .button, text: "Desktop \(space + 1) of 4: next", height: 34, action: "space:\((space + 1) % 4)"))
             rows.append(DeskPanelRow(kind: .button, text: prefs.mirror == true ? "Mirror the phone next time  ●" : "Mirror the phone next time", height: 34, action: "mirror"))
             rows.append(DeskPanelRow(kind: .button, text: "Show desktop", height: 38, action: "showDesktop"))
@@ -474,6 +481,8 @@ enum Desk {
         case "minimise": if let id { minimise(id) }
         case "snap": if let id, let to = DeskSnap(rawValue: value) { if to == .full { fill(id) } else { snap(id, to); pair(id, to) } }
         case "space": goSpace(Int(value) ?? 0)
+        case "music": music(value)
+        case "layout": prefs.layout = value == "US" ? nil : value; prefs.save()
         case "send": if let id { sendOn(id) }
         case "mirror": prefs.mirror = !(prefs.mirror ?? false); prefs.save(); addNote(prefs.mirror == true ? "Mirror is set. Unplug the display and plug it in again." : "Desktop is set. Unplug the display and plug it in again.")
         case "front", "open": show(value)
@@ -493,6 +502,39 @@ enum Desk {
         case "next": nextWindow()
         case "shot": screenshot()
         default: break
+        }
+    }
+
+    /// The phone's Music app, from the tray. iOS lets an app steer Apple Music only, and asks him once.
+    private func music(_ what: String) {
+        MPMediaLibrary.requestAuthorization { status in
+            Task { @MainActor in
+                let state = DesktopState.shared
+                guard status == .authorized else { state.addNote("Music: allow Media and Apple Music for PL DEV in the phone's Settings."); return }
+                let player = MPMusicPlayerController.systemMusicPlayer
+                if what == "next" { player.skipToNextItem() } else if player.playbackState == .playing { player.pause() } else { player.play() }
+                state.levels += 1
+            }
+        }
+    }
+
+    /// A file carried out of Files and let go: on a Browser window it opens there, on the bare desktop a picture becomes
+    /// the background, anywhere else it opens in the viewer.
+    private func drop(_ file: URL) {
+        let target = top(at: cursor)
+        if target?.id == "files" || (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { return }
+        let name = file.lastPathComponent
+        if let id = target?.id, id == "web" || id.hasPrefix("web:") {
+            raise(id)
+            DeskWeb.of(id).view.loadFileURL(file, allowingReadAccessTo: DeskFiles.root)
+            note("dropped \(name) on Browser")
+        } else if target == nil, ["png", "jpg", "jpeg", "heic", "webp"].contains(file.pathExtension.lowercased()) {
+            setWallpaper(DeskFiles.relative(file))
+            addNote("Background set to \(name).")
+        } else {
+            viewing = file
+            DeskWeb.viewer.view.loadFileURL(file, allowingReadAccessTo: DeskFiles.root)
+            show("view")
         }
     }
 
@@ -615,6 +657,7 @@ enum Desk {
     /// The pointer goes down: a title bar starts a move, the bottom right corner a resize, and inside a window a touch begins.
     func press() {
         pressed = true; travel = 0; mode = .furniture
+        pressedFile = nil; carrying = nil
         guard popup == nil, sheet == nil, !launcher, cursor.y > Desk.bar, !dockRect.contains(cursor), let w = top(at: cursor) else { return }
         raise(w.id)
         let x = cursor.x - w.frame.minX, r = w.frame.maxX - cursor.x, b = w.frame.maxY - cursor.y
@@ -641,6 +684,8 @@ enum Desk {
         case .content:
             if let canvas { DeskTouch.send(.up, at: cursor, in: canvas) }
             checkLanded(after: landedBefore, at: cursor, tap: travel < 6)
+            if let file = carrying { carrying = nil; drop(file) }
+            pressedFile = nil
         case .drag(let id, let resize):
             if travel < 6 { click(); return }
             if resize { return }
@@ -685,6 +730,7 @@ enum Desk {
         switch mode {
         case .content:
             if let canvas { DeskTouch.send(.move, at: cursor, in: canvas) }
+            if carrying == nil, travel > 30, let file = pressedFile { carrying = file }
         case .drag(let id, let resize):
             guard let i = windows.firstIndex(where: { $0.id == id }) else { return }
             let mx = cursor.x - before.x, my = cursor.y - before.y
@@ -887,7 +933,7 @@ enum Desk {
     /// A scroll at the cursor: moves the nearest scroll view under it.
     func scroll(dy: CGFloat) {
         guard let canvas else { return }
-        var view = canvas.hitTest(cursor, with: nil)
+        var view = canvas.window?.hitTest(canvas.convert(cursor, to: nil), with: nil) ?? canvas.hitTest(cursor, with: nil)
         while let v = view {
             if let s = v as? UIScrollView, s.contentSize.height > s.bounds.height {
                 let top = -s.adjustedContentInset.top
@@ -969,7 +1015,7 @@ enum Desk {
         if linux {
             let named = [40: 0xFF0D, 41: 0xFF1B, 42: 0xFF08, 43: 0xFF09, 76: 0xFFFF, 79: 0xFF53, 80: 0xFF51, 81: 0xFF54, 82: 0xFF52]
             if let symbol = named[code] { DeskWeb.r1.linuxKey(symbol, down: down) }
-            else if let value = Self.character(code, shift)?.unicodeScalars.first?.value { DeskWeb.r1.linuxKey(Int(value), down: down) }
+            else if let value = Self.character(code, shift, prefs.layout)?.unicodeScalars.first?.value { DeskWeb.r1.linuxKey(Int(value), down: down) }
             return
         }
         guard down else { return }
@@ -979,7 +1025,7 @@ enum Desk {
         case 42: deleteKey()
         case 81: scroll(dy: 60)
         case 82: scroll(dy: -60)
-        default: if let c = Self.character(code, shift) { typeText(String(c)) }
+        default: if let c = Self.character(code, shift, prefs.layout) { typeText(String(c)) }
         }
     }
 
@@ -1015,8 +1061,22 @@ enum Desk {
         }
     }
 
-    /// The character a key makes on a US keyboard, with or without Shift.
-    static func character(_ code: Int, _ shift: Bool) -> Character? {
+    /// The keys that differ from a US keyboard, by layout: plain, then with Shift.
+    /// shortcut: the right-Alt third level (@ and the euro sign on German and French) is not here; add a third column when he uses one.
+    static let layouts = ["US", "UK", "German", "French"]
+    private static let other: [String: [Int: (Character, Character)]] = [
+        "UK": [31: ("2", "\""), 32: ("3", "£"), 52: ("'", "@"), 50: ("#", "~"), 53: ("`", "¬"), 100: ("\\", "|")],
+        "German": [28: ("z", "Z"), 29: ("y", "Y"), 31: ("2", "\""), 32: ("3", "§"), 35: ("6", "&"), 36: ("7", "/"), 37: ("8", "("), 38: ("9", ")"), 39: ("0", "="),
+                   45: ("ß", "?"), 46: ("´", "`"), 47: ("ü", "Ü"), 48: ("+", "*"), 50: ("#", "'"), 51: ("ö", "Ö"), 52: ("ä", "Ä"), 53: ("^", "°"),
+                   54: (",", ";"), 55: (".", ":"), 56: ("-", "_"), 100: ("<", ">")],
+        "French": [4: ("q", "Q"), 20: ("a", "A"), 26: ("z", "Z"), 29: ("w", "W"), 16: (",", "?"), 51: ("m", "M"),
+                   30: ("&", "1"), 31: ("é", "2"), 32: ("\"", "3"), 33: ("'", "4"), 34: ("(", "5"), 35: ("-", "6"), 36: ("è", "7"), 37: ("_", "8"), 38: ("ç", "9"), 39: ("à", "0"),
+                   45: (")", "°"), 46: ("=", "+"), 47: ("^", "¨"), 48: ("$", "£"), 50: ("*", "µ"), 52: ("ù", "%"), 53: ("²", "²"),
+                   54: (";", "."), 55: (":", "/"), 56: ("!", "§"), 100: ("<", ">")]]
+
+    /// The character a key makes, with or without Shift, on the layout chosen in Settings (US when none).
+    static func character(_ code: Int, _ shift: Bool, _ layout: String? = nil) -> Character? {
+        if let pair = other[layout ?? "US"]?[code] { return shift ? pair.1 : pair.0 }
         if code >= 4, code <= 39 {
             return Array(shift ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()" : "abcdefghijklmnopqrstuvwxyz1234567890")[code - 4]
         }
@@ -1288,6 +1348,7 @@ final class DesktopWindow: UIWindow {
 final class DeskStage: UIViewController {
     let host: UIViewController
     private let clear: Bool
+    private var sheetHome: [ObjectIdentifier: String] = [:]   // which window each open sheet belongs to
 
     init<Content: View>(_ content: Content, clear: Bool = false) {
         let hosting = UIHostingController(rootView: content)
@@ -1306,6 +1367,42 @@ final class DeskStage: UIViewController {
         addChild(host)
         view.addSubview(host.view)
         host.didMove(toParent: self)
+        guard !clear else { return }
+        Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] timer in
+            guard let stage = self else { timer.invalidate(); return }
+            MainActor.assumeIsolated { stage.fitSheets() }
+        }
+    }
+
+    /// iOS puts a sheet, an alert or a picker over the whole display and outside the turn and size above, so on a display
+    /// that hangs upside down it came out upside down. Each one is moved into the window that was in front when it opened,
+    /// and given the desktop's turn. Looked for a few times a second: iOS gives no moment to hook.
+    private func fitSheets() {
+        let state = DesktopState.shared
+        guard state.prefs.loose != true else { return }
+        var seen = Set<ObjectIdentifier>()
+        var next = presentedViewController
+        while let shown = next {
+            next = shown.presentedViewController
+            guard let box = shown.presentationController?.containerView else { continue }
+            let key = ObjectIdentifier(shown)
+            seen.insert(key)
+            if sheetHome[key] == nil { sheetHome[key] = state.front?.id ?? "" }
+            var rect = state.windows.first { $0.id == sheetHome[key] && !$0.hidden }?.frame ?? state.area
+            rect.origin.y += Desk.title
+            rect.size.height -= Desk.title
+            if rect.width < 380 || rect.height < 380 { rect = state.area }   // too small to hold a sheet: the whole work area
+            let centre = host.view.convert(CGPoint(x: rect.midX, y: rect.midY), to: view)
+            if box.bounds.size != rect.size || abs(box.center.x - centre.x) > 0.5 || abs(box.center.y - centre.y) > 0.5 || box.transform != host.view.transform {
+                box.transform = .identity
+                box.bounds = CGRect(origin: .zero, size: rect.size)
+                box.center = centre
+                box.transform = host.view.transform
+                box.clipsToBounds = true
+                box.setNeedsLayout()
+            }
+        }
+        sheetHome = sheetHome.filter { seen.contains($0.key) }
     }
 
     override func viewDidLayoutSubviews() {
@@ -1402,10 +1499,25 @@ struct DesktopAccessory: UIViewControllerRepresentable {
 struct DeskPointerView: View {
     var body: some View {
         let size = DesktopState.shared.size
-        ZStack(alignment: .topLeading) { DeskCursor() }
+        ZStack(alignment: .topLeading) { DeskCursor(); DeskCarry() }
             .frame(width: size.width, height: size.height)
             .ignoresSafeArea()
             .allowsHitTesting(false)
+    }
+}
+
+private struct DeskCarry: View {
+    var body: some View {
+        let state = DesktopState.shared
+        if let file = state.carrying {
+            Label(file.lastPathComponent, systemImage: "doc")
+                .font(.system(size: 13, weight: .medium)).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(.thinMaterial, in: Capsule())
+                .frame(width: 220, alignment: .leading)
+                .position(x: state.cursor.x + 130, y: state.cursor.y + 34)
+                .accessibilityHidden(true)
+        }
     }
 }
 
