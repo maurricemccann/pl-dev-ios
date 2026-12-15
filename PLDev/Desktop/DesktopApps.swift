@@ -220,6 +220,14 @@ struct DeskFiles: View {
     nonisolated static var root: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     @State private var dir = DeskFiles.root
     @State private var items: [URL] = []
+    @State private var renaming: URL?
+    @State private var name = ""
+    @State private var confirm: URL?
+    @State private var problem: String?
+
+    /// Where a deleted file waits. Deleting it there is for good.
+    nonisolated static var bin: URL { root.appendingPathComponent("Deleted files", isDirectory: true) }
+    private var inBin: Bool { dir.standardizedFileURL.path.hasPrefix(Self.bin.standardizedFileURL.path) }
 
     private var atRoot: Bool { dir.standardizedFileURL.path == Self.root.standardizedFileURL.path }
 
@@ -231,16 +239,38 @@ struct DeskFiles: View {
                 }
                 Text(atRoot ? "On this phone" : dir.lastPathComponent).font(.headline).lineLimit(1)
                 Spacer()
+                if !inBin {
+                    Button { newFolder() } label: { Label("New folder", systemImage: "folder.badge.plus").frame(minHeight: 40) }
+                }
                 Button { load() } label: { Image(systemName: "arrow.clockwise").frame(width: 40, height: 40) }
                     .accessibilityLabel("Read the folder again")
             }
             .padding(.horizontal, 12)
+            if let problem {
+                Text(problem).font(.footnote).foregroundStyle(.red).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let url = confirm {
+                HStack {
+                    Text("Delete \(url.lastPathComponent) for good? This cannot be undone.").font(.footnote)
+                    Spacer()
+                    Button("Keep it") { confirm = nil }.buttonStyle(.bordered)
+                    Button("Delete for good", role: .destructive) { remove(url, forGood: true) }.buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+            }
             if items.isEmpty {
                 Text("Nothing here yet. On your phone, open PL Desktop and tap Add files, then click the arrow above.")
                     .font(.system(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(items, id: \.self) { url in
+                    if renaming == url {
+                        HStack {
+                            TextField("Name", text: $name).textFieldStyle(.roundedBorder).autocorrectionDisabled().onSubmit { rename(url) }
+                            Button("Save") { rename(url) }.buttonStyle(.borderedProminent)
+                            Button("Cancel") { renaming = nil }.buttonStyle(.bordered)
+                        }
+                    } else {
                     HStack {
                         Button { open(url) } label: {
                             HStack {
@@ -256,6 +286,15 @@ struct DeskFiles: View {
                             Button("Set as background") { DesktopState.shared.setWallpaper(relative(url)) }
                                 .buttonStyle(.bordered)
                         }
+                        if url.standardizedFileURL.path != Self.bin.standardizedFileURL.path {
+                            if !inBin {
+                                Button { name = url.lastPathComponent; renaming = url } label: { Image(systemName: "pencil").frame(width: 36, height: 36) }
+                                    .buttonStyle(.borderless).accessibilityLabel("Rename \(url.lastPathComponent)")
+                            }
+                            Button { if inBin { confirm = url } else { remove(url, forGood: false) } } label: { Image(systemName: "trash").frame(width: 36, height: 36) }
+                                .buttonStyle(.borderless).accessibilityLabel((inBin ? "Delete for good " : "Delete ") + url.lastPathComponent)
+                        }
+                    }
                     }
                 }
             }
@@ -280,6 +319,52 @@ struct DeskFiles: View {
     private func load() {
         let found = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey], options: [.skipsHiddenFiles])) ?? []
         items = found.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    /// A name is one path part: no slashes, not empty, not a dot name.
+    static func clean(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || text.hasPrefix(".") || text.contains("/") || text.contains(":") ? nil : text
+    }
+
+    /// A free name in a folder: the name itself, or the name with 2, 3 and so on before its ending.
+    static func free(_ wanted: String, in folder: URL) -> URL {
+        var url = folder.appendingPathComponent(wanted), n = 2
+        let base = (wanted as NSString).deletingPathExtension, ext = (wanted as NSString).pathExtension
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"); n += 1
+        }
+        return url
+    }
+
+    private func attempt(_ what: String, _ work: () throws -> Void) {
+        do { try work(); problem = nil } catch { problem = "Could not \(what): \(error.localizedDescription)" }
+        load()
+    }
+
+    private func newFolder() {
+        let url = Self.free("New folder", in: dir)
+        attempt("make the folder") { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
+        if problem == nil { name = url.lastPathComponent; renaming = url }
+    }
+
+    private func rename(_ url: URL) {
+        renaming = nil
+        guard let wanted = Self.clean(name) else { problem = "That name will not work. No slashes, colons or a leading dot."; return }
+        if wanted == url.lastPathComponent { return }
+        let to = dir.appendingPathComponent(wanted)
+        if FileManager.default.fileExists(atPath: to.path) { problem = "\(wanted) is already here."; return }
+        attempt("rename it") { try FileManager.default.moveItem(at: url, to: to) }
+    }
+
+    /// Delete moves a file to Deleted files, where it can still be opened; deleting it there, after a yes, is for good.
+    private func remove(_ url: URL, forGood: Bool) {
+        confirm = nil
+        attempt("delete it") {
+            if forGood { try FileManager.default.removeItem(at: url); return }
+            try FileManager.default.createDirectory(at: Self.bin, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: url, to: Self.free(url.lastPathComponent, in: Self.bin))
+        }
     }
 
     private func open(_ url: URL) {

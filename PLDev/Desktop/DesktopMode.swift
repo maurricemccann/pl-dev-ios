@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
+import AVFAudio
 import GameController
+import MediaPlayer
 import Network
 import UserNotifications
 import WebKit
@@ -91,6 +93,9 @@ enum Desk {
     var wall: UIImage?             // his own picture behind the desktop, chosen in Files
     var notes: [DeskNote] = []
     var unread = false
+    var shots: [String: UIImage] = [:]   // each window as it last looked in front, for All windows
+    var levels = 0                       // counts brightness and volume changes, so the panel reads them again
+    @ObservationIgnored private let volumeView = MPVolumeView(frame: CGRect(x: -400, y: -400, width: 120, height: 40))
     var online = true
     var battery: Float = -1
     var charging = false
@@ -280,6 +285,43 @@ enum Desk {
         return text
     }
 
+    /// The apps with something waiting: each app's own badge, the number its phone icon carries.
+    var waitingApps: [(id: String, count: Int)] {
+        AppModel.shared.sections.filter { ($0.badge ?? 0) > 0 }.map { (id: $0.id, count: $0.badge ?? 0) }
+    }
+
+    /// The phone's own screen (the display has no brightness an app can set).
+    var phoneScreen: UIScreen? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.session.role == .windowApplication }?.screen
+    }
+
+    /// Volume has no setter an app may call; the system's own volume slider does, so this moves that slider.
+    private func volume(by step: Float) {
+        if volumeView.superview == nil { volumeView.alpha = 0.01; phoneScreenWindow?.addSubview(volumeView) }
+        let to = min(max(AVAudioSession.sharedInstance().outputVolume + step, 0), 1)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))   // the slider appears a beat after the view joins a window
+            guard let slider = self.volumeView.subviews.compactMap({ $0 as? UISlider }).first else { self.note("volume: no slider to move"); return }
+            slider.setValue(to, animated: false)
+            slider.sendActions(for: .valueChanged)
+            try? await Task.sleep(for: .milliseconds(120))
+            self.levels += 1
+        }
+    }
+
+    private var phoneScreenWindow: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.session.role == .windowApplication }?.windows.first
+    }
+
+    /// Keeps the front window's picture for All windows. Only while nothing is drawn over the windows.
+    private func snapFront() {
+        guard let canvas, sheet == nil, popup == nil, !launcher, let w = front else { return }
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        shots[w.id] = UIGraphicsImageRenderer(bounds: w.frame, format: format).image { _ in
+            canvas.drawHierarchy(in: canvas.bounds, afterScreenUpdates: false)
+        }
+    }
+
     /// What a tray panel holds, top to bottom. The view draws these and a click reads the same list.
     func panelRows(_ kind: DeskSheet) -> [DeskPanelRow] {
         if kind == .quick {
@@ -296,13 +338,22 @@ enum Desk {
             if !previewing {
                 rows.append(DeskPanelRow(kind: .button, text: prefs.rotation == 180 ? "Display is upside down  ●  click to turn back" : "Turn the display upside down", height: 38, action: "flip"))
             }
+            _ = levels
+            let bright = Int(((phoneScreen?.brightness ?? 0) * 100).rounded()), loud = Int((AVAudioSession.sharedInstance().outputVolume * 100).rounded())
+            rows.append(DeskPanelRow(kind: .button, text: "Phone brightness \(bright)%: lower", height: 34, action: "bright:-0.1"))
+            rows.append(DeskPanelRow(kind: .button, text: "Phone brightness \(bright)%: raise", height: 34, action: "bright:0.1"))
+            rows.append(DeskPanelRow(kind: .button, text: "Volume \(loud)%: lower", height: 34, action: "volume:-0.1"))
+            rows.append(DeskPanelRow(kind: .button, text: "Volume \(loud)%: raise", height: 34, action: "volume:0.1"))
             rows.append(DeskPanelRow(kind: .button, text: "Show desktop", height: 38, action: "showDesktop"))
             rows.append(DeskPanelRow(kind: .button, text: "Settings", height: 38, action: "settings"))
             return rows
         }
         var rows = [DeskPanelRow(kind: .head, text: "Notifications", height: 42)]
+        for entry in waitingApps.prefix(5) {
+            rows.append(DeskPanelRow(kind: .button, text: "\(app(entry.id)?.title ?? entry.id): \(entry.count) waiting", height: 36, action: "open:" + entry.id))
+        }
         if notes.isEmpty {
-            rows.append(DeskPanelRow(kind: .info, text: "Nothing yet. Connection and battery changes show here.", height: 44))
+            if waitingApps.isEmpty { rows.append(DeskPanelRow(kind: .info, text: "Nothing yet. Connection and battery changes show here.", height: 44)) }
         } else {
             for n in notes.prefix(6) {
                 rows.append(DeskPanelRow(kind: .button, text: n.at.formatted(date: .omitted, time: .shortened) + "  " + n.text, height: 36, action: "quick"))
@@ -343,6 +394,7 @@ enum Desk {
 
     /// Opens an app in its own window, or brings its window to the front.
     func show(_ id: String) {
+        snapFront()
         launcher = false; popup = nil; sheet = nil
         if let i = windows.firstIndex(where: { $0.id == id }) { windows[i].hidden = false; raise(id); return }
         zTop += 1
@@ -361,6 +413,7 @@ enum Desk {
     func newBrowser() { webCount += 1; show("web:\(webCount)") }
 
     func close(_ id: String) {
+        shots[id] = nil
         windows.removeAll { $0.id == id }
         if id.hasPrefix("web:") { DeskWeb.extra[id] = nil }
         if id == "keys" { DeskVault.shared.lock() }
@@ -407,8 +460,10 @@ enum Desk {
         case "minimise": if let id { minimise(id) }
         case "snap": if let id, let to = DeskSnap(rawValue: value) { if to == .full { fill(id) } else { snap(id, to) } }
         case "front", "open": show(value)
-        case "tasks": launcher = false; sheet = .tasks
+        case "tasks": snapFront(); launcher = false; sheet = .tasks
         case "quick": sheet = .quick
+        case "bright": if let screen = phoneScreen { screen.brightness = min(max(screen.brightness + CGFloat(Double(value) ?? 0), 0.05), 1); levels += 1 }
+        case "volume": volume(by: Float(value) ?? 0)
         case "launcher": sheet = nil; typed = ""; launcher = true
         case "showDesktop": sheet = nil; showDesktop()
         case "settings": settingsFor = value.isEmpty ? nil : value; show("settings")
@@ -1307,7 +1362,7 @@ struct DesktopView: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(context.date, format: .dateTime.weekday().month().day().hour().minute()).font(.system(size: 13).monospacedDigit()).lineLimit(1)
                 }
-                if state.unread { Circle().fill(PLTone.accent).frame(width: 7, height: 7) }
+                if state.unread || !state.waitingApps.isEmpty { Circle().fill(PLTone.accent).frame(width: 7, height: 7) }
             }
             .frame(width: Desk.clockW)
         }
@@ -1356,7 +1411,12 @@ struct DesktopView: View {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 40, height: 34)
             }
             .frame(height: 34)
-            mark(item, size: 58).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let shot = state.shots[w.id] {
+                Image(uiImage: shot).resizable().scaledToFit().padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityHidden(true)
+            } else {
+                mark(item, size: 58).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             Text(w.hidden ? "Minimised" : " ").font(.system(size: 11)).foregroundStyle(.secondary).padding(.bottom, 8)
         }
         .frame(width: rect.width, height: rect.height)
