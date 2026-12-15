@@ -22,6 +22,7 @@ import simd
     private(set) var route: [V] = []
     private(set) var triggers: [PLWTrigger] = []
     private(set) var glyphs: [PLWGlyphPlacement] = []
+    private var secretSpot: SIMD3<Float> = .zero, secretFound = false
 
     private let maze = P3Maze()
     private var crowd: [Doubter] = []
@@ -198,6 +199,7 @@ import simd
         // the secret: a mossy stone bench against the back wall of the deepest dead end, his folded drawing beneath it, catching a glint
         let sx = m.secret.i, sj = m.secret.j, bx = Float(-(m.secretOpening.i - sx)), bz = Float(m.secretOpening.j - sj)   // away from the opening (rows run toward -z)
         let B = warp(cx(sx) + bx * 1.35, cz(sj) + bz * 1.35), along = bx != 0
+        secretSpot = B
         var bench = P1Mesh.box(along ? [0.6, 0.14, 1.8] : [1.8, 0.14, 0.6], at: B + [0, 0.43, 0], metres: 1.5)
         for t: Float in [-0.7, 0.7] { bench.merge(.box(along ? [0.5, 0.36, 0.22] : [0.22, 0.36, 0.5], at: B + [along ? 0 : t, 0.18, along ? t : 0], metres: 1.5)) }
         _ = try await add(bench, moss, shape: .generateBox(size: along ? [0.6, 0.5, 1.8] : [1.8, 0.5, 0.6]).offsetBy(translation: B + [0, 0.25, 0]), name: "bench", tint: [0.5, 0.62, 0.4])
@@ -267,6 +269,7 @@ import simd
 
     func restore(_ save: PLWSave) {
         saved = save
+        secretFound = save.marks.contains("p3.secret")
         let flags = save.roomFlags[PLWArea.p3.rawValue] ?? [], all = save.completed.contains(.p3)
         opened = [all || flags.contains("gate0"), all || flags.contains("gate1")]; progress = opened.map { $0 ? 1 : 0 }
         for (g, b) in blockers.enumerated() where opened[g] { b.components.remove(CollisionComponent.self); b.components.remove(PhysicsBodyComponent.self) }
@@ -316,6 +319,8 @@ import simd
             let to = f.position - d.e.position, yaw = atan2(to.x, to.z), roll = sin(elapsed * 2 * .pi * 0.8 + d.phase) * 0.05
             d.e.orientation = simd_quatf(angle: yaw + (d.gate >= 0 ? e * 0.26 : 0), axis: [0, 1, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1])
         }
+        // the secret is kept once he has looked: ACT beside it (a mark, never a gate)
+        if f.actPressed, !secretFound, hypot(f.position.x - secretSpot.x, f.position.z - secretSpot.z) < 2.2 { secretFound = true; out += [.mark("p3.secret"), .caption("his drawing, folded small")] }
         return out
     }
 

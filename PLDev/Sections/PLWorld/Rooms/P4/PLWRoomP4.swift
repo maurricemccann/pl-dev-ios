@@ -21,6 +21,7 @@ import simd
     private(set) var route: [V] = []
     private(set) var triggers: [PLWTrigger] = []
     private(set) var glyphs: [PLWGlyphPlacement] = []
+    private var secretSpot: SIMD3<Float> = .zero, secretFound = false
 
     private var path: [V] = [], arc: [Float] = []
     private var grove: V = .zero, tree: V = .zero, front: V = .zero, hollowRest: V = .zero, secretAt: V = .zero
@@ -53,7 +54,7 @@ import simd
         ports = ["start": Transform(translation: [0, 0, -2]), "entry": Transform(rotation: simd_quatf(angle: .pi, axis: [0, 1, 0]), translation: .zero),
                  "grove": Transform(translation: tree + [0, 0, 7]), "exit": Transform(translation: x0 + [0, 0, -8])]
         route = stride(from: 0, to: path.count, by: 20).map { path[$0] } + [e, tree + [0, 0, 10.5], tree + [7.8, 0, 7.8], tree + [11, 0, 0], tree + [7.8, 0, -7.8], grove + [3, 0, -11.5], x0 + [1.5, 0, 0], x0 + [0, 0, -8]]
-        secretAt = tree + [-5.6, 0, 6.6]
+        secretAt = tree + [-5.6, 0, 6.6]; secretSpot = secretAt
         glyphs = [PLWGlyphPlacement(key: PLWKey(page: .p4, slot: 0), glyph: .glyphGuy, position: path[path.count * 55 / 100] + [0.8, 1.2, 0]),
                   PLWGlyphPlacement(key: PLWKey(page: .p4, slot: 1), glyph: .smiley, position: grove + [-9, 1.2, 2]),
                   PLWGlyphPlacement(key: PLWKey(page: .p4, slot: 2), glyph: .loveYourself, position: secretAt + [1.5, 1.2, 0.5])]
@@ -277,6 +278,7 @@ import simd
 
     func restore(_ save: PLWSave) {
         saved = save
+        secretFound = save.marks.contains("p4.secret")
         let hidden = save.completed.contains(.p4)
         phase = hidden ? .done : .waiting; t = hidden ? 4.5 : 0
         orb.isEnabled = false; guardPivot.orientation = simd_quatf(angle: hidden ? 0.28 : 0, axis: [1, 0, 0])
@@ -333,6 +335,8 @@ import simd
             if t >= 4.5 { out.append(.camera(position: f.position, target: f.position, weight: 0)); cameraOn = false }
             else { out.append(.camera(position: front + [0, 6.5, 8.5], target: tree + [0, 3.5, 2], weight: w)) }
         }
+        // the secret is kept once he has looked: ACT beside it (a mark, never a gate)
+        if f.actPressed, !secretFound, hypot(f.position.x - secretSpot.x, f.position.z - secretSpot.z) < 2.2 { secretFound = true; out += [.mark("p4.secret"), .caption("his carving, under the root")] }
         return out
     }
 
