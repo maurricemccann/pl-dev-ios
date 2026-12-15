@@ -104,6 +104,9 @@ jobs:
           tmo xcrun simctl shutdown "$DEV" || true
           ls shots | wc -l; du -sh shots
 
+      - name: PL World judges its own run
+        run: python3 scripts/plw_shot_check.py shots   # bot log, failed looks, flat frames; passes when no PL World link ran
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
