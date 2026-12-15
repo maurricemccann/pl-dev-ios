@@ -1134,13 +1134,13 @@ enum Desk {
             fill(item.id)
             try? await Task.sleep(for: .milliseconds(3000))
             let lacks = AppModel.shared.sections.first(where: { $0.id == item.id })?.readiness.plDetail
-            picture(dir.appendingPathComponent(String(format: "app-%02d-%@.png", n + 1, item.id)))
+            picture(dir.appendingPathComponent(String(format: "app-%02d-%@", n + 1, item.id) + ".png"))
             let before = DeskTouch.landed
             cursor = CGPoint(x: size.width / 2, y: size.height / 2)
             click()
             try? await Task.sleep(for: .milliseconds(900))
             lines.append("\(item.id): " + (lacks.map { "says it lacks: \($0)" } ?? "drew its screen") + " · click \(DeskTouch.landed > before ? "landed" : "did not land")")
-            picture(dir.appendingPathComponent(String(format: "app-%02d-%@-clicked.png", n + 1, item.id)))
+            picture(dir.appendingPathComponent(String(format: "app-%02d-%@", n + 1, item.id) + "-clicked.png"))
         }
         try? (lines.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("apps-log.txt"), atomically: true, encoding: .utf8)
     }

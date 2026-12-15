@@ -93,7 +93,7 @@ struct PLDevApp: App {
                         try? await Task.sleep(for: .seconds(8))
                         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { log += "FAILED \(line): no window\n"; continue }
                         let png = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }.pngData()
-                        let name = String(format: "%02d-%@.png", i + 1, String(line).replacingOccurrences(of: "/", with: "-"))
+                        let name = String(format: "%02d-%@", i + 1, String(line).replacingOccurrences(of: "/", with: "-")) + ".png"
                         do { try png?.write(to: dir.appendingPathComponent(name)); log += "shot \(name)\n" } catch { log += "FAILED \(line): \(error)\n" }
                     }
                     try? Data(log.utf8).write(to: dir.appendingPathComponent("DONE"))
