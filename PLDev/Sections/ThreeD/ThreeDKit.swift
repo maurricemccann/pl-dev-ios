@@ -14,7 +14,8 @@ enum ThreeDHouse {
 /// The big models are not inside the app (11-29: they made every update 120 MB). Each one downloads once from the house
 /// server the first time its room opens, then stays on the phone.
 enum ModelStore {
-    static let remote: Set<String> = ["glyphbot-sitting", "glyphguy-v4", "glyphguy-v4-world", "glyphgirl-v4-world", "eyt2", "heart1",
+    // the two PL World heroes ship in the app (PLWorld/Hero): his phone on work Wi-Fi could not download them, 12-15
+    static let remote: Set<String> = ["glyphbot-sitting", "glyphguy-v4", "eyt2", "heart1",
                                       "blue-pallet", "clip-idle", "clip-jump", "clip-walking"]
     static var dir: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Models", isDirectory: true) }
 
