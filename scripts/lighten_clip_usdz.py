@@ -16,5 +16,14 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     m = o.modifiers.new("light", "DECIMATE"); m.ratio = 0.02
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.modifier_apply(modifier=m.name)
+# Import makes an empty "Armature" (the SkelRoot) holding the rig "Armature.001"; exported as is, the skeleton lands at
+# /root/Armature/Armature_001/Armature and RealityKit cannot bind the move to his model's /root/Armature/Armature (12-16: he stood in bind pose).
+arm = arms[0]; holder = arm.parent
+if holder is not None and holder.type == "EMPTY":
+    for o in list(holder.children):
+        if o is not arm: mw = o.matrix_world.copy(); o.parent = arm; o.matrix_world = mw
+    mw = arm.matrix_world.copy(); arm.parent = None; arm.matrix_world = mw
+    bpy.data.objects.remove(holder)
+arm.name = "Armature"
 bpy.ops.wm.usd_export(filepath=dst, export_animation=True, export_materials=False)
 print("RESULT wrote", dst)
