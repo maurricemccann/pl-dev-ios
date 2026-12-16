@@ -27,5 +27,13 @@ jobs:
         run: python3 scripts/check_contrast.py
       - name: Check the toolkit data shape
         run: python3 scripts/check_toolkit.py
+      - name: Check the themes
+        run: python3 scripts/check_themes.py
+      - name: Check the code (sections registered, no forced stops, named pictures and files present)
+        run: python3 scripts/check_code.py
+      - name: Check the 3D models and moves are shipped or live
+        run: python3 scripts/check_assets.py --live
+      - name: Check the PL World tour checker
+        run: python3 scripts/plw_shot_check.py --selftest
       - name: Hygiene scan
         run: bash scripts/scan.sh

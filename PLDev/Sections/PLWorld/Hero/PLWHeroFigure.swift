@@ -23,6 +23,7 @@ import UIKit
     private let upright = Entity()   // the rig correction lives here: no clip animates this entity
     private var fit: Entity?
     private var skin: ModelEntity?, hipsBind = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+    private var jointsBind: [simd_quatf] = []   // every joint at rest, so describe() can say whether a move is driving him
     private var airTime: Float = 0, sinceRun: Float = 9, oneShot: (pose: Pose, left: Float)?   // a landing or a stop plays through once
 
     /// The bundled model for a hero, or nil when the file is not in this build (GlyphGirl until her file is added).
@@ -126,6 +127,7 @@ import UIKit
         model = e
         armature = e.findEntity(named: "Armature"); bind = armature?.orientation(relativeTo: fit) ?? bind
         skin = Self.firstSkinned(e); hipsBind = skin?.jointTransforms.first?.rotation ?? hipsBind
+        jointsBind = skin?.jointTransforms.map(\.rotation) ?? []
         await learn(clips.prefix(1), model: e)
         play(.idle)
         Task { [weak self] in await self?.learn(clips.dropFirst(), model: e) }   // the other moves arrive while the first place loads (they held the start up about 5 s)
@@ -225,7 +227,13 @@ import UIKit
         func deg(_ a: simd_quatf, _ b: simd_quatf) -> Int { Int(2 * acos(min(1, abs(simd_dot(a.vector, b.vector)))) * 180 / .pi) }
         let now = fit.flatMap { armature?.orientation(relativeTo: $0) } ?? bind
         let hips = skin?.jointTransforms.first?.rotation ?? hipsBind
-        return "hero \(model == nil ? "MISSING" : "loaded"), playing \(playing.map { "\($0)" } ?? "nothing"), clips \(anims.count), re-fitted \(fitted.count), joints \(skin?.jointNames.count ?? 0), rig off bind \(deg(bind, now)) deg, hips off bind \(deg(hipsBind, hips)) deg, upright holder \(deg(upright.orientation, simd_quatf(ix: 0, iy: 0, iz: 0, r: 1))) deg, rate \(controller?.speed ?? 0), visible \(root.isEnabled)"
+        // pose: the sum over all joints of degrees from rest; equal at every picture of a screen = he is frozen (12-16, the tour's motion test)
+        var pose: Float = 0
+        for (rest, cur) in zip(jointsBind, skin?.jointTransforms.map(\.rotation) ?? []) {
+            let d: Float = min(1, abs(simd_dot(rest.vector, cur.vector)))
+            pose += 2 * acos(d) * 180 / Float.pi
+        }
+        return "hero \(model == nil ? "MISSING" : "loaded"), playing \(playing.map { "\($0)" } ?? "nothing"), clips \(anims.count), re-fitted \(fitted.count), joints \(skin?.jointNames.count ?? 0), rig off bind \(deg(bind, now)) deg, hips off bind \(deg(hipsBind, hips)) deg, upright holder \(deg(upright.orientation, simd_quatf(ix: 0, iy: 0, iz: 0, r: 1))) deg, pose \(String(format: "%.1f", pose)) deg, rate \(controller?.speed ?? 0), visible \(root.isEnabled)"
     }
 
     func setVisible(_ on: Bool) { root.isEnabled = on }

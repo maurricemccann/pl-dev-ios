@@ -221,6 +221,7 @@ struct PackCurve {
     }
     /// The page's tinted(): the mask's alpha, filled with a colour (or a gradient), at w x h.
     static func tinted(_ mask: CGImage?, _ w: CGFloat, _ h: CGFloat, fill: (CGContext, CGRect) -> Void) -> CGImage? {
+        guard w >= 1, h >= 1 else { return nil }   // a zero-size bitmap cannot be made and PackCanvas stops the app
         let c = PackCanvas(Int(w.rounded(.up)), Int(h.rounded(.up)))
         c.draw(mask, CGRect(x: 0, y: 0, width: w, height: h))
         c.ctx.setBlendMode(.sourceIn); fill(c.ctx, CGRect(x: 0, y: 0, width: w, height: h))

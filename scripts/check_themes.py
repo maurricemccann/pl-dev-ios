@@ -25,15 +25,17 @@ for body in block.split(".init(")[1:]:
     themes.append(t)
 
 N = len(themes)
-assert N == 40, N   # 15 house, 13 Fun, 12 packs
+assert N == 41, N   # 16 house (The House joined 12-04), 13 Fun, 12 packs
 assert sum(t["fun"] for t in themes) == 13, "13 Fun"
 for key in ("id", "palette", "wall"):
     assert len({t[key] for t in themes}) == N, "two themes share a " + key
 house = [t for t in themes if not t["id"].startswith("pack-")]   # the packs reuse a few faces, as approved
-assert len({t["face"] for t in house}) == len(house), "two themes share a face"
+faced = [t for t in house if t["id"] != "house"]   # The House wears his hand for titles as Home does, his ask 12-04
+assert len({t["face"] for t in faced}) == len(faced), "two themes share a face"
 SEVEN = ("palette", "face", "text", "card", "radius", "wall", "motion")
 for a, b in itertools.combinations(themes, 2):
     same = [k for k in SEVEN if a[k] == b[k]]
+    if {a["id"], b["id"]} == {"home", "house"}: continue   # The House is Home on the site's gold curves (palette and wall differ), his ask 12-04
     assert len(same) <= 3, (a["id"], b["id"], same)
 fonts = os.listdir(os.path.join(root, "Resources", "Fonts"))
 for t in themes:

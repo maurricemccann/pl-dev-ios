@@ -56,6 +56,8 @@ import Foundation
             for k in 1...4 {
                 let file = dir.appendingPathComponent(String(format: "%02d-plworld-%@-%d.png", i + 1, link.replacingOccurrences(of: "/", with: "-"), k))
                 if let data = await PLWEyes.png() { try? data.write(to: file) } else { PLWLog.note("FAILED picture \(link): no 3D view to picture") }
+                let heroLine = await PLWEyes.inspect("hero") ?? "no world"
+                PLWLog.note("tour hero \(link) \(k): \(heroLine)")   // the checker fails a screen whose pose never changes
                 try? await Task.sleep(for: .seconds(3))
             }
         }

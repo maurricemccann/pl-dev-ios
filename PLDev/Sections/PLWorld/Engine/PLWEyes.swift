@@ -12,6 +12,9 @@ import RealityKit
     private struct Answer: Encodable { let id: Int; let ok: Bool; let result: String }
 
     private static weak var live: WorldEngine?
+    private static var handler: (@MainActor (String, String) async -> (Bool, String))?
+    /// The running world's answer to a fixed command ("hero"), for the phone tour's motion test; nil with no world open.
+    static func inspect(_ cmd: String) async -> String? { guard live != nil, let h = handler else { return nil }; return await h(cmd, "").1 }
     /// The 3D view as his screen shows it, full size (the phone picture tour, PLWLaunch.tour).
     static func png() async -> Data? {
         guard let view = live?.view else { return nil }
@@ -20,7 +23,7 @@ import RealityKit
     }
 
     func start(engine: WorldEngine, handle: @escaping @MainActor (String, String) async -> (Bool, String)) {
-        Self.live = engine
+        Self.live = engine; Self.handler = handle
         task?.cancel()
         task = Task { [weak engine] in
             while !Task.isCancelled {

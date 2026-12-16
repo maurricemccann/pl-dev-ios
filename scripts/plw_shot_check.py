@@ -6,9 +6,11 @@ Checks (each only when its file is there, so a run with no PL World link passes)
   plw-bot.txt   the bot must reach BOT END, with no FELL, no STUCK and no page left "NOT done"
   plw-trace.txt no "FAILED" line (a look, texture or model that did not load)
   *plworld*.png no flat frame, four frames for every link, and the app's own log beside them
+  motion        (12-16, his word: stills can't show movement) a link whose four "tour hero" lines show the same pose,
+                a missing hero, or four byte-identical pictures, is frozen
 Then it prints the pictures a reader still has to open at full size, with what to look for.
 """
-import sys, pathlib, tempfile
+import hashlib, re, sys, pathlib, tempfile
 
 # shortcut: a flat frame is judged by file size (a black or one-colour phone screenshot compresses far under this;
 # the launch frame, mostly one colour, is 74 KB), upgrade to reading pixels if a real frame is ever this small.
@@ -36,6 +38,20 @@ def check(folder: pathlib.Path) -> list[str]:
     for png in folder.glob("*plworld*.png"):
         key = png.name.rsplit("-", 1)[0]; frames[key] = frames.get(key, 0) + 1
     bad += [f"missing frames: {k} has {n} of 4 (the screenshot calls timed out)" for k, n in sorted(frames.items()) if n < 4]
+    # motion: the app logs "tour hero <link> <k>: hero loaded ... pose 123.4 deg" at each of the four pictures
+    if log.exists():
+        poses = {}
+        for l in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.search(r"tour hero (\S+) \d: (.*)", l)
+            if not m: continue
+            if "hero MISSING" in m.group(2): bad.append(f"no hero: {m.group(1)} (the model did not load)")
+            p = re.search(r"pose ([\d.]+) deg", m.group(2))
+            if p: poses.setdefault(m.group(1), []).append(p.group(1))
+        bad += [f"frozen hero: {k} pose {v[0]} deg at all {len(v)} pictures" for k, v in sorted(poses.items()) if len(v) >= 2 and len(set(v)) == 1]
+    groups = {}
+    for png in folder.glob("*plworld*.png"):
+        groups.setdefault(png.name.rsplit("-", 1)[0], set()).add(hashlib.sha1(png.read_bytes()).hexdigest())
+    bad += [f"frozen scene: {k} four identical pictures" for k, h in sorted(groups.items()) if len(h) == 1 and frames.get(k, 0) >= 2]
     if frames and not log.exists():
         bad.append("no plw-trace.txt beside the pictures: the app never wrote its log, or the run ended before the copy")
     return bad
@@ -48,7 +64,13 @@ def selftest() -> None:
         (f / "plw-bot.txt").write_text("p1 entered\np1 moment done at 40 s\nBOT END\n")
         for k in "1234":
             (f / f"01-section-plworld-p1-{k}.png").write_bytes(b"x" * 200_000)
-        assert len(check(f)) == 1, check(f)                     # pictures with no log beside them
+        assert len(check(f)) == 2, check(f)                     # pictures with no log beside them; four identical pictures
+        for k in "1234":
+            (f / f"01-section-plworld-p1-{k}.png").write_bytes(k.encode() * 200_000)
+        (f / "plw-trace.txt").write_text("1.0 world built\n" + "".join(f"2.{k} tour hero p1 {k}: hero loaded, pose 41.{k} deg, rate 1\n" for k in "1234"))
+        assert check(f) == [], check(f)
+        (f / "plw-trace.txt").write_text("".join(f"2.{k} tour hero p1 {k}: hero loaded, pose 0.0 deg, rate 1\n" for k in "1234"))
+        assert check(f) == ["frozen hero: p1 pose 0.0 deg at all 4 pictures"], check(f)
         (f / "plw-trace.txt").write_text("1.0 world built\n")
         assert check(f) == []
         (f / "plw-bot.txt").write_text("p1 entered\np1 STUCK at 1.0 0.0 2.0\np1 left after 120 s, moment NOT done\n")
