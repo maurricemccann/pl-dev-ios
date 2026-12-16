@@ -53,7 +53,9 @@ import PhotosUI
         let (d1, r1, c1, de1, re1, a1, m1) = await (d, r, c, de, re, a, m)
         drafts = d1?.drafts ?? []; runway = r1; captures = c1 ?? []; desires = de1 ?? []; reports = re1 ?? []
         ads = a1?.ads ?? []; manual = m1?.posts ?? []
-        result = d1 == nil ? "Not loaded: the drafts did not answer. Pull to try again." : nil
+        // every list, not only drafts: a failed one read as "nothing waiting" (review 12-16)
+        let missed = [("drafts", d1 == nil), ("runway", r1 == nil), ("captures", c1 == nil), ("desires", de1 == nil), ("reports", re1 == nil), ("ads", a1 == nil), ("manual posts", m1 == nil)].filter(\.1).map(\.0)
+        result = missed.isEmpty ? nil : "Not loaded: " + missed.joined(separator: ", ") + ". Pull to try again."
         loaded = true
     }
 

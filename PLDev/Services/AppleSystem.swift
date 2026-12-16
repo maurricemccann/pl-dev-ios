@@ -64,9 +64,19 @@ import FoundationModels
         guard isReady else { return nil }
         tally()
         let session = LanguageModelSession(instructions: instructions)
-        guard let reply = try? await session.respond(to: prompt) else { return nil }
-        let text = reply.content.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        // 15 s cap as compose() has 3 s: a stalled model left "Writing on this iPhone" up forever (review 12-16)
+        let once = Once<String>()
+        let text: String? = await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
+            once.waiting = c
+            let work = Task { @MainActor in once.finish(try? await session.respond(to: prompt).content) }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(15))
+                work.cancel()
+                once.finish(nil)
+            }
+        }
+        guard let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        return t
         #else
         return nil
         #endif
@@ -90,7 +100,7 @@ import FoundationModels
         let session = composer ?? LanguageModelSession(instructions: composeRules)
         composer = nil   // one session per tap: its window is small
         tally()
-        let once = Once()
+        let once = Once<GenScreen>()
         return await withCheckedContinuation { (c: CheckedContinuation<GenScreen?, Never>) in
             once.waiting = c
             let work = Task { @MainActor in
@@ -116,9 +126,9 @@ import FoundationModels
     #if canImport(FoundationModels)
     private static var composer: LanguageModelSession?
 
-    @MainActor private final class Once {
-        var waiting: CheckedContinuation<GenScreen?, Never>?
-        func finish(_ v: GenScreen?) {
+    @MainActor private final class Once<T> {
+        var waiting: CheckedContinuation<T?, Never>?
+        func finish(_ v: T?) {
             waiting?.resume(returning: v)
             waiting = nil
         }

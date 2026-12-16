@@ -10,6 +10,7 @@ private final class WindState: @unchecked Sendable { var last: Float = 0; var ph
     private var dark = false
     private var timer: Timer?
     private let chirper = AVAudioPlayerNode()   // one player for every cricket, attached once
+    private var wired = false   // wind and chirper join the engine on the first start only: each restart stacked another wind (review 12-16)
 
     func start(dark: Bool) {
         guard !running else { return }
@@ -17,11 +18,14 @@ private final class WindState: @unchecked Sendable { var last: Float = 0; var ph
         PLAudio.ambient()
         let fmt = engine.outputNode.inputFormat(forBus: 0)
         let sr = fmt.sampleRate
-        let wind = Self.makeWind(sr: sr)   // built outside the main actor: it runs on the audio thread
-        engine.attach(wind)
-        engine.connect(wind, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1))
-        engine.attach(chirper)
-        engine.connect(chirper, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1))
+        if !wired {
+            let wind = Self.makeWind(sr: sr)   // built outside the main actor: it runs on the audio thread
+            engine.attach(wind)
+            engine.connect(wind, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1))
+            engine.attach(chirper)
+            engine.connect(chirper, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1))
+            wired = true
+        }
         do { try engine.start() } catch { return }
         chirper.play()
         running = true

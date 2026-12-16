@@ -674,18 +674,22 @@ struct ReflectExercise: View {
     var model: AppModel? = nil
     let answer: (Bool) -> Void
     @State private var line = ""
+    @State private var refused: String?   // the server said no: shown, and the step stays open to try again
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(text).font(Font.pl(size: 19)).foregroundStyle(Candle.ink).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
             PField(prompt: "One line.", text: $line, lines: 3)
-            if !locked { Button("Done") { keep(); answer(true) }.buttonStyle(CandleButton()).disabled(line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+            if let refused { Text("Not kept: \(refused)").font(Font.pl(size: 14)).foregroundStyle(Candle.ink) }
+            if !locked { Button("Done") { Task { if await keep() { answer(true) } } }.buttonStyle(CandleButton()).disabled(line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
         }
     }
     /// Codex 11-17: "Kept" must mean kept. The line goes to his Practice notes with its prompt, queued when offline (the lesson cards' route).
-    private func keep() {
-        guard let model else { return }
+    /// True once saved or queued offline; a refusal is shown, not swallowed (review 12-16). No model (a preview): nothing to save, so done.
+    private func keep() async -> Bool {
+        guard let model else { return true }
         let t = text + "\n" + line.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task { _ = try? await Practice.postQueued("notes", ["text": t], model: model) }
+        do { _ = try await Practice.postQueued("notes", ["text": t], model: model); refused = nil; return true }
+        catch { refused = error.localizedDescription; return false }
     }
 }
 

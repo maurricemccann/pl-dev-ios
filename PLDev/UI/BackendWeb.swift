@@ -13,6 +13,7 @@ import CryptoKit
     @Published var title = ""
     @Published var canGoBack = false
     @Published var isLoading = false
+    @Published var problem: String?   // the last load failed (offline, no such site): shown with Reload, not a blank page
 
     init(template: BackendTemplate) {
         self.template = template
@@ -46,11 +47,16 @@ import CryptoKit
         isLoading = w.isLoading
     }
 
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { sync(webView) }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { problem = nil; sync(webView) }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { sync(webView) }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { sync(webView) }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { sync(webView) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { sync(webView) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error); sync(webView) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error); sync(webView) }
+    private func failed(_ error: Error) {
+        let e = error as NSError
+        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }   // our own block of a redirect, or a newer load
+        problem = e.localizedDescription
+    }
 
     /// His "Allow here": the site joins this tile for good, and the blocked page loads.
     func allowBlocked() {
@@ -67,7 +73,7 @@ import CryptoKit
     }
 
     func goBack() { webView.goBack() }
-    func reload() { webView.reload() }
+    func reload() { problem = nil; if webView.url == nil { loadStart() } else { webView.reload() } }   // a first load that failed has no page to reload
 
     // MARK: navigation
 
@@ -129,6 +135,14 @@ struct BackendWebScreen: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(.bar)
+            if let problem = web.problem {
+                HStack(spacing: 10) {
+                    Text("Could not load: \(problem)").font(Font.pl(.footnote)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Reload") { web.reload() }.buttonStyle(.borderedProminent)
+                }
+                .controlSize(.small)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+            }
             if let url = web.blocked {
                 HStack(spacing: 10) {
                     Text("Blocked a redirect to \(url.host ?? "another site").").font(Font.pl(.footnote)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)

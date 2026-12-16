@@ -332,6 +332,7 @@ final class FlyEngine: @unchecked Sendable {
             let built = await Task.detached(priority: .userInitiated) { () -> (FlyData.Wiring, [Float], [[UInt16]], FlyData.Channels, [[Int32]], [String])? in
                 guard let pos = FlyData.gunzip(posRaw), let lab = FlyData.gunzip(labRaw), let sign = FlyData.gunzip(signRaw), let conn = FlyData.gunzip(connRaw),
                       let ch = try? JSONDecoder().decode(FlyData.Channels.self, from: chanRaw),
+                      lab.count >= n * 10, pos.count >= n * 6,   // five and three uint16 per neuron; a short file read past its end (review 12-16)
                       let wiring = FlyData.decodeConnectome(conn, n: n, e: meta.n_edges, sign: sign) else { return nil }
                 let labels = FlyData.decodeLabels(lab, n: n)
                 let (lists, names) = FlyModel.buckets(channels: ch, labels: labels, dicts: dictsCopy, n: n)

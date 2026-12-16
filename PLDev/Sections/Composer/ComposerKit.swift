@@ -605,7 +605,7 @@ enum ComposerCard {
         let bd = nodes.first { $0.op == "bed" }
         let track = bd?.args["track"]?.string.flatMap { byId[$0] }
         var render: [String: Any] = ["look": tr.args["look"]?.string ?? "velvet", "path_dir": pathAsset.path]
-        if let seed = tr.args["seed"]?.number, seed != 0 { render["seed"] = Int(seed) }
+        if let seed = tr.args["seed"]?.number, seed.isFinite, seed != 0 { render["seed"] = Int(min(2_000_000_000, max(-2_000_000_000, seed.rounded()))) }   // a typed 1e20 stopped the app (review 12-16)
         var card: [String: String] = [:]
         for (k, v) in fc.args where k != "source" { card[k] = v.string ?? v.spec }
         return ["piece": piece.piece, "shot": shot.title.isEmpty ? shot.id : shot.title, "render": render,

@@ -358,12 +358,14 @@ private final class ProgShell: ChannelDuplexHandler, @unchecked Sendable {
         view.feed(byteArray: bytes[...])
     }
 
+    private var lastAutoRetry = Date.distantPast
     private func ended(_ from: Int) {
         guard from == attempt else { return }
         connection?.close(promise: nil)
         connection = nil; shell = nil; state = .idle
         problem = "Disconnected."
-        if UIApplication.shared.applicationState == .active { reconnectIfWanted() }   // a drop while he is looking: try once more
+        // a drop while he is looking: try once more, but at most once in 30 s, so a shell that closes at once cannot loop logins (review 12-16)
+        if UIApplication.shared.applicationState == .active, Date().timeIntervalSince(lastAutoRetry) > 30 { lastAutoRetry = Date(); reconnectIfWanted() }
     }
 
     /// Files (S357): one command per channel on the open connection. `cat > path` takes the bytes; `cat path` gives them back.

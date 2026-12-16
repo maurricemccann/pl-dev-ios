@@ -195,8 +195,9 @@ struct SetupFlow: View {
             for o in origins {
                 g.addTask {
                     do { _ = try await http.send(RequestPlan(origin: o, path: ""), timeout: 6, cache: false); return (o, true) }
-                    catch is URLError { return (o, false) }
-                    catch { return (o, true) }
+                    catch HTTPClient.Failure.http(_) { return (o, true) }       // the server answered, with an error page
+                    catch HTTPClient.Failure.unauthorized { return (o, true) }
+                    catch { return (o, false) }   // no connection, or no usable address in the config (was shown green, review 12-16)
                 }
             }
             for await (o, ok) in g { reach[o] = ok }

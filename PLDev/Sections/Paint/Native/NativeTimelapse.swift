@@ -81,7 +81,10 @@ import UIKit
         guard writer.startWriting() else { throw writer.error ?? NativeTimelapseError.empty }
         writer.startSession(atSourceTime: .zero)
         for (i, f) in frames.enumerated() {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(4)) }
+            while !input.isReadyForMoreMediaData {   // a failed writer never gets ready again: stop with its error, not forever (review 12-16)
+                guard writer.status == .writing else { throw writer.error ?? NativeTimelapseError.empty }
+                try await Task.sleep(for: .milliseconds(4))
+            }
             guard let cg = UIImage(contentsOfFile: f.path)?.cgImage, let pool = adaptor.pixelBufferPool else { continue }
             var pb: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb)

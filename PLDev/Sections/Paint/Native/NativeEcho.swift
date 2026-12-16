@@ -129,7 +129,8 @@ extension NativeCanvasModel {
         let c = UIColor(color).rgb
         structDo("Light one") {
             guard d.layers.count < NativeDoc.layerCap(w: d.w, h: d.h), let px = PixelBuffer(w: d.w, h: d.h) else { say(d.fullNote); return false }
-            let r = UInt8(c.0 * 255), g = UInt8(c.1 * 255), b = UInt8(c.2 * 255)
+            func byte(_ v: Double) -> UInt8 { UInt8(min(1, max(0, v)) * 255) }   // a wide-colour pick above 1 stopped the app (review 12-16)
+            let r = byte(c.0), g = byte(c.1), b = byte(c.2)
             for i in 0..<(d.w * d.h) where m[i] != 0 { px.ptr[i * 4] = r; px.ptr[i * 4 + 1] = g; px.ptr[i * 4 + 2] = b; px.ptr[i * 4 + 3] = 255 }
             var meta = NativeLayer.defaultMeta("Lit cell")
             meta["grp"] = d.layers[d.active].meta["grp"] as? Int ?? 0; meta["id"] = d.freshLayerID(); meta["glow"] = 1.0; meta["raw"] = true

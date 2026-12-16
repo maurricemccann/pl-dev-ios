@@ -103,7 +103,8 @@ final class CaptureDictation: @unchecked Sendable {
     func stop() {
         guard running || request != nil else { return }
         running = false
-        if engine.isRunning { engine.stop(); engine.inputNode.removeTap(onBus: 0) }
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)   // always: a start that failed left the tap on, and the next listen crashed (review 12-16)
         request?.endAudio()
         task?.cancel()
         request = nil; task = nil; file = nil   // releasing the file closes it
