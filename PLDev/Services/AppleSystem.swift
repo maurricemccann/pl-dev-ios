@@ -126,7 +126,7 @@ import FoundationModels
     #if canImport(FoundationModels)
     private static var composer: LanguageModelSession?
 
-    @MainActor private final class Once<T> {
+    @MainActor private final class Once<T: Sendable> {
         var waiting: CheckedContinuation<T?, Never>?
         func finish(_ v: T?) {
             waiting?.resume(returning: v)
