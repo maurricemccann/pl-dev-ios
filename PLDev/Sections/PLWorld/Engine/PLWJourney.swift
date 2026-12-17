@@ -49,6 +49,7 @@ enum PLWJourney {
     static func sideGoal(_ a: PLWArea, _ save: PLWSave) -> PLWGoal? {
         guard a == .p1, save.completed.contains(.p1) else { return nil }
         if !save.glyphs.contains(PLWKey(page: .p1, slot: 2)) { return PLWGoal(trigger: "p1.key2", hint: "Follow the light up the west ramp. A seed waits at the top.", reach: 1.8) }
+        if !save.glyphs.contains(PLWKey(page: .p1, slot: 0)) { return PLWGoal(trigger: "p1.key0", hint: "Follow the light down into the root cellar. A seed waits there.", reach: 1.8) }
         return nil
     }
 
@@ -58,6 +59,11 @@ enum PLWJourney {
         case "p1.key2":
             let mouth: [SIMD3<Float>] = [[0, 0, 24], [-6, 0, 19]]
             return mouth + (0...12).map { PLWRoomP1.rampPoint(Float($0) / 12) }
+        case "p1.key0":
+            let L = PLWBirthLayers.self, d = L.cellarDepth, mid = (L.holeX.0 + L.holeX.1) / 2
+            let pts: [(Float, Float, Float)] = [(0, 0, 24), (9.5, 0, 9.5), (12, 0, 2), (L.holeX.0 - 2, 0, -7), (L.holeX.0, 0, -7), (mid, -d / 2, -7), (L.holeX.1, -d, -7),
+                                                (L.seedBelow.x - 4, -d, -6), (L.seedBelow.x, L.seedBelow.y, L.seedBelow.z)]
+            return pts.map { SIMD3<Float>($0.0, $0.1, $0.2) }
         default: return nil
         }
     }

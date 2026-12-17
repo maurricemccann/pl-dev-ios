@@ -86,3 +86,28 @@ final class PLWAreaRulesTests: XCTestCase {
         XCTAssertEqual(PLWBirthRoute.along(line, 0.25).heading.z, -1, accuracy: 0.001)
     }
 }
+
+final class PLWBirthLayersTests: XCTestCase {
+    func testTheLayersFitTheSpec() {
+        let L = PLWBirthLayers.self
+        XCTAssertGreaterThanOrEqual(L.balconyHeight, 4); XCTAssertLessThanOrEqual(L.balconyHeight, 6)
+        XCTAssertGreaterThanOrEqual(L.cellarDepth, 3); XCTAssertLessThanOrEqual(L.cellarDepth, 5)
+        XCTAssertGreaterThanOrEqual(L.chamberSize.x, 20); XCTAssertGreaterThanOrEqual(L.chamberSize.z, 12)
+        XCTAssertLessThan(L.rampDegrees, 35, "a gentle slope: the character controller allows 50")
+    }
+
+    func testTheCellarSitsClearOfTheRouteAndTheStatue() {
+        let L = PLWBirthLayers.self
+        for p in PLWBirthRoute.route where p.z < 14 && p.z > -14 { XCTAssertLessThan(p.x, L.holeX.0 - 3, "the route passes the hole at \(p)") }
+        XCTAssertGreaterThan(L.holeX.0, 6.5 + 3, "clear of the plinth (6.5 m from its centre line)")
+        // the top of the ramp, at the opening's near corner, is well inside the dome (the bottom runs under the wall, which starts at floor level)
+        XCTAssertLessThan((L.holeX.0 * L.holeX.0 + L.holeZ.0 * L.holeZ.0).squareRoot(), PLWBirthRoute.caveR - 2)
+        XCTAssertGreaterThan(L.holeZ.0, L.chamberZ.0); XCTAssertLessThan(L.holeZ.1, L.chamberZ.1)   // the ramp's sides are walled inside the chamber's depth
+        XCTAssertGreaterThan(L.seedBelow.x, L.chamberX.0 + 5); XCTAssertLessThan(L.seedBelow.x, L.chamberX.1 - 2)
+        XCTAssertEqual(L.seedBelow.y, -L.cellarDepth + 1.3, accuracy: 0.001)
+    }
+
+    func testTheCellarFloorIsNeverACountedFall() {
+        XCTAssertGreaterThan(-PLWBirthLayers.cellarDepth - 1, PLWLives.fallY(page: 1) - 0.01, "the chamber floor and a jump down into it stay above the fall line")
+    }
+}

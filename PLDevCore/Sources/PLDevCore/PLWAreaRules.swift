@@ -122,3 +122,17 @@ public enum PLWBirthRoute {
         return out
     }
 }
+
+/// The layers of page 1 in numbers (spec S368 section 4.7: above ground 4 to 6 m up, below ground 3 to 5 m down, the cut-in about 20 m by 12 m).
+public enum PLWBirthLayers {
+    /// The west ramp already in the cave ends on a balcony this high.
+    public static let balconyHeight: Float = 6
+    /// The root cellar: a hole in the east floor (x and z ranges), a ramp down it, and the chamber at the bottom running east.
+    public static let cellarDepth: Float = 4.5
+    public static let holeX: (Float, Float) = (15, 23), holeZ: (Float, Float) = (-10, -4)
+    public static let chamberX: (Float, Float) = (23, 43), chamberZ: (Float, Float) = (-12, 0)
+    /// The seed in the chamber, 3 m short of its east wall.
+    public static let seedBelow: PLWPoint = (40, -cellarDepth + 1.3, -6)
+    public static var rampDegrees: Float { atan(cellarDepth / (holeX.1 - holeX.0)) * 180 / .pi }
+    public static var chamberSize: (x: Float, z: Float) { (chamberX.1 - chamberX.0, chamberZ.1 - chamberZ.0) }
+}

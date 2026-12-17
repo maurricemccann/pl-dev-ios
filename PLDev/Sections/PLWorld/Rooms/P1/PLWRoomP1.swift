@@ -29,8 +29,9 @@ import simd
     private enum Gift { case waiting, flying, done }
     private var saved = PLWSave()   // restore may arrive before or after load
     private var secret: ModelEntity?, secretFound = false
-    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 2 is the balcony.
-    private static let story: [UInt8: String] = [2: "From up here the statue is small. Someone made it with their hands."]
+    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 2 is the balcony, slot 0 the root cellar.
+    private static let story: [UInt8: String] = [2: "From up here the statue is small. Someone made it with their hands.",
+                                                  0: "Under the floor a seed kept itself warm, waiting for you."]
     private static let restReach: Float = 2.6
     private static let restAt: SIMD3<Float> = [PLWBirthRoute.half.point.x, 0, PLWBirthRoute.half.point.z]
     private static let secretAt: SIMD3<Float> = [0, 0.36, Tune.statueZ - 5.03]   // the back face of the bottom plinth tier (10 m deep)
@@ -47,7 +48,7 @@ import simd
         route = PLWBirthRoute.route.map { SIMD3<Float>($0.x, $0.y, $0.z) }
         let ramp = Self.rampPoint(0.97)
         glyphs = [
-            PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 0), glyph: .glyphGuy, position: [-8.3, 1.3, -5.5]),
+            PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 0), glyph: .glyphGuy, position: [PLWBirthLayers.seedBelow.x, PLWBirthLayers.seedBelow.y, PLWBirthLayers.seedBelow.z]),   // below ground, at the east end of the root cellar
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 1), glyph: .loveYourself, position: [8.3, 1.3, -5.5]),
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 2), glyph: .money, position: [ramp.x, ramp.y + 1.3, ramp.z]),
         ]
@@ -108,7 +109,8 @@ import simd
         try add(cave, mats.rock, shape: try await staticShape(cave), name: "cavern")
 
         // floor (his flagstones, PL-0004 engraved)
-        try add(.box([52, 0.5, 52], at: [0, -0.25, 0], metres: 4), mats.floor, shape: .generateBox(size: [52, 0.5, 52]).offsetBy(translation: [0, -0.25, 0]), name: "floor")
+        try P1Cellar.floor(into: root, mats: mats)       // the 52 m square floor, with the root cellar's opening cut out of the east side
+        lights += try P1Cellar.build(into: root, mats: mats)
         // the two long tunnels (orange; the layout lane continues them), their pits and lamps, and the halfway rest
         lights += try await P1Tubes.build(into: root, mats: mats)
         lights += try P1Tubes.rest(into: root, mats: mats)

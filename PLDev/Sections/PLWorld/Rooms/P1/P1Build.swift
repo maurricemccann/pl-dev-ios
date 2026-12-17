@@ -52,7 +52,7 @@ import simd
             // the floor: the cave's own floor box covers the first 2 m, then pieces with the pits left out
             for (k, piece) in T.pieces(line, gaps: [(0, 2)] + T.pits).enumerated() {
                 let path = piece.map { SIMD3<Float>($0.x, -0.25, $0.z) }
-                try await P1Build.solid(.sweep(path, section: P1Mesh.slab, scale: { _ in [R + 0.2, 0.25] }, metres: 4), mats.floor, name: "tunnelFloor\(k)", into: root)
+                try await P1Build.solid(.sweep(path, section: P1Mesh.slab, scale: { _ in [R + 0.2, 0.25] }, metres: 4), mats.floor, name: "floor", into: root)
             }
 
             // a gold rim on each pit edge, across the whole floor: it closes the open end of the floor and shows where the ground stops
