@@ -29,9 +29,11 @@ import simd
     private enum Gift { case waiting, flying, done }
     private var saved = PLWSave()   // restore may arrive before or after load
     private var secret: ModelEntity?, secretFound = false
+    private var doors: [P1Cellar.Door] = [], alcoveTile: ModelEntity?, alcoveFound = false     // the two hidden ways off the root cellar
     /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 2 is the balcony, slot 0 the root cellar.
     private static let story: [UInt8: String] = [2: "From up here the statue is small. Someone made it with their hands.",
-                                                  0: "Under the floor a seed kept itself warm, waiting for you."]
+                                                  0: "Under the floor a seed kept itself warm, waiting for you.",
+                                                  1: "A way nobody drew. It was here before the cave."]
     private static let restReach: Float = 2.6
     private static let restAt: SIMD3<Float> = [PLWBirthRoute.half.point.x, 0, PLWBirthRoute.half.point.z]
     private static let secretAt: SIMD3<Float> = [0, 0.36, Tune.statueZ - 5.03]   // the back face of the bottom plinth tier (10 m deep)
@@ -49,7 +51,7 @@ import simd
         let ramp = Self.rampPoint(0.97)
         glyphs = [
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 0), glyph: .glyphGuy, position: [PLWBirthLayers.seedBelow.x, PLWBirthLayers.seedBelow.y, PLWBirthLayers.seedBelow.z]),   // below ground, at the east end of the root cellar
-            PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 1), glyph: .loveYourself, position: [8.3, 1.3, -5.5]),
+            PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 1), glyph: .loveYourself, position: [PLWBirthLayers.seedHidden.x, PLWBirthLayers.seedHidden.y, PLWBirthLayers.seedHidden.z]),   // at the end of the hidden north tunnel
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 2), glyph: .money, position: [ramp.x, ramp.y + 1.3, ramp.z]),
         ]
         triggers = [PLWTrigger(id: "p1.well", center: [0, 1, w], yaw: 0, halfExtents: [Tune.wellRadius, 2, Tune.wellRadius]),
@@ -110,7 +112,8 @@ import simd
 
         // floor (his flagstones, PL-0004 engraved)
         try P1Cellar.floor(into: root, mats: mats)       // the 52 m square floor, with the root cellar's opening cut out of the east side
-        lights += try P1Cellar.build(into: root, mats: mats)
+        let cellar = try P1Cellar.build(into: root, mats: mats)
+        lights += cellar.lamps; doors = cellar.doors; alcoveTile = cellar.alcoveTile
         // the two long tunnels (orange; the layout lane continues them), their pits and lamps, and the halfway rest
         lights += try await P1Tubes.build(into: root, mats: mats)
         lights += try P1Tubes.rest(into: root, mats: mats)
@@ -277,6 +280,15 @@ import simd
         taken = Set(glyphs.filter { save.glyphs.contains($0.key) }.map { $0.key.slot })
         for (slot, e) in keyEntities { e.isEnabled = !taken.contains(slot) }
         secretFound = save.marks.contains("p1.secret"); if secretFound { glowSecret() }
+        for i in doors.indices { doors[i].looked = 0; if save.marks.contains("p1.door\(i)") { openDoor(i) } }
+        alcoveFound = save.marks.contains("p1.alcove"); if alcoveFound { alcoveTile?.model?.materials = [P1Cellar.lit(mats)] }
+    }
+
+    /// The stone gives way: the blocker and its tile leave, the passage behind it is open.
+    private func openDoor(_ i: Int) {
+        doors[i].open = true
+        let b = doors[i].blocker
+        b.isEnabled = false; b.components.remove(CollisionComponent.self); b.components.remove(PhysicsBodyComponent.self)
     }
 
     private func glowSecret() {
@@ -301,6 +313,20 @@ import simd
         // the halfway rest: standing in the ring sets it (the runtime ignores the same one twice)
         if simd_length(SIMD2(f.position.x - Self.restAt.x, f.position.z - Self.restAt.z)) < Self.restReach {
             out.append(.checkpoint(.p1, port: "half")); say("rest", "A rest. If you fall, you start here.")
+        }
+
+        // the hidden doors: look at the tile on the wall for 2 seconds and the stone gives way (the light never points here)
+        for i in doors.indices where !doors[i].open {
+            let to = doors[i].mark - (f.position + SIMD3<Float>(0, 1.5, 0)), dist = simd_length(to)
+            let facing = dist > 0.1 && dist < 10 && simd_dot(f.lookDirection, to / dist) > 0.95
+            doors[i].looked = facing ? doors[i].looked + f.dt : max(0, doors[i].looked - f.dt * 2)
+            if (doors[i].looked > 0.25) != doors[i].lit { doors[i].lit.toggle(); doors[i].tile.model?.materials = [doors[i].lit ? P1Cellar.lit(mats) : mats.tier] }
+            if doors[i].looked >= PLWBirthLayers.lookSeconds { openDoor(i); out += [.mark("p1.door\(i)"), .caption("The stone gives way.")] }
+        }
+        let al = PLWBirthLayers.alcove
+        if !alcoveFound, simd_length(SIMD2(f.position.x - al.x, f.position.z - al.z)) < 3, f.position.y < -3 {
+            alcoveFound = true; alcoveTile?.model?.materials = [P1Cellar.lit(mats)]
+            out += [.mark("p1.alcove"), .caption("Someone sat here and watched the light. You are not the first.")]
         }
 
         if !secretFound, f.actPressed, simd_length(SIMD2(f.position.x - Self.secretAt.x, f.position.z - Self.secretAt.z)) < 2.4 {
@@ -358,5 +384,6 @@ import simd
     func unload() {
         root.children.removeAll(); keyEntities.removeAll(); lights.removeAll(); orb.children.removeAll(); orb.components.remove(ModelComponent.self)
         held = 0; gift = .waiting; said.removeAll(); taken.removeAll(); lastRise = -1; elapsed = 0; secret = nil; secretFound = false
+        doors.removeAll(); alcoveTile = nil; alcoveFound = false
     }
 }

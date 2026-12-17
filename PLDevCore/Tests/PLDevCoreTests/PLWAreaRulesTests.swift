@@ -110,4 +110,20 @@ final class PLWBirthLayersTests: XCTestCase {
     func testTheCellarFloorIsNeverACountedFall() {
         XCTAssertGreaterThan(-PLWBirthLayers.cellarDepth - 1, PLWLives.fallY(page: 1) - 0.01, "the chamber floor and a jump down into it stay above the fall line")
     }
+
+    func testTheHiddenTunnelsFitTheSpecAndHoldTheirFinds() {
+        let L = PLWBirthLayers.self
+        XCTAssertGreaterThanOrEqual(L.hiddenLength, 10); XCTAssertLessThanOrEqual(L.hiddenLength, 20)
+        XCTAssertEqual(L.lookSeconds, 2)
+        // the north tunnel leaves the chamber's north wall (z = 0) and holds the seed; the south one leaves its south wall (z = -12) and ends in the alcove
+        XCTAssertGreaterThan(L.seedHidden.z, 0); XCTAssertLessThan(L.seedHidden.z, L.hiddenLength)
+        XCTAssertEqual(L.seedHidden.x, L.hiddenDoorX.north, accuracy: 0.001)
+        XCTAssertLessThan(L.alcove.z, L.chamberZ.0); XCTAssertGreaterThan(L.alcove.z, L.chamberZ.0 - L.hiddenLength)
+        XCTAssertEqual(L.alcove.x, L.hiddenDoorX.south, accuracy: 0.001)
+        // each door stays inside the chamber's east-west span with the width of the doorway to spare, and the two never share a doorway
+        for x in [L.hiddenDoorX.north, L.hiddenDoorX.south] {
+            XCTAssertGreaterThan(x - L.hiddenWidth / 2, L.chamberX.0 + 3); XCTAssertLessThan(x + L.hiddenWidth / 2, L.chamberX.1 - 2)
+        }
+        XCTAssertGreaterThan(abs(L.hiddenDoorX.south - L.hiddenDoorX.north), L.hiddenWidth)
+    }
 }

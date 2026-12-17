@@ -133,6 +133,12 @@ public enum PLWBirthLayers {
     public static let chamberX: (Float, Float) = (23, 43), chamberZ: (Float, Float) = (-12, 0)
     /// The seed in the chamber, 3 m short of its east wall.
     public static let seedBelow: PLWPoint = (40, -cellarDepth + 1.3, -6)
+    /// Two hidden tunnels leave the chamber, each behind a blocker with one of his tiles on it that opens after 2 s of looking (spec 4.8: 10 to 20 m long,
+    /// never pointed at by the light). The north one (x = 30) holds the third seed; the south one (x = 36) ends in a quiet alcove with a story line.
+    public static let hiddenDoorX: (north: Float, south: Float) = (30, 36)
+    public static let hiddenLength: Float = 16, hiddenWidth: Float = 5, lookSeconds: Float = 2
+    public static let seedHidden: PLWPoint = (30, -cellarDepth + 1.3, 14)
+    public static let alcove: PLWPoint = (36, -cellarDepth, -26)
     public static var rampDegrees: Float { atan(cellarDepth / (holeX.1 - holeX.0)) * 180 / .pi }
     public static var chamberSize: (x: Float, z: Float) { (chamberX.1 - chamberX.0, chamberZ.1 - chamberZ.0) }
 }
