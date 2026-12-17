@@ -94,7 +94,7 @@ private struct PLWHud: View {
                     if let key = runtime.store.save.packKeys?.first {   // a pack opens wherever it was found (his ruling 12-17); with no signal it waits in the bag
                         let n = runtime.store.save.packKeys?.count ?? 0
                         Button {
-                            if OfflineState.shared.online { packNote = ""; pack = PackKey(id: key) } else { packNote = "Your pack is safe in the bag. It opens when you are online." }
+                            packNote = ""; pack = PackKey(id: key)      // opens wherever it is, with or without signal (his ruling 12-17)
                         } label: {
                             Label(n == 1 ? "1 pack" : "\(n) packs", systemImage: "shippingbox.fill").font(PLWBook.hand(28)).foregroundStyle(PLG.gold)
                                 .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minWidth: 44, minHeight: 44)
@@ -126,6 +126,7 @@ private struct PLWHud: View {
             Spacer()
         }
         .padding(.horizontal, 16).padding(.top, 14)
+        .task { await PLWPackSync.flush() }
         .task(id: page) { showTitle = true; try? await Task.sleep(for: .seconds(3.5)); showTitle = false }
         .task(id: runtime.hint) { showHint = true; try? await Task.sleep(for: .seconds(6)); showHint = false }
         .earnsPack($pack)
@@ -133,6 +134,10 @@ private struct PLWHud: View {
             // The pack leaves the bag only once the server holds it (one pack per key for good, so asking again deals nothing new).
             guard now == nil, let key = was?.id else { return }
             Task {
+                if PLWPackSync.pending.contains(key) {      // opened with no signal: it leaves the bag now and the Worker is asked once there is signal
+                    runtime.store.commit { $0.packKeys?.removeAll { $0 == key }; $0.packs = $0.packKeys?.count }
+                    packNote = "Opened. It is kept on the PL World shelf once you are online."; return
+                }
                 guard (try? await Packs.open(key, model: AppModel.shared)) != nil else { packNote = "That pack is still in your bag."; return }
                 runtime.store.commit { $0.packKeys?.removeAll { $0 == key }; $0.packs = $0.packKeys?.count }
                 packNote = "Kept on the PL World shelf in PL Binder."   // the save store is not observed: this change redraws the count

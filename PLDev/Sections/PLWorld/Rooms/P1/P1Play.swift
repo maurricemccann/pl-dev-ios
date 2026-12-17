@@ -187,13 +187,13 @@ import simd
             if nearSwing, f.actPressed, f.grounded {
                 let fromA = simd_length(me - SIMD2(sw.a.x, sw.a.z)) < simd_length(me - SIMD2(sw.b.x, sw.b.z))
                 let (s0, s1) = fromA ? (sw.a, sw.b) : (sw.b, sw.a)
-                out.append(.rail(points: [s0 + [0, 0.05, 0], sw.mid + [0, 0.9, 0], s1 + [0, 0.05, 0]], speed: 6))
+                out.append(.sound("plw-pickup")); out.append(.rail(points: [s0 + [0, 0.05, 0], sw.mid + [0, 0.9, 0], s1 + [0, 0.05, 0]], speed: 6))
             }
         }
         // the pad: a hop when he steps on it, once a visit
         if let p = pad {
             let on = simd_length(me - SIMD2(p.x, p.z)) < 1.0 && feet < 0.6
-            if on, !padOn { padOn = true; padLift = 0.35; say("pad", "The pad is springy.") }
+            if on, !padOn { padOn = true; padLift = 0.35; out.append(.sound("plw-step-brick")); say("pad", "The pad is springy.") }
             if simd_length(me - SIMD2(p.x, p.z)) > 1.5 { padOn = false }
             if padLift > 0 { padLift -= f.dt; out.append(.lift(26)) }
         }
@@ -205,9 +205,9 @@ import simd
             for (i, b) in P.bells.enumerated() where near(b.x, b.z) < P.bellReach && abs(feet) < 1.2 { stood = i }
             if let i = stood, i != onBell {
                 switch bells.step(i) {
-                case .right: bellKick[i] = 1
-                case .wrong: bellKick = [1, 1, 1, 1]; say("bellwrong", "The bells scatter and settle. Start with the gold one.")
-                case .done: bellKick[i] = 1; done.insert("p1.bells"); out += [.mark("p1.bells"), .caption("The dream hums back. Every bell, in its turn.")]
+                case .right: bellKick[i] = 1; out.append(.sound("plw-pickup"))
+                case .wrong: bellKick = [1, 1, 1, 1]; out.append(.sound("plw-step-brick")); say("bellwrong", "The bells scatter and settle. Start with the gold one.")
+                case .done: bellKick[i] = 1; done.insert("p1.bells"); out += [.sound("plw-beacon"), .mark("p1.bells"), .caption("The dream hums back. Every bell, in its turn.")]
                 }
                 glowBell()
             }
@@ -230,10 +230,11 @@ import simd
                     let o = P.catchOffsets[dropI]
                     seeds[dropI].position = [P.catchAt.x + o.x, max(dropY, 0.15), P.catchAt.z + o.z]
                     if dropY <= 1.6 {
-                        if near(P.catchAt.x + o.x, P.catchAt.z + o.z) < P.catchRadius, feet < 1 { caught += 1 }
+                        if near(P.catchAt.x + o.x, P.catchAt.z + o.z) < P.catchRadius, feet < 1 { caught += 1; out.append(.sound("plw-pickup")) }
+                        else { out.append(.sound("plw-step-brick")) }
                         seeds[dropI].isEnabled = false; dropI += 1; dropT = -0.2
                         if dropI == seeds.count {
-                            if caught >= P.catchNeeded { done.insert("p1.catch"); out += [.mark("p1.catch"), .caption("\(caught) kept. They are yours.")] }
+                            if caught >= P.catchNeeded { done.insert("p1.catch"); out += [.sound("plw-beacon"), .mark("p1.catch"), .caption("\(caught) kept. They are yours.")] }
                             else { out.append(.caption("They scattered. The root will drop them again.")); catchWait = 3 }
                             dropI = 0; caught = 0; dropT = -1.5
                         }
@@ -252,7 +253,7 @@ import simd
             if near(P.sphereStart.x, P.sphereStart.z) < 6 { say("push", "A sphere, and a ring on the floor. Walk it onto the ring.") }
             if simd_length(SIMD2(ballAt.x - P.pushMark.x, ballAt.z - P.pushMark.z)) < P.pushDone {
                 ballAt = P.pushMark; ball.position = [P.pushMark.x, 0.45, P.pushMark.z]; ring.model?.materials = [gold]
-                done.insert("p1.push"); out += [.mark("p1.push"), .caption("The ring rang once. It is lit.")]
+                done.insert("p1.push"); out += [.sound("plw-beacon"), .mark("p1.push"), .mark(P.pushPackMark), .caption("The ring rang once. It is lit. A pack waits in the bag.")]
             }
         }
 
@@ -262,14 +263,14 @@ import simd
             if !done.contains("p1.fetchgot") {
                 let top = fetchBall.position
                 if simd_length(me - SIMD2(top.x, top.z)) < 1.4, abs(feet - (top.y - 0.45)) < 3 {
-                    fetchState = 1; done.insert("p1.fetchgot"); out += [.mark("p1.fetchgot"), .caption("It is warm. Take it back down.")]
+                    fetchState = 1; done.insert("p1.fetchgot"); out += [.sound("plw-pickup"), .mark("p1.fetchgot"), .caption("It is warm. Take it back down.")]
                 }
             } else {
                 fetchState = 1
                 fetchBall.position = f.position + [0, 0.8, 0]
                 if near(P.being.x, P.being.z) < P.fetchReach {
                     done.insert("p1.fetch"); fetchBall.isEnabled = false
-                    out += [.mark("p1.fetch"), .caption("The small one takes it and sings one note.")]
+                    out += [.sound("plw-beacon"), .mark("p1.fetch"), .caption("The small one takes it and sings one note.")]
                     for s in sways where s.e === being { s.kick = 1 }
                 }
             }
@@ -284,7 +285,7 @@ import simd
             shelter = close ? shelter + f.dt : max(0, shelter - f.dt * 0.5)
             if shelter >= P.shelterSeconds {
                 done.insert(P.packMark); friend.isEnabled = false; dropE.isEnabled = false
-                out += [.mark(P.packMark), .caption("It is safe. It left a pack where it stood.")]
+                out += [.sound("plw-beacon"), .mark(P.packMark), .caption("It is safe. It left a pack where it stood.")]
             }
         }
         return out

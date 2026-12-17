@@ -10,7 +10,7 @@ public enum PLWBirthPlay {
 
     /// Ring the bells: four bells in an arc on the cave floor, stepped in this order (indices into `bells`).
     public static let bells: [(x: Float, z: Float)] = [(-3.5, 15.5), (-6.5, 13), (-8.5, 10), (-9.2, 6.5)]
-    public static let bellOrder = [2, 0, 3, 1]
+    public static let bellOrder = [0, 1, 2, 3]
     public static let bellReach: Float = 1.0
 
     /// Catch the falling: seeds drop from a hanging root and are caught by standing under them. Four of six keep.
@@ -30,6 +30,9 @@ public enum PLWBirthPlay {
     public static let friend: (x: Float, y: Float, z: Float) = (30, -4.5, 9)
     public static let shelterSeconds: Float = 5, shelterReach: Float = 1.4
     public static let packKey = "plw-p1-3", packMark = "pack:plw-p1-3"
+    /// A second pack, won on the route by pushing the sphere onto its ring.
+    public static let pushPackKey = "plw-p1-4", pushPackMark = "pack:plw-p1-4"
+    public static let packMarks = [packMark, pushPackMark], packKeys = [packKey, pushPackKey]
 }
 
 /// Which bell is stepped next. A wrong bell starts the row again.
@@ -53,4 +56,14 @@ public enum PLWPush {
         guard d < reach, d > 0.0001 else { return s }
         return (p.x + dx / d * reach, p.z + dz / d * reach)
     }
+}
+
+/// A pack opened with no signal opens on his book plate for the key's page ("plw-p6-1" is page 6, plate "plw-plate-06").
+public enum PLWPackDeal {
+    public static func page(key: String) -> Int? {
+        let parts = key.split(separator: "-")
+        guard parts.count == 3, parts[0] == "plw", parts[1].hasPrefix("p"), let n = Int(parts[1].dropFirst()), (1...11).contains(n) else { return nil }
+        return n
+    }
+    public static func plateName(page: Int) -> String { page < 10 ? "plw-plate-0\(page)" : "plw-plate-\(page)" }
 }

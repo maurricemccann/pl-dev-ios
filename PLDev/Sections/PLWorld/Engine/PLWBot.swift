@@ -12,7 +12,9 @@ import UIKit
     private var walked: Float = 0, lastAt: SIMD3<Float>?, wasPit = false, lostLives = 0, rests: [String] = []
     /// The drill (spec S368 section 10, the one final playtest): the first three pits after the halfway rest are walked into on purpose, so one run shows a life
     /// lost, the return to the rest, and the area beginning again at zero. Every later pit is jumped.
-    private var drill = 3   // the measures the area report prints (spec S368 section 10)
+    private var drill = 5   // page 1 keeps its falls until the lives run out and the page begins again; page 2 resets it to 3
+    private var keptBefore: (seeds: Int, marks: Int)?, packLogged = false
+    // the measures the area report prints (spec S368 section 10)
     private static let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("plw-bot.txt")
     private var file: URL { Self.file }
     static var log: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
@@ -50,6 +52,23 @@ import UIKit
 
     /// A seed taken: which one, how far and how long into the walk.
     func seed(_ slot: UInt8) { say(String(format: "%@ seed %ld taken at %.0f m, %.0f s", "\(area ?? .hub)", Int(slot), walked, clock)) }
+
+    /// The last life is gone and the page begins again: the finds are counted here and again on re-entering, and must match.
+    func restarted(seeds: Int, marks: Int) {
+        drill = 0; keptBefore = (seeds, marks)
+        say("\(area ?? .hub) RESTART at zero lives, finds before: \(seeds) seeds, \(marks) marks")
+    }
+    func verifyKept(seeds: Int, marks: Int) {
+        guard let b = keptBefore else { return }
+        keptBefore = nil
+        say(b.seeds == seeds && b.marks == marks ? "\(area ?? .hub) RESTART KEPT EVERY FIND: \(seeds) seeds, \(marks) marks after" : "\(area ?? .hub) RESTART LOST FINDS: \(b.seeds) seeds, \(b.marks) marks before, \(seeds) and \(marks) after")
+    }
+    /// A won pack opened on the phone with no signal: the cards it dealt.
+    func packOpenedOffline(_ key: String, cards: [String]) {
+        guard !packLogged else { return }
+        packLogged = true
+        say("\(area ?? .hub) PACK OPENED OFFLINE \(key): \(cards.joined(separator: ", "))")
+    }
 
     func fell(_ p: SIMD3<Float>) { say(String(format: "%@ FELL at %.1f %.1f %.1f", "\(area ?? .hub)", p.x, p.y, p.z)) }
 

@@ -81,7 +81,7 @@ import simd
     /// pack carried home once it is opened (his plate hung in the room). Patterns of rooms only, nothing drawn: boxes and his own page colour.
     private func growHouse(_ save: PLWSave) {
         let seeds = save.glyphs.filter { $0.page == .p1 }.count
-        let piece = save.marks.contains(PLWBirthPlay.packMark) && !(save.packKeys ?? []).contains(PLWBirthPlay.packKey)
+        let piece = zip(PLWBirthPlay.packMarks, PLWBirthPlay.packKeys).contains { save.marks.contains($0) && !(save.packKeys ?? []).contains($1) }
         let key = "\(seeds)\(piece)"
         guard key != houseKey || house.parent == nil else { return }
         houseKey = key

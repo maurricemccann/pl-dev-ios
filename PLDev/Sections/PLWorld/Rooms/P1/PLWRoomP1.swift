@@ -57,7 +57,7 @@ import simd
         ]
         triggers = [PLWTrigger(id: "p1.well", center: [0, 1, w], yaw: 0, halfExtents: [Tune.wellRadius, 2, Tune.wellRadius]),
                     PLWTrigger(id: "p1.rest", center: [half.point.x, 1, half.point.z], yaw: 0, halfExtents: [Self.restReach, 2, Self.restReach])]
-            + [PLWTrigger(id: "p1.bells", center: [PLWBirthPlay.bells[1].x, 1, PLWBirthPlay.bells[1].z], yaw: 0, halfExtents: [1, 2, 1]),
+            + [PLWTrigger(id: "p1.bells", center: [PLWBirthPlay.bells[PLWBirthPlay.bellOrder[3]].x, 1, PLWBirthPlay.bells[PLWBirthPlay.bellOrder[3]].z], yaw: 0, halfExtents: [1, 2, 1]),
                        PLWTrigger(id: "p1.catch", center: [PLWBirthPlay.catchAt.x, 1, PLWBirthPlay.catchAt.z], yaw: 0, halfExtents: [1, 2, 1]),
                        PLWTrigger(id: "p1.push", center: [PLWBirthPlay.pushEnd.x, 1, PLWBirthPlay.pushEnd.z], yaw: 0, halfExtents: [1, 2, 1]),
                        PLWTrigger(id: "p1.fetchgot", center: [Self.rampPoint(1).x, Self.rampPoint(1).y + 1.3, Self.rampPoint(1).z], yaw: 0, halfExtents: [1, 2, 1]),

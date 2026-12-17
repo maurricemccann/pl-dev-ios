@@ -247,3 +247,13 @@ final class PLWBirthPlayTests: XCTestCase {
         XCTAssertGreaterThan(P.friend.z, PLWBirthLayers.chamberZ.1)
     }
 }
+
+final class PLWPackDealTests: XCTestCase {
+    func testAnOfflinePackOpensOnThePlateOfItsPage() {
+        XCTAssertEqual(PLWPackDeal.page(key: "plw-p1-3"), 1); XCTAssertEqual(PLWPackDeal.page(key: "plw-p11-0"), 11)
+        XCTAssertEqual(PLWPackDeal.plateName(page: 1), "plw-plate-01"); XCTAssertEqual(PLWPackDeal.plateName(page: 11), "plw-plate-11")
+        for bad in ["gold-1", "plw-p12-1", "plw-p0-1", "plw-px-1", "plw-p1", ""] { XCTAssertNil(PLWPackDeal.page(key: bad), bad) }
+        for k in PLWBirthPlay.packKeys { XCTAssertEqual(PLWPackDeal.page(key: k), 1) }
+        XCTAssertEqual(PLWBirthPlay.packMarks, PLWBirthPlay.packKeys.map { "pack:" + $0 })
+    }
+}

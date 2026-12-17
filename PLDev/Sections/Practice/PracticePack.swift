@@ -85,7 +85,10 @@ struct PackCardView: View {
         .clipShape(shape)
         .overlay { shape.strokeBorder(lit ? Candle.gold : Candle.hairline, lineWidth: lit ? 2 : 1) }
         .shadow(color: lit ? Candle.gold.opacity(0.6) : .clear, radius: 14)
-        .task(id: card.id) { if let p = card.piece { url = await PracticeCards.still(for: p, model: model) }; looked = true }
+        .task(id: card.id) {
+            if let p = card.piece { url = p.hasPrefix("plw-plate-") ? PLWBook.plateURL(Int(p.suffix(2)) ?? 1) : await PracticeCards.still(for: p, model: model) }   // a PL World pack opened offline is his plate, on the phone
+            looked = true
+        }
         .accessibilityLabel(lit ? (card.kind == "game" ? "Game unlocked: \(gameName)" : "A card of your art") : "A card, face down")
     }
 
@@ -228,7 +231,10 @@ struct PackScreen: View {
             let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
             model.debug.note(web == nil && p.new ? "pack error" : "pack", "\(key) build \(build) new \(p.new) tier \(hero(p)?.tier ?? "none") \(web == nil ? "old pack" : "web pack")")
             pack = p; buddy.react(key.hasPrefix("gold-") ? .gold : .pack)
-        } catch { failure = "Could not reach the practice. Your pack is kept; open it when you are back online." }
+        } catch {
+            if let p = PLWPackSync.deal(key) { PLWPackSync.add(key); pack = p; buddy.react(.pack) }   // no signal: a PL World pack opens on his plate and the Worker is asked later
+            else { failure = "Could not reach the practice. Your pack is kept; open it when you are back online." }
+        }
     }
 
     /// The card the web pack rips to: the first art card the server gave a tier.

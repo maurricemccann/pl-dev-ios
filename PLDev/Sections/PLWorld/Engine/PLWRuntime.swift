@@ -212,6 +212,8 @@ import simd
         place(at: spot)
         updateDreamOrb()
         bot?.entered(area)
+        bot?.verifyKept(seeds: store.save.glyphs.filter { $0.page == area }.count, marks: store.save.marks.count)
+        if let b = bot, area == .p1, let key = store.save.packKeys?.first(where: { PLWBirthPlay.packKeys.contains($0) }), let p = PLWPackSync.deal(key) { b.packOpenedOffline(key, cards: p.cards.compactMap(\.piece)) }
         ready = true
     }
 
@@ -523,6 +525,7 @@ import simd
             place(at: port)
         case .over:
             bot?.lifeLost(feet, left: 0, rest: "start")
+            bot?.restarted(seeds: store.save.glyphs.filter { $0.page == current }.count, marks: store.save.marks.count)
             say("Out of lives. The area begins again.")
             ready = false
             travel(to: current, port: "start")
@@ -640,6 +643,8 @@ import simd
                 orbOverride = on; updateDreamOrb()
             case .raiseDream(let f):
                 dreamRise = f.isFinite ? max(0, min(1, f)) : 0
+            case .sound(let n):
+                if ["plw-pickup", "plw-beacon", "plw-step-brick"].contains(n) { sound.play(n, volume: 0.8) }
             case .caption(let s):
                 let line = s.replacingOccurrences(of: "\u{2014}", with: ",")      // house copy: no em dashes, never the word "manifest"
                 guard !quiet, !line.isEmpty, line.count <= 140, !line.lowercased().contains("manifest") else { continue }
