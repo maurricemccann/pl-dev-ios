@@ -52,7 +52,13 @@ enum JarvisRoom: String, CaseIterable, Identifiable {
     static func raw(_ plan: RequestPlan, model: AppModel, timeout: TimeInterval = 20) async throws -> Data {
         guard let http = model.http else { throw PlainError(message: "The board is not in your config.") }
         do { return try await http.send(plan, timeout: timeout, cache: plan.method == "GET") }
-        catch let e as URLError { _ = e; throw PlainError(message: unreachable) }
+        catch let e as URLError {
+            switch e.code {
+            case .timedOut: throw PlainError(message: "The board took too long to answer. It may be busy: pull to try again.")
+            case .notConnectedToInternet, .dataNotAllowed: throw PlainError(message: "This phone has no connection.")
+            default: throw PlainError(message: unreachable)
+            }
+        }
     }
     static func get<T: Decodable>(_ path: String, _ type: T.Type, model: AppModel) async throws -> T {
         try JSONDecoder().decode(T.self, from: try await raw(RequestPlan(origin: "board", path: path), model: model))
@@ -70,20 +76,29 @@ struct JarvisHome: View {
     @State private var room: JarvisRoom = JarvisHome.start
     @State private var mindTab: MindTab = .buttons   // ControlButtons asks for .board after a start; that moves the room
     @State private var waiting: Int?
-    @State private var pcUp: Bool?          // set by the meters' read of the PC; false = asleep or off Tailscale   // the tab row's scroll position, bound to the room so it stays on his pick
+    @State private var pc: Jarvis.PC = .unknown          // one cheap ping, retried once: down only after two misses in a row
+    @State private var watch = Jarvis.PCWatch()
+    /// The PC's state first (down and paused are said as that, never as "nothing waits"), then what waits.
+    private var status: String {
+        if pc == .down { return " The PC is not answering: two checks in a row failed. It is asleep, or Tailscale is off." }
+        let pause = pc == .paused ? " The PC is paused (Game Mode)." : ""
+        guard let n = waiting else { return pause }
+        return pause + (n == 0 ? " Nothing waits for you." : " \(n) \(n == 1 ? "thing waits" : "things wait") for you.")
+    }
+    private var pcUp: Bool? { pc == .unknown ? nil : pc != .down }
     @Namespace private var glass
 
     var body: some View {
         Group {
             switch room {
-            case .today: MindToday(model: model)
+            case .today: VStack(spacing: 0) { JarvisJobsLine(model: model) { withAnimation(.snappy) { room = .board } }; MindToday(model: model) }
             case .board: ControlBoard(model: model)
             case .buttons: ControlButtons(model: model, tab: $mindTab)
-            case .notes: MindSearch(model: model)
+            case .notes: JarvisNotes(model: model)
             case .standing: JarvisStanding(model: model)
             case .inbox: JarvisInbox(model: model)
             case .approvals: JarvisApprovals(model: model)
-            case .ask: JarvisView(model: model)   // the House room's chat (conductor, brains, voice), never a second one
+            case .ask: JarvisAskRoom(model: model)   // Claude through the call session; the House room's chat (the Oracle and the brains) when that window is closed
             case .tasks: JarvisTasks(model: model)
             }
         }
@@ -133,10 +148,9 @@ struct JarvisHome: View {
                         CircuitTrace()
                     }.padding(.horizontal)
                     // the PC answering is read from the meters; a dead PC is said as that, never as "nothing waits" (his pick 12-03)
-                    Text(greeting + (pcUp == false ? " The PC is not answering: asleep, or Tailscale is off."
-                                     : waiting.map { $0 == 0 ? " Nothing waits for you." : " \($0) \($0 == 1 ? "thing waits" : "things wait") for you." } ?? ""))
-                        .font(Font.pl(.caption, design: .monospaced)).foregroundStyle(pcUp == false ? PLTone.bad : .secondary).padding(.horizontal)
-                    JarvisMeters(model: model, pcUp: $pcUp).padding(.horizontal).padding(.bottom, 4)
+                    Text(greeting + status)
+                        .font(Font.pl(.caption, design: .monospaced)).foregroundStyle(pc == .down ? PLTone.bad : .secondary).padding(.horizontal)
+                    JarvisMeters(model: model, pcUp: pcUp).padding(.horizontal).padding(.bottom, 4)
                 }
             }.padding(.top, 6)
         }
@@ -145,7 +159,7 @@ struct JarvisHome: View {
             var first = JarvisHome.start == .today   // a deep link chose the room: leave it
             while !Task.isCancelled {
                 let items = await Control.waiting(model: model)
-                waiting = items.count
+                waiting = items.count + (await Jarvis.queueRows(model: model)).count   // held outputs and keep-or-cut asks wait on him too
                 if first {   // 12-06 his ask: Jarvis opens on a task that moves you forward; what waits first, then what is owed, else Today
                     first = false
                     if !items.isEmpty { room = .approvals }
@@ -154,6 +168,7 @@ struct JarvisHome: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+        .task { while !Task.isCancelled { pc = await watch.check(model: model); try? await Task.sleep(for: .seconds(15)) } }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .navigationTitle("Jarvis")
         .navigationBarTitleDisplayMode(.inline)
@@ -185,9 +200,10 @@ extension JarvisHome {
 /// Tapping opens Performance, where every number has its source.
 struct JarvisMeters: View {
     let model: AppModel
-    @Binding var pcUp: Bool?
+    let pcUp: Bool?
     private struct Reply: Decodable { let claude: PerformancePage.ClaudeUse?; let sessions: Int? }
     @State private var r: Reply?
+    @State private var slow = false
 
     var body: some View {
         NavigationLink { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") } label: {
@@ -199,6 +215,8 @@ struct JarvisMeters: View {
                     if let n = r.sessions { line("\(n) Claude \(n == 1 ? "session" : "sessions") live", nil) }
                 } else if pcUp == false {
                     Text("Usage is read from the PC; it will show when the PC answers.").foregroundStyle(.secondary)
+                } else if slow {
+                    Text("Usage is slow to read. The PC is up; it will show when the read finishes.").foregroundStyle(.secondary)
                 } else { ProgressView().controlSize(.small) }
             }
             .font(Font.pl(.caption, design: .monospaced))
@@ -217,11 +235,11 @@ struct JarvisMeters: View {
     }
 
     private func load() async {
-        guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty, model.config?.origins["call"] != nil else { pcUp = false; return }
+        guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty, model.config?.origins["call"] != nil else { slow = true; return }
         do {
-            let d = try await http.send(RequestPlan(origin: "call", path: "pcstats"), extraHeaders: ["X-Call-Key": key], timeout: 12, cache: false)
-            r = try JSONDecoder().decode(Reply.self, from: d); pcUp = true
-        } catch { pcUp = false }
+            let d = try await http.send(RequestPlan(origin: "call", path: "pcstats"), extraHeaders: ["X-Call-Key": key], timeout: 25, cache: false)
+            r = try JSONDecoder().decode(Reply.self, from: d); slow = false
+        } catch { slow = true }   // a slow or failed stats read says nothing about whether the PC is up: the ping says that
     }
 
     /// Where the week lands at this pace: used so far over the share of the week gone (forecast, said as one).
@@ -290,6 +308,7 @@ struct JarvisInbox: View {
     var body: some View {
         Loaded(load: { try await Jarvis.get("api/brief", Jarvis.Brief.self, model: model).inbox }) { inbox, _ in
             List {
+                JarvisGive(model: model)
                 // each escalation opens its whole entry (his 12-03: titles cut short that led nowhere)
                 let items = inbox?.items ?? (inbox?.titles ?? []).map { .init(title: $0, body: nil) }
                 if items.isEmpty { ContentUnavailableView("Nothing escalated", systemImage: "tray", description: Text("When the board needs a session's judgement, it lands here. A session reads and clears it.")) }
@@ -324,6 +343,7 @@ struct JarvisApprovals: View {
                 // allow/deny cards from the PC, the Control Room's cards, then the board's own approvals
                 ClaudeAsks(model: model)
                 ControlWaiting(model: model)
+                JarvisQueueRows(model: model)
                 if items.isEmpty { HUDSection("The board") { Text("Nothing from the board waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) } }
                 ResultLine(text: result)
                 ForEach(items) { a in
