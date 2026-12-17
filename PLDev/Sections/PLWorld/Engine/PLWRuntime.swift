@@ -194,7 +194,7 @@ import simd
     /// Stands the hero on `port` of `area`, loading it first if it is not the one loaded, and applies the look.
     func enter(_ area: PLWArea, port: String) async {
         ready = false
-        lives = PLWLives()
+        lives = PLWLives(); botSide = nil; botBack = nil      // the bot's walk to a side mission belongs to the area it was made in
         railPoints = []; pendingLift = 0; heldPose = nil; orbOverride = nil; camera.lean = nil; dreamRise = 0; active = []; vel = .zero
         if room?.id != area {
             clear()

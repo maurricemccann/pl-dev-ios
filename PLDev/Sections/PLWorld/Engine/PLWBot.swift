@@ -65,7 +65,7 @@ import UIKit
             giveUp = area?.next; clock = 0
             return (nil, false)
         }
-        if arrived, !done { actEdge = held == 0; held += dt; stuck = 0; mark = p; return (nil, true) }
+        if arrived, !done { let was = held; held += dt; actEdge = was == 0 || Int(was) != Int(held); stuck = 0; mark = p; return (nil, true) }   // a fresh press every second: a find that opens after a look (page 2's ledge) is taken when it does
         held = 0
         let jumpIt = pit && !(drill > 0 && rests.contains("half"))
         if jumpIt { jump = !wasPit; jumpHeld = true }
