@@ -64,7 +64,9 @@ import simd
     @ObservationIgnored private var tints = PLWTintBook()
     @ObservationIgnored private var way = PLWWay([])
     @ObservationIgnored private var sideWay: (id: String, way: PLWWay)?
-    @ObservationIgnored private var botBack: PLWWay?, botBackEnd = SIMD3<Float>.zero, botSide: [SIMD3<Float>]?      // the bot's way home from a side mission       // the walk to the side mission the light is on
+    @ObservationIgnored private var botBack: PLWWay?                           // the bot's way home from a side mission
+    @ObservationIgnored private var botBackEnd = SIMD3<Float>.zero
+    @ObservationIgnored private var botSide: [SIMD3<Float>]?       // the walk to the side mission the light is on
     @ObservationIgnored private var tableSeen = false                          // room 5's goal has two steps
     @ObservationIgnored private let guide = ModelEntity()
     @ObservationIgnored private let beacon = ModelEntity()   // a thin column of gold light standing on the goal, so the way on can be seen from across the room (the reference's lit doorways)
