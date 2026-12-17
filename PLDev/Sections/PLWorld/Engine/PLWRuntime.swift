@@ -63,7 +63,8 @@ import simd
     @ObservationIgnored private var passages: [PLWPassage] = []
     @ObservationIgnored private var tints = PLWTintBook()
     @ObservationIgnored private var way = PLWWay([])
-    @ObservationIgnored private var sideWay: (id: String, way: PLWWay)?       // the walk to the side mission the light is on
+    @ObservationIgnored private var sideWay: (id: String, way: PLWWay)?
+    @ObservationIgnored private var botBack: PLWWay?, botBackEnd = SIMD3<Float>.zero, botSide: [SIMD3<Float>]?      // the bot's way home from a side mission       // the walk to the side mission the light is on
     @ObservationIgnored private var tableSeen = false                          // room 5's goal has two steps
     @ObservationIgnored private let guide = ModelEntity()
     @ObservationIgnored private let beacon = ModelEntity()   // a thin column of gold light standing on the goal, so the way on can be seen from across the room (the reference's lit doorways)
@@ -361,8 +362,14 @@ import simd
         if let bot {
             let here = world - SIMD3(0, tuning.capsuleHeight / 2, 0), g = goal(room)
             let there = g.map { simd_distance(SIMD2($0.at.x, $0.at.z), SIMD2(here.x, here.z)) < $0.goal.reach } ?? false
-            let aim = lead(room, from: here, ahead: 2, side: false)
-            let (move, act) = bot.play(here, toward: aim, arrived: there, done: store.save.completed.contains(current), pit: pitAhead(from: here, toward: aim), dt: dt)
+            // after the well the bot takes the seeds the light points to (the balcony, the cellar), then walks back the way it came and on to the exit
+            let side = g == nil ? sideGoal(room) : nil
+            let sideThere = side.map { simd_distance(SIMD2($0.at.x, $0.at.z), SIMD2(here.x, here.z)) < $0.goal.reach && abs($0.at.y - here.y) < 1.6 } ?? false
+            if let s = side, let pts = PLWJourney.sideRoute(s.goal.trigger) { botSide = pts; botBack = nil }
+            else if let pts = botSide { botSide = nil; botBack = PLWWay(Array(pts.reversed())); botBackEnd = pts[0] }
+            if botBack != nil, simd_distance(SIMD2(botBackEnd.x, botBackEnd.z), SIMD2(here.x, here.z)) < 3 { botBack = nil }
+            let aim = botBack != nil ? botBack!.aim(here, goal: nil, ahead: 2) : lead(room, from: here, ahead: 2, side: side != nil)
+            let (move, act) = bot.play(here, toward: aim, arrived: there || sideThere, done: store.save.completed.contains(current) && !sideThere, pit: pitAhead(from: here, toward: aim), dt: dt)
             if let yaw = move { camera.yaw = yaw; s.move = SIMD2(0, 0.78) }
             s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld
             if bot.report != botReport { botReport = bot.report }
@@ -565,6 +572,7 @@ import simd
                 store.commit { $0.glyphs.insert(k); $0.packs = ($0.packs ?? 0) + 1; $0.packKeys = ($0.packKeys ?? []) + ["plw-p\(k.page.rawValue)-\(k.slot)"] }   // a seed is a card pack (his ruling 12-08); the key set stays as the count of seeds found
                 PLHaptics.keep(); sound.play("plw-pickup"); found += 1
                 if PLWLives.plays(page: current.page) { lives.earn() }
+                bot?.seed(k.slot)
                 goldBurst()
                 if let g = room.glyphs.first(where: { $0.key == k })?.glyph {
                     kept = g

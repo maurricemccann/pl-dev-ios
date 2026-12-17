@@ -9,7 +9,10 @@ import UIKit
     private(set) var jump = false, jumpHeld = false, actEdge = false
     private(set) var giveUp: PLWArea?
     private var area: PLWArea?, clock: Float = 0, held: Float = 0, stuck: Float = 0, mark = SIMD3<Float>.zero, wasDone = false
-    private var walked: Float = 0, lastAt: SIMD3<Float>?, wasPit = false, lostLives = 0, rests: [String] = []   // the measures the area report prints (spec S368 section 10)
+    private var walked: Float = 0, lastAt: SIMD3<Float>?, wasPit = false, lostLives = 0, rests: [String] = []
+    /// The drill (spec S368 section 10, the one final playtest): the first three pits after the halfway rest are walked into on purpose, so one run shows a life
+    /// lost, the return to the rest, and the area beginning again at zero. Every later pit is jumped.
+    private var drill = 3   // the measures the area report prints (spec S368 section 10)
     private static let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("plw-bot.txt")
     private var file: URL { Self.file }
     static var log: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
@@ -34,7 +37,7 @@ import UIKit
 
     /// A life lost in an area that plays with lives (not a FELL: the area took it on purpose). `left` 0 means the area begins again.
     func lifeLost(_ p: SIMD3<Float>, left: Int, rest: String) {
-        lostLives += 1
+        lostLives += 1; if drill > 0 { drill -= 1 }
         say(String(format: "%@ life lost at %.1f %.1f %.1f after %.0f m, %ld left, back at rest %@", "\(area ?? .hub)", p.x, p.y, p.z, walked, left, rest))
     }
 
@@ -43,6 +46,9 @@ import UIKit
         rests.append(port)
         say(String(format: "%@ rest %@ at %.0f m, %.0f s", "\(area ?? .hub)", port, walked, clock))
     }
+
+    /// A seed taken: which one, how far and how long into the walk.
+    func seed(_ slot: UInt8) { say(String(format: "%@ seed %ld taken at %.0f m, %.0f s", "\(area ?? .hub)", Int(slot), walked, clock)) }
 
     func fell(_ p: SIMD3<Float>) { say(String(format: "%@ FELL at %.1f %.1f %.1f", "\(area ?? .hub)", p.x, p.y, p.z)) }
 
@@ -54,15 +60,16 @@ import UIKit
         lastAt = p
         if done, !wasDone { wasDone = true; say(String(format: "%@ moment done at %.0f s, %.0f m walked", "\(area ?? .hub)", clock, walked)) }
         guard area != .hub else { if report != "BOT END" { say("BOT END") }; return (nil, false) }
-        if clock > 120 {
+        if clock > (area == .p1 ? 300 : 120) {          // page 1 holds the whole area walk, both layers and the drill
             say(String(format: "%@ STUCK at %.1f %.1f %.1f, aiming %.1f %.1f %.1f, moment %@", "\(area ?? .hub)", p.x, p.y, p.z, aim.x, aim.y, aim.z, done ? "done" : "not done"))
             giveUp = area?.next; clock = 0
             return (nil, false)
         }
         if arrived, !done { actEdge = held == 0; held += dt; stuck = 0; mark = p; return (nil, true) }
         held = 0
-        if pit { jump = !wasPit; jumpHeld = true }
-        wasPit = pit
+        let jumpIt = pit && !(drill > 0 && rests.contains("half"))
+        if jumpIt { jump = !wasPit; jumpHeld = true }
+        wasPit = jumpIt
         stuck += dt
         if simd_distance(p, mark) > 1 { mark = p; stuck = 0 }
         if stuck > 1.2 { jump = stuck < 1.25 + dt; jumpHeld = true; if stuck > 2.2 { stuck = 0 } }
