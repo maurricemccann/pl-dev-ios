@@ -154,13 +154,13 @@ import simd
         // the floor: packed terracotta sand wall to wall, and his woven tile as the 4.5 m path down the middle
         let frows = Int(len / 0.5)
         // no floor where a pit is, nor in the cellar bay (boxes round the hole stand in there)
-        func gap(_ j: Int) -> Bool {
+        func noFloor(_ j: Int) -> Bool {
             let a = Float(j) * 0.5, b = a + 0.5, bay = PLWLookRoute.cellarS, reach = PLWLookRoute.bayR + 0.5
             return PLWLookRoute.pits.contains { a >= $0.0 - 0.01 && b <= $0.1 + 0.01 } || (a >= bay - reach - 0.01 && b <= bay + reach + 0.01)
         }
         func strip(_ w0: @escaping (Float) -> Float, y: Float, uv: @escaping (V, Float, Float) -> SIMD2<Float>) -> P1Mesh {
             var m = P1Mesh()
-            m.grid(frows, 8, facing: { _, _, _ in [0, 1, 0] }, skip: { j, _ in gap(j) }) { j, i in
+            m.grid(frows, 8, facing: { _, _, _ in [0, 1, 0] }, skip: { j, _ in noFloor(j) }) { j, i in
                 let s = Float(j) * 0.5, f = Float(i) / 8, q = self.at(s) + self.normal(s) * (-w0(s) * (1 - f) + w0(s) * f) + [0, y, 0]
                 return (q, uv(q, s, f))
             }
