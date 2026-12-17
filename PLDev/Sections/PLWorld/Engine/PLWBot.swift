@@ -26,6 +26,7 @@ import UIKit
 
     func entered(_ a: PLWArea) {
         if let area, area != a { say(String(format: "%@ left after %.0f s, %.0f m walked, %ld lives lost, rests %@, moment %@", "\(area)", clock, walked, lostLives, rests.isEmpty ? "none" : rests.joined(separator: "+"), wasDone ? "DONE" : "NOT done")) }
+        if a == .p2 { drill = 3 }   // page 2 gets its own drill (page 1 used the first three pits up)
         area = a; clock = 0; held = 0; stuck = 0; wasDone = false; giveUp = nil; walked = 0; lastAt = nil; wasPit = false; lostLives = 0; rests = []
         say("\(a) entered")
     }
