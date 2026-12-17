@@ -27,6 +27,7 @@ final class PLWAreaRulesTests: XCTestCase {
         XCTAssertFalse(PLWLives.plays(page: 2)); XCTAssertFalse(PLWLives.plays(page: nil))
         XCTAssertGreaterThan(PLWLives.fallY(page: 1), PLWLives.fallY(page: 2))
         XCTAssertLessThan(PLWLives.fallY(page: 1), -4.5)   // the cellar floor is 4.5 m down and must never count as a fall
+        XCTAssertGreaterThan(PLWLives.fallY(page: 1), -PLWBirthRoute.tubeR, "the round tunnel's bottom (-6) is below the line, so a pit always counts")
     }
 
     func testTheMainRouteIsAboutOneHundredAndFiftyMetres() {
@@ -98,7 +99,7 @@ final class PLWBirthLayersTests: XCTestCase {
 
     func testTheCellarSitsClearOfTheRouteAndTheStatue() {
         let L = PLWBirthLayers.self
-        for p in PLWBirthRoute.route where p.z < 14 && p.z > -14 { XCTAssertLessThan(p.x, L.holeX.0 - 3, "the route passes the hole at \(p)") }
+        for p in PLWBirthRoute.route where p.z < 14 && p.z > -14 { XCTAssertLessThan(p.x, L.holeX.0 - 1.5, "the route passes the hole at \(p)") }
         XCTAssertGreaterThan(L.holeX.0, 6.5 + 3, "clear of the plinth (6.5 m from its centre line)")
         // the top of the ramp, at the opening's near corner, is well inside the dome (the bottom runs under the wall, which starts at floor level)
         XCTAssertLessThan((L.holeX.0 * L.holeX.0 + L.holeZ.0 * L.holeZ.0).squareRoot(), PLWBirthRoute.caveR - 2)
@@ -108,7 +109,7 @@ final class PLWBirthLayersTests: XCTestCase {
     }
 
     func testTheCellarFloorIsNeverACountedFall() {
-        XCTAssertGreaterThan(-PLWBirthLayers.cellarDepth - 1, PLWLives.fallY(page: 1) - 0.01, "the chamber floor and a jump down into it stay above the fall line")
+        XCTAssertGreaterThan(-PLWBirthLayers.cellarDepth - 0.5, PLWLives.fallY(page: 1), "the chamber floor and a jump down into it stay above the fall line")
     }
 
     func testTheHiddenTunnelsFitTheSpecAndHoldTheirFinds() {

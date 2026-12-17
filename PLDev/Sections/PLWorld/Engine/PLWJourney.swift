@@ -61,7 +61,7 @@ enum PLWJourney {
             return mouth + (0...12).map { PLWRoomP1.rampPoint(Float($0) / 12) }
         case "p1.key0":
             let L = PLWBirthLayers.self, d = L.cellarDepth, mid = (L.holeX.0 + L.holeX.1) / 2
-            let pts: [(Float, Float, Float)] = [(0, 0, 24), (9.5, 0, 9.5), (12, 0, 2), (L.holeX.0 - 2, 0, -7), (L.holeX.0, 0, -7), (mid, -d / 2, -7), (L.holeX.1, -d, -7),
+            let pts: [(Float, Float, Float)] = [(0, 0, 24), (9.5, 0, 9.5), (13, 0, 2), (L.holeX.0 - 2, 0, -7), (L.holeX.0, 0, -7), (mid, -d / 2, -7), (L.holeX.1, -d, -7),
                                                 (L.seedBelow.x - 4, -d, -6), (L.seedBelow.x, L.seedBelow.y, L.seedBelow.z)]
             return pts.map { SIMD3<Float>($0.0, $0.1, $0.2) }
         default: return nil

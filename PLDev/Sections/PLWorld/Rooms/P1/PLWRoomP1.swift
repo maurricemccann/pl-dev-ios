@@ -34,7 +34,7 @@ import simd
     private static let story: [UInt8: String] = [2: "From up here the statue is small. Someone made it with their hands.",
                                                   0: "Under the floor a seed kept itself warm, waiting for you.",
                                                   1: "A way nobody drew. It was here before the cave."]
-    private static let restReach: Float = 2.6
+    private static let restReach: Float = 2.0
     private static let restAt: SIMD3<Float> = [PLWBirthRoute.half.point.x, 0, PLWBirthRoute.half.point.z]
     private static let secretAt: SIMD3<Float> = [0, 0.36, Tune.statueZ - 5.03]   // the back face of the bottom plinth tier (10 m deep)
 

@@ -26,8 +26,9 @@ public struct PLWLives: Equatable, Sendable {
 
     /// Only expanded areas play with lives; every other page keeps the plain fall rule until it is expanded.
     public static func plays(page: Int?) -> Bool { page == 1 }
-    /// How far below the floor counts as a fall: a pit must cost a life in under a second, a room's void may take longer.
-    public static func fallY(page: Int?) -> Float { plays(page: page) ? -7 : -12 }
+    /// How far below the floor counts as a fall: a pit must cost a life in under a second, a room's void may take longer. The tunnels are round, so the
+    /// bottom of a pit catches him at -6 (the first playtest, run 49979687239, walked on there at -7); the cellar floor at -4.5 stays above this line.
+    public static func fallY(page: Int?) -> Float { plays(page: page) ? -5.2 : -12 }
 }
 
 public typealias PLWPoint = (x: Float, y: Float, z: Float)
@@ -55,7 +56,7 @@ public enum PLWBirthRoute {
     }
 
     /// Through the cave: mouth, to the well, round the east of the statue, to the south mouth.
-    public static let cave: [PLWPoint] = [(0, 0, 24), (0, 0, 16), (0, 0, 11.2), (2.5, 0, 13.2), (9.5, 0, 9.5), (10, 0, 2), (10, 0, -7), (5, 0, -14.5), (0, 0, -24)]
+    public static let cave: [PLWPoint] = [(0, 0, 24), (0, 0, 16), (0, 0, 11.2), (2.5, 0, 13.2), (9.5, 0, 9.5), (13, 0, 2), (12, 0, -7), (6, 0, -14.5), (0, 0, -24)]
 
     /// The whole main route, start to exit.
     public static var route: [PLWPoint] {

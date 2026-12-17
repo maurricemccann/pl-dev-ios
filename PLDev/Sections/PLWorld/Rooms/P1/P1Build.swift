@@ -78,7 +78,7 @@ import simd
     /// The halfway rest: a ring of gold set in the floor and a small warm lamp above it.
     static func rest(into root: Entity, mats: P1Materials) throws -> [P1Build.Lamp] {
         let h = PLWBirthRoute.half.point
-        let ring = P1Mesh.sweep((0...64).map { k in let t = Float(k) / 64 * 2 * .pi; return [h.x + sin(t) * 1.3, 0.03, h.z + cos(t) * 1.3] }, section: P1Mesh.circle(10), scale: { _ in [0.06, 0.04] }, metres: 1)
+        let ring = P1Mesh.sweep((0...64).map { k in let t = Float(k) / 64 * 2 * .pi; return [h.x + sin(t) * 0.8, 0.03, h.z + cos(t) * 0.8] }, section: P1Mesh.circle(10), scale: { _ in [0.06, 0.04] }, metres: 1)
         guard let r = ring.resource() else { throw P1Materials.Failure.missing("rest ring") }
         let e = ModelEntity(mesh: r, materials: [mats.polished]); e.name = "restRing"; root.addChild(e)
         let bulb = ModelEntity(mesh: .generateSphere(radius: 0.16), materials: [mats.orb]); bulb.name = "restLamp"; bulb.position = [h.x, 1.4, h.z]
