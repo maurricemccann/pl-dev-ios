@@ -251,6 +251,7 @@ import simd
         r.restore(store.save)
         stage.addChild(r.root)
         solidify(r.root)
+        await hangPlate(area, in: r)
         room = r
         passages = PLWJourney.passages(r)
         for p in passages { stage.addChild(p.root); p.build(from: area.hex, to: p.to.hex, tints: tints) }
@@ -258,6 +259,20 @@ import simd
         if let out = passages.last, area != .hub { route.append(out.root.convert(position: SIMD3<Float>(0, 0, -out.length), to: nil)) }
         way = PLWWay(route)
         tableSeen = false
+    }
+
+    /// His book page for the area, framed and standing beside the way in (his ask 12-17: his pictures in the world on each page, not only on the card). No collision.
+    private func hangPlate(_ area: PLWArea, in r: any PLWRoom) async {
+        guard let page = area.page, let url = PLWBook.plateURL(page), let tex = try? await TextureResource(contentsOf: url) else { return }
+        let tr = r.ports["start"] ?? Transform(), fwd = tr.rotation.act(SIMD3<Float>(0, 0, -1)), right = SIMD3<Float>(-fwd.z, 0, fwd.x)
+        let w: Float = 1.8, h = w * Float(tex.height) / Float(max(1, tex.width))
+        var art = UnlitMaterial(); art.color = .init(tint: .white, texture: .init(tex))
+        let holder = Entity(); holder.name = "plw.plate"
+        holder.position = tr.translation + fwd * 5 + right * 2.4 + SIMD3<Float>(0, 0.6 + h / 2, 0); holder.orientation = tr.rotation
+        holder.addChild(ModelEntity(mesh: .generatePlane(width: w + 0.16, height: h + 0.16), materials: [UnlitMaterial(color: .black)]))
+        let face = ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [art]); face.position = [0, 0, 0.01]
+        holder.addChild(face)
+        r.root.addChild(holder)
     }
 
     private func clear() {

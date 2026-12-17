@@ -7,6 +7,15 @@ enum PLWBook {
         guard let u = Bundle.main.url(forResource: n, withExtension: "jpg") ?? Bundle.main.url(forResource: n, withExtension: "jpg", subdirectory: "PLWorld/Book") else { return nil }
         return UIImage(contentsOfFile: u.path)
     }
+    static func plateURL(_ page: Int) -> URL? {
+        let n = String(format: "plw-plate-%02d", page)
+        return Bundle.main.url(forResource: n, withExtension: "jpg") ?? Bundle.main.url(forResource: n, withExtension: "jpg", subdirectory: "PLWorld/Book")
+    }
+    /// His glyph as it stands in the world (the key pictures the rooms bundle, named by page), or nil when none is bundled.
+    static func glyphArt(_ g: PLWGlyph) -> UIImage? {
+        for p in 1...11 { if let u = Bundle.main.url(forResource: "plw-p\(p)-key-\(g.rawValue)", withExtension: "png") { return UIImage(contentsOfFile: u.path) } }
+        return nil
+    }
     static func hand(_ size: CGFloat) -> Font { .custom("MaurriceMccannPsychedHandw-Rg", size: size) }
     static let plateTime = 2.2, closeTime = 7.0
     static var endingTime: Double { plateTime * 11 + closeTime }

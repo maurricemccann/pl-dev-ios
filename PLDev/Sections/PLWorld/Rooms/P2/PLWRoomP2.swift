@@ -39,9 +39,9 @@ import simd
     private var marks: [P2Layers.Mark] = [], ledgeOpen = false, wovenMat: PhysicallyBasedMaterial?
     private static let restReach: Float = 2
     private var restAt: V = .zero, alcoveAt: V = .zero
-    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 0 is the cellar, 1 the hidden tunnel, 2 the ledge.
+    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 0 lies on the route, 1 is in the hidden tunnel, 2 on the ledge.
     private static let story: [UInt8: String] = [2: "From up here the canyon is one line, drawn in one breath.",
-                                                  0: "Under the sand a seed kept itself cool, waiting for you.",
+                                                  0: "A seed lay in the gorge, right where you would walk.",
                                                   1: "A way nobody carved. The canyon was hiding it."]
     /// Where the marks he has not yet looked at stand (room-local), for the bot to face them in turn.
     var unlitMarks: [V] { marks.filter { !$0.lit }.map { $0.at } }
@@ -57,7 +57,7 @@ import simd
                  "half": Transform(translation: restAt), "exit": Transform(translation: [end.x, 0, exitZ])]
         route = stride(from: Float(0), through: endS, by: 6).map { at($0) } + [[end.x, 0, exitZ]]
         let C = at(PLWLookRoute.cellarS), Lc = at(PLWLookRoute.ledgeS), B = PLWLookLayers.self
-        allGlyphs = [PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 0), glyph: .smiley, position: C + [B.seedBelow.u, -B.cellarDepth + 1.3, B.seedBelow.w]),
+        allGlyphs = [PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 0), glyph: .smiley, position: at(32) + [0, 1.3, 0]),   // on the main route in the gorge: a normal run walks over it (his ruling 12-17)
                      PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 1), glyph: .money, position: C + [B.seedHidden.u, -B.cellarDepth + 1.3, B.seedHidden.w]),
                      PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 2), glyph: .glyphGuy, position: Lc + [B.seedLedge.u, B.ledgeHeight + 1.3, B.seedLedge.w])]
         triggers = [PLWTrigger(id: "p2.look", center: clearC + [0, 1, 0], yaw: 0, halfExtents: [3, 2, 3])]
@@ -356,7 +356,7 @@ import simd
         for e in keyEntities.values where e.isEnabled { e.orientation = e.orientation * simd_quatf(angle: f.dt * 0.9, axis: [0, 1, 0]) }
         func say(_ id: String, _ line: String) { if said.insert(id).inserted { out.append(.caption(line)) } }
 
-        if f.actPressed, let g = glyphs.first(where: { !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
+        if let g = glyphs.first(where: { (f.actPressed || $0.key.slot == 0) && !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
             taken.insert(g.key.slot); keyEntities[g.key.slot]?.isEnabled = false; out.append(.collect(g.key))
             if let line = Self.story[g.key.slot] { out.append(.caption(line)) }
         }

@@ -30,8 +30,9 @@ import simd
     private var saved = PLWSave()   // restore may arrive before or after load
     private var secret: ModelEntity?, secretFound = false
     private var doors: [P1Cellar.Door] = [], alcoveTile: ModelEntity?, alcoveFound = false     // the two hidden ways off the root cellar
-    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 2 is the balcony, slot 0 the root cellar.
-    private static let story: [UInt8: String] = [2: "From up here the statue is small. Someone made it with their hands.",
+    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 2 lies on the route, slot 0 is in the root cellar.
+    private static let routeSeedZ: Float = 19
+    private static let story: [UInt8: String] = [2: "A seed lay in the way, as if it knew you were coming.",
                                                   0: "Under the floor a seed kept itself warm, waiting for you.",
                                                   1: "A way nobody drew. It was here before the cave."]
     private static let restReach: Float = 2.0
@@ -48,11 +49,10 @@ import simd
             "entry": Transform(rotation: simd_quatf(angle: .pi, axis: [0, 1, 0]), translation: [0, 0, Tune.caveR + Tune.tunnelLen]),   // north tunnel end, faces +Z (out)
         ]
         route = PLWBirthRoute.route.map { SIMD3<Float>($0.x, $0.y, $0.z) }
-        let ramp = Self.rampPoint(0.97)
         glyphs = [
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 0), glyph: .glyphGuy, position: [PLWBirthLayers.seedBelow.x, PLWBirthLayers.seedBelow.y, PLWBirthLayers.seedBelow.z]),   // below ground, at the east end of the root cellar
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 1), glyph: .loveYourself, position: [PLWBirthLayers.seedHidden.x, PLWBirthLayers.seedHidden.y, PLWBirthLayers.seedHidden.z]),   // at the end of the hidden north tunnel
-            PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 2), glyph: .money, position: [ramp.x, ramp.y + 1.3, ramp.z]),
+            PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 2), glyph: .money, position: [0, 1.3, Self.routeSeedZ]),   // on the main route, inside the cave mouth: a normal run walks over it (his ruling 12-17)
         ]
         triggers = [PLWTrigger(id: "p1.well", center: [0, 1, w], yaw: 0, halfExtents: [Tune.wellRadius, 2, Tune.wellRadius]),
                     PLWTrigger(id: "p1.rest", center: [half.point.x, 1, half.point.z], yaw: 0, halfExtents: [Self.restReach, 2, Self.restReach])]
@@ -304,8 +304,8 @@ import simd
         for e in keyEntities.values where e.isEnabled { e.orientation = e.orientation * simd_quatf(angle: f.dt * 0.9, axis: [0, 1, 0]) }
         func say(_ id: String, _ line: String) { if said.insert(id).inserted { out.append(.caption(line)) } }
 
-        // keys: ACT within reach collects the nearest, once
-        if f.actPressed, let g = glyphs.first(where: { !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
+        // keys: ACT within reach collects the nearest, once; the seed on the route is taken by walking over it
+        if let g = glyphs.first(where: { (f.actPressed || $0.key.slot == 2) && !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
             taken.insert(g.key.slot); keyEntities[g.key.slot]?.isEnabled = false; out.append(.collect(g.key))
             if let line = Self.story[g.key.slot] { out.append(.caption(line)) }
         }

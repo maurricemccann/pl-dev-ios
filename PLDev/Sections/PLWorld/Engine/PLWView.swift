@@ -33,7 +33,8 @@ struct PLWView: View {
             PLWHud(runtime: rt, quiet: quiet)
             if !quiet, rt.kept != nil {     // a glyph kept: his glyph large in house gold and its name, for a moment, then it goes (the reference opens a card; ours must not stop the walk)
                 VStack(spacing: 8) {
-                    Circle().fill(PLG.gold).frame(width: 64, height: 64)   // the seed: a gold sphere, as it sits in the world
+                    if let art = rt.kept.flatMap({ PLWBook.glyphArt($0) }) { Image(uiImage: art).resizable().scaledToFit().frame(height: 120) }   // his glyph, as it stood in the world
+                    else { Circle().fill(.white).frame(width: 64, height: 64) }
                     Text("Seed pack").font(PLWBook.hand(38)).foregroundStyle(.white)
                 }
                 .shadow(color: .black.opacity(0.9), radius: 8, y: 3).offset(y: -30).transition(.scale(scale: 0.7).combined(with: .opacity)).allowsHitTesting(false)
@@ -89,7 +90,8 @@ private struct PLWHud: View {
                                 .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minHeight: 44)
                                 .accessibilityLabel("Seeds found on this page, \(got) of 3")
                         }
-                    } else if let key = runtime.store.save.packKeys?.first {   // packs open here, never mid-walk (spec premise 3)
+                    }
+                    if let key = runtime.store.save.packKeys?.first {   // a pack opens wherever it was found (his ruling 12-17); with no signal it waits in the bag
                         let n = runtime.store.save.packKeys?.count ?? 0
                         Button {
                             if OfflineState.shared.online { packNote = ""; pack = PackKey(id: key) } else { packNote = "Opens when you are online" }
