@@ -45,9 +45,14 @@ enum PLWJourney {
     }
 
     /// The missions that wait after the main one, in turn (spec S368 section 10: the dream is the only giver and it points to each mission in turn).
-    /// Never a hidden tunnel. Only page 1 has them so far.
+    /// Never a hidden tunnel. Only pages 1 and 2 have them so far.
     static func sideGoal(_ a: PLWArea, _ save: PLWSave) -> PLWGoal? {
-        guard a == .p1, save.completed.contains(.p1) else { return nil }
+        guard a == .p1 || a == .p2, save.completed.contains(a) else { return nil }
+        if a == .p2 {      // the canyon: the cellar comes first on the way out, then the ledge
+            if !save.glyphs.contains(PLWKey(page: .p2, slot: 0)) { return PLWGoal(trigger: "p2.key0", hint: "Follow the light down into the cellar. A seed waits there.", reach: 1.8) }
+            if !save.glyphs.contains(PLWKey(page: .p2, slot: 2)) { return PLWGoal(trigger: "p2.key2", hint: "Follow the light up the ramp. Look at his three marks.", reach: 1.8) }
+            return nil
+        }
         if !save.glyphs.contains(PLWKey(page: .p1, slot: 2)) { return PLWGoal(trigger: "p1.key2", hint: "Follow the light up the west ramp. A seed waits at the top.", reach: 1.8) }
         if !save.glyphs.contains(PLWKey(page: .p1, slot: 0)) { return PLWGoal(trigger: "p1.key0", hint: "Follow the light down into the root cellar. A seed waits there.", reach: 1.8) }
         return nil
@@ -64,6 +69,16 @@ enum PLWJourney {
             let pts: [(Float, Float, Float)] = [(0, 0, 24), (9.5, 0, 9.5), (13, 0, 2), (L.holeX.0 - 2, 0, -7), (L.holeX.0, 0, -7), (mid, -d / 2, -7), (L.holeX.1, -d, -7),
                                                 (L.seedBelow.x - 4, -d, -6), (L.seedBelow.x, L.seedBelow.y, L.seedBelow.z)]
             return pts.map { SIMD3<Float>($0.0, $0.1, $0.2) }
+        case "p2.key0":      // the canyon from just before the cellar bay, to the hole, down the ramp and along the chamber
+            let R = PLWLookRoute.self, L = PLWLookLayers.self, c = R.at(R.cellarS), d = L.cellarDepth
+            let tail: [PLWPoint] = [(c.x + L.holeU.0 - 1, 0, c.z), (c.x + L.holeU.0, 0, c.z), (c.x + (L.holeU.0 + L.holeU.1) / 2, -d / 2, c.z), (c.x + L.holeU.1, -d, c.z),
+                                    (c.x + L.seedBelow.u - 4, -d, c.z + L.seedBelow.w), (c.x + L.seedBelow.u, -d, c.z + L.seedBelow.w)]
+            return (R.walk(from: R.cellarS - 4, to: R.cellarS) + tail).map { SIMD3<Float>($0.x, $0.y, $0.z) }
+        case "p2.key2":      // the canyon on to the ledge bay, up its ramp and along the ledge
+            let R = PLWLookRoute.self, L = PLWLookLayers.self, c = R.at(R.ledgeS), h = L.ledgeHeight
+            let tail: [PLWPoint] = [(c.x + L.rampFrom.u, 0, c.z + L.rampFrom.w), (c.x + (L.rampFrom.u + L.rampTo.u) / 2, h / 2, c.z + (L.rampFrom.w + L.rampTo.w) / 2),
+                                    (c.x + L.rampTo.u, h, c.z + L.rampTo.w), (c.x + L.seedLedge.u, h, c.z + L.seedLedge.w)]
+            return (R.walk(from: R.cellarS - 4, to: R.ledgeS - 12) + tail).map { SIMD3<Float>($0.x, $0.y, $0.z) }
         default: return nil
         }
     }

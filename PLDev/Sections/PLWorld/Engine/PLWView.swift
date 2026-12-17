@@ -142,24 +142,27 @@ private struct PLWHud: View {
     }
 }
 
-/// The card between places: the page's colour, its number and its name.
+/// The card between places. On a page it is his whole book page, full size, with nothing written over it (his ask 12-16: "remove the titles from the page so each
+/// loading screen is a full version of the books page"); the hub and free play have no plate, so they keep their colour, number and name.
 private struct PLWCard: View {
     let area: PLWArea
     var body: some View {
         ZStack {
             Color(uiColor: .world(area.hex)).ignoresSafeArea()
-            Color.black.opacity(0.35).ignoresSafeArea()
-            VStack(spacing: 12) {
-                if let p = area.page { PLWPlate(page: p).frame(maxHeight: 200) }
-                Group {
+            if let p = area.page, let plate = PLWBook.plate(p) {
+                Color.black.ignoresSafeArea()
+                Image(uiImage: plate).resizable().scaledToFit().ignoresSafeArea().accessibilityLabel("\(area.chapter), \(area.title)")
+                VStack { Spacer(); ProgressView().tint(.white).padding(.bottom, 28) }
+            } else {
+                Color.black.opacity(0.35).ignoresSafeArea()
+                VStack(spacing: 12) {
                     Text(area.chapter).font(.subheadline).tracking(2).opacity(0.85)
                     Text(area.title).font(.custom("MaurriceMccannPsychedHandw-Rg", size: 52))
+                    ProgressView().tint(.white).padding(.top, 18)
                 }
-                ProgressView().tint(.white).padding(.top, 18)
+                .multilineTextAlignment(.center).foregroundStyle(.white).padding(32)
             }
-            .multilineTextAlignment(.center).foregroundStyle(.white).padding(32)
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

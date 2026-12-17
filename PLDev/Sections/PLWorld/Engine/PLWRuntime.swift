@@ -207,6 +207,7 @@ import simd
         let spot = room?.ports[port] != nil ? port : "start"
         store.commit { $0.reached.insert(area); $0.checkpointArea = area; $0.checkpointPort = spot }
         applyLook()
+        figure.pageHex = area.page == nil ? nil : area.hex; figure.finished = store.save.completed.contains(.p11); figure.wear(look)   // the page's colour on the hero
         sound.enter(area); sound.hush(false)
         place(at: spot)
         updateDreamOrb()
@@ -367,12 +368,16 @@ import simd
             // after the well the bot takes the seeds the light points to (the balcony, the cellar), then walks back the way it came and on to the exit
             let side = g == nil ? sideGoal(room) : nil
             let sideThere = side.map { simd_distance(SIMD2($0.at.x, $0.at.z), SIMD2(here.x, here.z)) < $0.goal.reach && abs($0.at.y - here.y) < 1.6 } ?? false
-            if let s = side, let pts = PLWJourney.sideRoute(s.goal.trigger) { botSide = pts; botBack = nil }
-            else if let pts = botSide { botSide = nil; botBack = PLWWay(Array(pts.reversed())); botBackEnd = pts[0] }
+            if let s = side, let pts = PLWJourney.sideRoute(s.goal.trigger) {
+                // the canyon's missions are walked one at a time: back out of the last before the next (page 1's open cave lets the bot cut across)
+                if current == .p2 { if let prev = botSide, prev.count != pts.count { botBack = PLWWay(Array(prev.reversed())); botBackEnd = prev[0] } } else { botBack = nil }
+                botSide = pts
+            } else if let pts = botSide { botSide = nil; botBack = PLWWay(Array(pts.reversed())); botBackEnd = pts[0] }
             if botBack != nil, simd_distance(SIMD2(botBackEnd.x, botBackEnd.z), SIMD2(here.x, here.z)) < 3 { botBack = nil }
             let aim = botBack != nil ? botBack!.aim(here, goal: nil, ahead: 2) : lead(room, from: here, ahead: 2, side: side != nil)
             let (move, act) = bot.play(here, toward: aim, arrived: there || sideThere, done: store.save.completed.contains(current) && !sideThere, pit: pitAhead(from: here, toward: aim), dt: dt)
             if let yaw = move { camera.yaw = yaw; s.move = SIMD2(0, 0.78) }
+            if sideThere, let p2 = room as? PLWRoomP2, let mark = p2.unlitMarks.first { let d = mark - here; camera.yaw = atan2(-d.x, -d.z) }   // the Look on the ledge: face his marks in turn
             s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld
             if bot.report != botReport { botReport = bot.report }
             if let skip = bot.giveUp { travel(to: skip); return }
@@ -500,7 +505,7 @@ import simd
             place(at: port)
         case .over:
             bot?.lifeLost(feet, left: 0, rest: "start")
-            say("Out of lives. The cave begins again.")
+            say("Out of lives. The area begins again.")
             ready = false
             travel(to: current, port: "start")
         }

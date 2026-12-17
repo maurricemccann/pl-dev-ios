@@ -24,8 +24,8 @@ public struct PLWLives: Equatable, Sendable {
         return true
     }
 
-    /// Only expanded areas play with lives; every other page keeps the plain fall rule until it is expanded.
-    public static func plays(page: Int?) -> Bool { page == 1 }
+    /// Only expanded areas play with lives (pages 1 and 2 so far); every other page keeps the plain fall rule until it is expanded.
+    public static func plays(page: Int?) -> Bool { page == 1 || page == 2 }
     /// How far below the floor counts as a fall: a pit must cost a life in under a second, a room's void may take longer. The tunnels are round, so the
     /// bottom of a pit catches him at -6 (the first playtest, run 49979687239, walked on there at -7); the cellar floor at -4.5 stays above this line.
     public static func fallY(page: Int?) -> Float { plays(page: page) ? -5.2 : -12 }
@@ -142,4 +142,87 @@ public enum PLWBirthLayers {
     public static let alcove: PLWPoint = (36, -cellarDepth, -26)
     public static var rampDegrees: Float { atan(cellarDepth / (holeX.1 - holeX.0)) * 180 / .pi }
     public static var chamberSize: (x: Float, z: Float) { (chamberX.1 - chamberX.0, chamberZ.1 - chamberZ.0) }
+}
+
+/// The main route of page 2, The Look: a slot canyon (his S-bend, the clearing, a long straight, a gentle bend, a straight run to the exit arch) and the
+/// red tunnel behind it. The centre line is a Catmull-Rom curve through `controls`, resampled to even steps. Metres, local frame, the start at the origin, -Z forward.
+public enum PLWLookRoute {
+    public static let controls: [(x: Float, z: Float)] = [(0, 0), (0, -6), (1.2, -12), (4.6, -18), (8.4, -23), (10, -28), (10, -42), (10, -54), (10, -66), (10, -80),
+                                                           (10, -96), (6, -102), (2, -108), (2, -120), (2, -140)]
+    /// The canyon runs to the exit arch at `canyon`; the lined tunnel behind it adds `tunnel`.
+    public static let canyon: Float = 138, tunnel: Float = 12, clearingR: Float = 10, bayR: Float = 9, ledgeBayR: Float = 11
+    public static var routeLength: Float { canyon + tunnel }
+    /// Where the halfway rest stands, metres along the canyon (half of the route, just past the clearing).
+    public static var restS: Float { routeLength / 2 }
+    /// Pits: the floor is missing between the two (metres along the canyon), across its whole width.
+    public static let pits: [(Float, Float)] = [(41, 44), (69, 72), (100, 103)]
+    /// The two widened bays, centre in metres along the canyon: the cellar's below ground, the ledge above.
+    public static let cellarS: Float = 88, ledgeS: Float = 118
+
+    /// The centre line, resampled so points are at least 5 cm apart, with the arc length at each.
+    public static let line: (pts: [PLWPoint], arc: [Float]) = {
+        let c = controls, e = [c[0]] + c + [c[c.count - 1]]
+        var dense: [(Float, Float)] = []
+        for s in 0..<(c.count - 1) {
+            let p0 = e[s], p1 = e[s + 1], p2 = e[s + 2], p3 = e[s + 3]
+            for k in 0..<60 {
+                let t = Float(k) / 60, t2 = t * t, t3 = t2 * t
+                func f(_ a: Float, _ b: Float, _ cc: Float, _ d: Float) -> Float { 0.5 * ((2 * b) + (cc - a) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (3 * b - a - 3 * cc + d) * t3) }
+                dense.append((f(p0.x, p1.x, p2.x, p3.x), f(p0.z, p1.z, p2.z, p3.z)))
+            }
+        }
+        dense.append((c[c.count - 1].x, c[c.count - 1].z))
+        var pts: [PLWPoint] = [(dense[0].0, 0, dense[0].1)], arc: [Float] = [0]
+        for q in dense.dropFirst() {
+            let l = pts[pts.count - 1]
+            let d = ((q.0 - l.x) * (q.0 - l.x) + (q.1 - l.z) * (q.1 - l.z)).squareRoot()
+            if d >= 0.05 { pts.append((q.0, 0, q.1)); arc.append(arc[arc.count - 1] + d) }
+        }
+        return (pts, arc)
+    }()
+
+    /// The point `s` metres along the canyon.
+    public static func at(_ s: Float) -> PLWPoint {
+        let (pts, arc) = line
+        var i = 1
+        while i < arc.count - 1 && arc[i] < s { i += 1 }
+        let t = min(1, max(0, (s - arc[i - 1]) / max(arc[i] - arc[i - 1], 1e-4)))
+        let a = pts[i - 1], b = pts[i]
+        return (a.x + (b.x - a.x) * t, 0, a.z + (b.z - a.z) * t)
+    }
+
+    /// Metres along the canyon where it passes z = -54: the clearing, the page's one moment.
+    public static var clearS: Float {
+        let (pts, arc) = line
+        return arc[pts.indices.min { abs(pts[$0].z + 54) < abs(pts[$1].z + 54) }!]
+    }
+
+    /// The canyon from `a` to `b` metres, every `step` metres (the guide light's walk).
+    public static func walk(from a: Float, to b: Float, step: Float = 3) -> [PLWPoint] {
+        stride(from: a, through: b, by: step).map { at($0) } + [at(b)]
+    }
+}
+
+/// The layers of page 2 in numbers (spec S368 section 4.7). Offsets are (u, w) from a bay's centre on the centre line: u east (+x), w along +z (back toward the start).
+public enum PLWLookLayers {
+    /// Below ground: a hole in the floor east of the path, a ramp down it, a chamber under the east rock, two hidden doors in its side walls.
+    public static let cellarDepth: Float = 4.5
+    public static let holeU: (Float, Float) = (3, 11), holeW: (Float, Float) = (-3, 3)
+    public static let chamberU: (Float, Float) = (11, 31), chamberW: (Float, Float) = (-6, 6)
+    public static let hiddenDoorU: (north: Float, south: Float) = (18, 24)
+    public static let hiddenLength: Float = 16, hiddenWidth: Float = 5, lookSeconds: Float = 2
+    public static let seedBelow: (u: Float, w: Float) = (28, 0)
+    public static let seedHidden: (u: Float, w: Float) = (18, 20)
+    public static let alcove: (u: Float, w: Float) = (24, -20)
+    public static var rampDegrees: Float { atan(cellarDepth / (holeU.1 - holeU.0)) * 180 / .pi }
+    public static var chamberSize: (u: Float, w: Float) { (chamberU.1 - chamberU.0, chamberW.1 - chamberW.0) }
+    /// Above ground: a ramp from the floor up the west side of the ledge bay to a ledge 6 m up, with three of his marks to look at.
+    public static let ledgeHeight: Float = 6
+    public static let rampFrom: (u: Float, w: Float) = (-1.5, 8.8), rampTo: (u: Float, w: Float) = (-6.2, 0), rampWidth: Float = 2.4
+    public static let ledgeU: (Float, Float) = (-8, -4.4), ledgeW: (Float, Float) = (-6.2, 0.4)
+    /// The three marks stand on the ledge's west edge, facing east, at these offsets along w; each needs `lookSeconds` of looking.
+    public static let markW: [Float] = [-1.2, -3.1, -5.0]
+    public static let seedLedge: (u: Float, w: Float) = (-5.8, -3.1)
+    public static var rampRun: Float { ((rampTo.u - rampFrom.u) * (rampTo.u - rampFrom.u) + (rampTo.w - rampFrom.w) * (rampTo.w - rampFrom.w)).squareRoot() }
+    public static var ledgeRampDegrees: Float { atan(ledgeHeight / rampRun) * 180 / .pi }
 }

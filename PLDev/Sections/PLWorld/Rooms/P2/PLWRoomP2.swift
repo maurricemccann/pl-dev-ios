@@ -6,6 +6,8 @@ import simd
 /// strata, his woven tile laid as the path, a round clearing where holding ACT turns the camera over the shoulder and spreads the white-on-indigo Curve ground
 /// out from his feet, and a tunnel whose lining turns red toward room 3. Numbers are the web build's (`room2.js`); the room starts at the origin where room 1's
 /// tunnel arrives and runs south (-Z). Reuses lane C's `P1Mesh` and `P1Materials.load` (same lane, no cross-lane import).
+/// S368 (spec section 11): the canyon runs 138 m (150 m of route with the tunnel), with three pits, lives, a halfway rest, a ledge up the west side of one bay
+/// (look at three of his marks for the seed), a cellar under the east side of another (the seed below, two hidden doors). Numbers: `PLWLookRoute`, `PLWLookLayers`.
 /// Left out on purpose: the web's light-rail ride (the contract has no ride verb; the floor is always the way).
 /// Unproven: lumens (`Tune`), wall relief reading at phone scale, camera blend, collision on the carved walls.
 @MainActor final class PLWRoomP2: PLWRoom {
@@ -20,7 +22,9 @@ import simd
     private(set) var ports: [String: Transform] = [:]
     private(set) var route: [V] = []
     private(set) var triggers: [PLWTrigger] = []
-    private(set) var glyphs: [PLWGlyphPlacement] = []
+    private var allGlyphs: [PLWGlyphPlacement] = []
+    /// The ledge seed (slot 2) is not there to take until the three marks have been looked at.
+    var glyphs: [PLWGlyphPlacement] { allGlyphs.filter { $0.key.slot != 2 || ledgeOpen } }
 
     // the centreline, resampled to even arclength
     private var pts: [V] = [], arc: [Float] = []
@@ -31,27 +35,33 @@ import simd
     private var lookT: Float = 0, radius: Float = 0, done = false, cameraOn = false, elapsed: Float = 0
     private var works: [(e: ModelEntity, at: V)] = [], seen = 0, still: Float = 0, live = true
     private var said: Set<String> = [], taken: Set<UInt8> = [], saved = PLWSave()
+    private var doors: [P1Cellar.Door] = [], alcoveTile: ModelEntity?, alcoveFound = false     // the two hidden ways off the cellar
+    private var marks: [P2Layers.Mark] = [], ledgeOpen = false, wovenMat: PhysicallyBasedMaterial?
+    private static let restReach: Float = 2
+    private var restAt: V = .zero, alcoveAt: V = .zero
+    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 0 is the cellar, 1 the hidden tunnel, 2 the ledge.
+    private static let story: [UInt8: String] = [2: "From up here the canyon is one line, drawn in one breath.",
+                                                  0: "Under the sand a seed kept itself cool, waiting for you.",
+                                                  1: "A way nobody carved. The canyon was hiding it."]
+    /// Where the marks he has not yet looked at stand (room-local), for the bot to face them in turn.
+    var unlitMarks: [V] { marks.filter { !$0.lit }.map { $0.at } }
 
     init() {
-        let raw: [[Float]] = [[0, 0], [0, -6], [1.2, -12], [4.6, -18], [8.4, -23], [10, -28], [10, -42], [10, -54], [10, -66]]
-        let ctrl: [V] = raw.map { V($0[0], 0, $0[1]) }
-        let dense = P1Mesh.spline(ctrl, per: 60)
-        pts = [dense[0]]; arc = [0]
-        for q in dense.dropFirst() { let d = simd_distance(q, pts[pts.count - 1]); if d >= 0.05 { pts.append(q); arc.append(arc[arc.count - 1] + d) } }
-        var best = 0, bd = Float.greatestFiniteMagnitude
-        for i in pts.indices { let d = abs(pts[i].z + 54); if d < bd { bd = d; best = i } }
-        clearS = arc[best]; clearC = pts[best]; endS = clearS + 9
+        pts = PLWLookRoute.line.pts.map { V($0.x, 0, $0.z) }; arc = PLWLookRoute.line.arc
+        clearS = PLWLookRoute.clearS; clearC = at(clearS); endS = PLWLookRoute.canyon
         let end = at(endS)
-        let exitZ = end.z - 12
+        let exitZ = end.z - PLWLookRoute.tunnel
+        restAt = at(PLWLookRoute.restS)
+        alcoveAt = at(PLWLookRoute.cellarS) + [PLWLookLayers.alcove.u, -PLWLookLayers.cellarDepth, PLWLookLayers.alcove.w]
         ports = ["start": Transform(translation: [0, 0, -1]), "entry": Transform(rotation: simd_quatf(angle: .pi, axis: [0, 1, 0]), translation: .zero),
-                 "exit": Transform(translation: [end.x, 0, exitZ])]
+                 "half": Transform(translation: restAt), "exit": Transform(translation: [end.x, 0, exitZ])]
         route = stride(from: Float(0), through: endS, by: 6).map { at($0) } + [[end.x, 0, exitZ]]
-        func off(_ s: Float, _ o: Float) -> V { at(s) + normal(s) * o }
-        glyphs = [PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 0), glyph: .smiley, position: off(14, -1.6) + [0, 1.2, 0]),
-                  PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 1), glyph: .money, position: off(31, 1.4) + [0, 1.2, 0]),
-                  PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 2), glyph: .glyphGuy, position: clearC + [0, 1.2, -7])]
+        let C = at(PLWLookRoute.cellarS), Lc = at(PLWLookRoute.ledgeS), B = PLWLookLayers.self
+        allGlyphs = [PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 0), glyph: .smiley, position: C + [B.seedBelow.u, -B.cellarDepth + 1.3, B.seedBelow.w]),
+                     PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 1), glyph: .money, position: C + [B.seedHidden.u, -B.cellarDepth + 1.3, B.seedHidden.w]),
+                     PLWGlyphPlacement(key: PLWKey(page: .p2, slot: 2), glyph: .glyphGuy, position: Lc + [B.seedLedge.u, B.ledgeHeight + 1.3, B.seedLedge.w])]
         triggers = [PLWTrigger(id: "p2.look", center: clearC + [0, 1, 0], yaw: 0, halfExtents: [3, 2, 3])]
-            + glyphs.map { PLWTrigger(id: "p2.key\($0.key.slot)", center: $0.position, yaw: 0, halfExtents: [1.4, 1.6, 1.4]) }
+            + allGlyphs.map { PLWTrigger(id: "p2.key\($0.key.slot)", center: $0.position, yaw: 0, halfExtents: [1.4, 1.6, 1.4]) }
     }
 
     // MARK: the centreline
@@ -64,12 +74,14 @@ import simd
     private func tangent(_ s: Float) -> V { simd_normalize(at(min(arc[arc.count - 1], s + 0.3)) - at(max(0, s - 0.3))) }
     private func normal(_ s: Float) -> V { let t = tangent(s); return [t.z, 0, -t.x] }
     private static func sm(_ a: Float, _ b: Float, _ x: Float) -> Float { let k = min(max((x - a) / (b - a), 0), 1); return k * k * (3 - 2 * k) }
-    private func half(_ s: Float) -> Float {   // 6 m at the tunnel, 3 m in the gorge, a 10 m circle in the clearing, 5 m at the exit arch
+    private func half(_ s: Float) -> Float {   // 6 m at the tunnel, 3 m in the gorge, a 10 m circle in the clearing, 9 m and 11 m circles at the two bays, 5 m at the exit arch
         var w: Float = 6 + (3.2 - 6) * Self.sm(0, 7, s)
-        if s > 30 && s < clearS - 8 { w = 3.0 + 0.2 * sin(s * 0.5) }
-        let d = s - clearS, cr = Tune.clearingR
-        if abs(d) < cr { w = max(w, (cr * cr - d * d).squareRoot()) }
-        if d > 8.6 { w = 5 }
+        if s > 30 { w = 3.0 + 0.2 * sin(s * 0.5) }
+        for (c, r) in [(clearS, Tune.clearingR), (PLWLookRoute.cellarS, PLWLookRoute.bayR), (PLWLookRoute.ledgeS, PLWLookRoute.ledgeBayR)] {
+            let d = s - c
+            if abs(d) < r { w = max(w, (r * r - d * d).squareRoot()) }
+        }
+        if s > endS - 6 { w = 5 }
         return w
     }
 
@@ -141,9 +153,14 @@ import simd
 
         // the floor: packed terracotta sand wall to wall, and his woven tile as the 4.5 m path down the middle
         let frows = Int(len / 0.5)
+        // no floor where a pit is, nor in the cellar bay (boxes round the hole stand in there)
+        func gap(_ j: Int) -> Bool {
+            let a = Float(j) * 0.5, b = a + 0.5, bay = PLWLookRoute.cellarS, reach = PLWLookRoute.bayR + 0.5
+            return PLWLookRoute.pits.contains { a >= $0.0 - 0.01 && b <= $0.1 + 0.01 } || (a >= bay - reach - 0.01 && b <= bay + reach + 0.01)
+        }
         func strip(_ w0: @escaping (Float) -> Float, y: Float, uv: @escaping (V, Float, Float) -> SIMD2<Float>) -> P1Mesh {
             var m = P1Mesh()
-            m.grid(frows, 8, facing: { _, _, _ in [0, 1, 0] }) { j, i in
+            m.grid(frows, 8, facing: { _, _, _ in [0, 1, 0] }, skip: { j, _ in gap(j) }) { j, i in
                 let s = Float(j) * 0.5, f = Float(i) / 8, q = self.at(s) + self.normal(s) * (-w0(s) * (1 - f) + w0(s) * f) + [0, y, 0]
                 return (q, uv(q, s, f))
             }
@@ -182,6 +199,31 @@ import simd
         }
         let tfloor = P1Mesh.box([10, 0.5, 12.5], at: [end.x, -0.25, end.z - 6], metres: 2.5)
         _ = try await add(tfloor, sand, shape: .generateBox(size: [10, 0.5, 12.5]).offsetBy(translation: [end.x, -0.25, end.z - 6]), name: "exitFloor")
+
+        // the two layers (spec S368 section 11): the cellar under the east side of the first bay, the ledge up the west side of the second
+        let cellarC = at(PLWLookRoute.cellarS), ledgeC = at(PLWLookRoute.ledgeS)
+        try P2Layers.bayFloor(at: cellarC, sand: sand, woven: woven, into: root)
+        let cel = try P2Layers.cellar(at: cellarC, sand: sand, rock: rock, woven: woven, into: root)
+        let led = try P2Layers.ledge(at: ledgeC, sand: sand, rock: rock, woven: woven, into: root)
+        doors = cel.doors; alcoveTile = cel.alcoveTile; marks = led.marks; wovenMat = woven
+        lights += cel.lamps + led.lamps
+
+        // a gold rim on each pit edge, across the whole floor, and the halfway rest: a ring of gold in the floor with a small warm lamp over it
+        var rimM = PhysicallyBasedMaterial(); rimM.baseColor = .init(tint: P1Materials.ui([0.89, 0.65, 0.3])); rimM.metallic = .init(floatLiteral: 1); rimM.roughness = .init(floatLiteral: 0.3)
+        for (pa, pb) in PLWLookRoute.pits {
+            for (ps, inward) in [(pa, Float(-1)), (pb, Float(1))] {
+                let h = tangent(ps), p = at(ps)
+                guard let rr = P1Mesh.box([2 * half(ps) + 1.6, 0.62, 0.3], metres: 2).resource() else { throw P1Materials.Failure.missing("pit rim") }
+                let rim = ModelEntity(mesh: rr, materials: [rimM]); rim.name = "pitRim"
+                rim.position = [p.x, -0.22, p.z] + h * (0.15 * inward); rim.orientation = simd_quatf(angle: atan2(h.x, h.z), axis: [0, 1, 0]); root.addChild(rim)
+            }
+        }
+        let ringMesh = P1Mesh.sweep((0...64).map { k in let t = Float(k) / 64 * 2 * .pi; return [restAt.x + sin(t) * 0.8, 0.03, restAt.z + cos(t) * 0.8] }, section: P1Mesh.circle(10), scale: { _ in [0.06, 0.04] }, metres: 1)
+        guard let ringRes = ringMesh.resource() else { throw P1Materials.Failure.missing("rest ring") }
+        let ringE = ModelEntity(mesh: ringRes, materials: [rimM]); ringE.name = "restRing"; root.addChild(ringE)
+        let bulb = ModelEntity(mesh: .generateSphere(radius: 0.16), materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.82, blue: 0.45, alpha: 1))]); bulb.name = "restLamp"
+        bulb.position = restAt + [0, 1.4, 0]; root.addChild(bulb)
+        lights.append(P1Build.lamp(at: restAt + [0, 1.6, 0], lumens: 7_000, radius: 9, into: root, color: [1, 0.82, 0.45]))
 
         // set pieces, all seated: his heart mark in gold on a sandstone stele three times along the walls; five fallen boulders bedded in sand
         var gold = PhysicallyBasedMaterial()
@@ -236,7 +278,7 @@ import simd
         // the keys: his glyph silhouettes in gold, upright over a soft halo
         var halo = UnlitMaterial(); halo.color = .init(tint: .white, texture: P1Materials.tx(try await tex("plw-p1-halo", "png", .color))); halo.blending = .transparent(opacity: .init(floatLiteral: 0.9))
         let aspect: [PLWGlyph: Float] = [.glyphGuy: 256.0 / 640, .money: 484.0 / 640, .smiley: 521.0 / 640]
-        for g in glyphs {
+        for g in allGlyphs {
             var m = UnlitMaterial(); m.faceCulling = .none
             let file = g.glyph == .smiley ? "plw-p2-key-smiley" : "plw-p1-key-\(g.glyph.rawValue)"
             m.color = .init(tint: .white, texture: P1Materials.tx(try await tex(file, "png", .color))); m.blending = .transparent(opacity: .init(floatLiteral: 1))
@@ -284,9 +326,20 @@ import simd
 
     func restore(_ save: PLWSave) {
         saved = save; done = save.completed.contains(.p2); lookT = 0; radius = done ? Tune.lookRadius : 0
-        taken = Set(glyphs.filter { save.glyphs.contains($0.key) }.map { $0.key.slot })
-        for (slot, e) in keyEntities { e.isEnabled = !taken.contains(slot) }
+        taken = Set(allGlyphs.filter { save.glyphs.contains($0.key) }.map { $0.key.slot })
+        ledgeOpen = save.marks.contains("p2.marks")
+        for (slot, e) in keyEntities { e.isEnabled = !taken.contains(slot) && (slot != 2 || ledgeOpen) }
+        if ledgeOpen, let m = wovenMat { for i in marks.indices { marks[i].lit = true; marks[i].e.model?.materials = [P2Layers.lit(m)] } }
+        for i in doors.indices { doors[i].looked = 0; if save.marks.contains("p2.door\(i)") { openDoor(i) } }
+        alcoveFound = save.marks.contains("p2.alcove"); if alcoveFound, let m = wovenMat { alcoveTile?.model?.materials = [P2Layers.lit(m)] }
         updateRings()
+    }
+
+    /// The stone gives way: the blocker and its tile leave, the passage behind it is open.
+    private func openDoor(_ i: Int) {
+        doors[i].open = true
+        let b = doors[i].blocker
+        b.isEnabled = false; b.components.remove(CollisionComponent.self); b.components.remove(PhysicsBodyComponent.self)
     }
 
     private func updateRings() {
@@ -305,6 +358,39 @@ import simd
 
         if f.actPressed, let g = glyphs.first(where: { !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
             taken.insert(g.key.slot); keyEntities[g.key.slot]?.isEnabled = false; out.append(.collect(g.key))
+            if let line = Self.story[g.key.slot] { out.append(.caption(line)) }
+        }
+
+        // the halfway rest: standing in the ring sets it (the runtime ignores the same one twice)
+        if simd_length(SIMD2(f.position.x - restAt.x, f.position.z - restAt.z)) < Self.restReach {
+            out.append(.checkpoint(.p2, port: "half")); say("rest", "A rest. If you fall, you start here.")
+        }
+
+        // the ledge: face each of his three marks for 2 seconds; when all three are lit the seed is there to take
+        if !ledgeOpen, f.position.y > PLWLookLayers.ledgeHeight - 1, let wm = wovenMat {
+            for i in marks.indices where !marks[i].lit {
+                let to = marks[i].at - (f.position + V(0, 1.5, 0)), dist = simd_length(to)
+                let facing = dist > 0.1 && dist < 8 && simd_dot(f.lookDirection, to / dist) > 0.93
+                marks[i].looked = facing ? marks[i].looked + f.dt : max(0, marks[i].looked - f.dt * 2)
+                if marks[i].looked >= PLWLookLayers.lookSeconds { marks[i].lit = true; marks[i].e.model?.materials = [P2Layers.lit(wm)] }
+            }
+            if marks.allSatisfy({ $0.lit }) {
+                ledgeOpen = true; keyEntities[2]?.isEnabled = !taken.contains(2)
+                out += [.mark("p2.marks"), .caption("The marks answer. A seed is here.")]
+            }
+        }
+
+        // the hidden doors off the cellar: look at the tile on the wall for 2 seconds and the stone gives way (the light never points here)
+        for i in doors.indices where !doors[i].open {
+            let to = doors[i].mark - (f.position + V(0, 1.5, 0)), dist = simd_length(to)
+            let facing = dist > 0.1 && dist < 10 && simd_dot(f.lookDirection, to / dist) > 0.95
+            doors[i].looked = facing ? doors[i].looked + f.dt : max(0, doors[i].looked - f.dt * 2)
+            if (doors[i].looked > 0.25) != doors[i].lit, let wm = wovenMat { doors[i].lit.toggle(); doors[i].tile.model?.materials = [doors[i].lit ? P2Layers.lit(wm) : wm] }
+            if doors[i].looked >= PLWLookLayers.lookSeconds { openDoor(i); out += [.mark("p2.door\(i)"), .caption("The stone gives way.")] }
+        }
+        if !alcoveFound, simd_length(SIMD2(f.position.x - alcoveAt.x, f.position.z - alcoveAt.z)) < 3, f.position.y < -3 {
+            alcoveFound = true; if let wm = wovenMat { alcoveTile?.model?.materials = [P2Layers.lit(wm)] }
+            out += [.mark("p2.alcove"), .caption("Someone stood here and looked until the stone looked back.")]
         }
 
         if seen < works.count {
@@ -334,7 +420,7 @@ import simd
             updateRings()
             if radius >= Tune.lookRadius - 0.1 {
                 done = true; radius = Tune.lookRadius; updateRings()
-                out += [.completeMoment(.p2), .checkpoint(.p2, port: "start")]
+                out += [.completeMoment(.p2)]      // finishing the Look does not save: the two rests are the entry and the halfway (his ruling 12-16)
                 say("done", "The ground answered.")
             }
         }
@@ -360,6 +446,7 @@ import simd
         live = false; works.removeAll()
         root.children.removeAll(); rings.removeAll(); keyEntities.removeAll(); lights.removeAll(); tinted.removeAll()
         lookT = 0; radius = 0; done = false; cameraOn = false; elapsed = 0; said.removeAll(); taken.removeAll()
+        doors.removeAll(); alcoveTile = nil; alcoveFound = false; marks.removeAll(); ledgeOpen = false; wovenMat = nil
         edge = Entity()
     }
 }

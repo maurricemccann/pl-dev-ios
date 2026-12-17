@@ -32,6 +32,10 @@ import UIKit
 
     /// Loads the model, scaled to `height` metres (his GlyphGuy is fitted by its longest side, as the labs do), and the three clips the runtime needs.
     static let moves: [(Pose, String)] = [(.idle, "idle"), (.walking, "walking"), (.jog, "jogging"), (.run, "running"), (.jump, "jump"), (.land, "landing"), (.stop, "run-stop")]
+    /// His ask 12-16: on a page the hero wears the colour of the book's character (`PLWRing.pageHex`, set by the runtime on entering), and gold stays only on his crown,
+    /// which shows once the game is finished. Only the gold look gives way to this; any other look he picked is worn as it is.
+    var pageHex: UInt32?, finished = false
+
     func wear(_ l: PLWHeroLook) {
         guard let model else { return }
         if !furBase.isEmpty {   // the fur is extra parts in his mesh: take them off before any look is painted
@@ -41,6 +45,11 @@ import UIKit
         if l.needsRest, !restWritten { restWritten = true; writeRest(model) }
         ThreeDModels.paint(model, l.material(hero))
         if l == .fuzzy { growFur(model) }
+        guard l == .gold, let hex = pageHex else { return }
+        var skin = PhysicallyBasedMaterial(); skin.baseColor = .init(tint: UIColor.world(hex)); skin.roughness = .init(floatLiteral: 0.55); skin.metallic = .init(floatLiteral: 0)
+        ThreeDModels.paint(model, skin)
+        func crowns(_ e: Entity) -> [Entity] { (e.name.contains("path11") ? [e] : []) + e.children.flatMap(crowns) }
+        for c in crowns(model) { ThreeDModels.paint(c, ThreeDModels.goldMaterial()); c.isEnabled = finished }
     }
 
     /// Fuzzy's fur, as glyph-look.js grows it: every skinned part is copied `PLWHeroLook.furShells` times into the same mesh, each copy

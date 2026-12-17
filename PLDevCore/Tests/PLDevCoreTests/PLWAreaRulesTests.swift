@@ -22,10 +22,10 @@ final class PLWAreaRulesTests: XCTestCase {
         XCTAssertEqual(PLWLives(left: -1).left, 0)
     }
 
-    func testOnlyPageOnePlaysWithLivesAndFallsFast() {
-        XCTAssertTrue(PLWLives.plays(page: 1))
-        XCTAssertFalse(PLWLives.plays(page: 2)); XCTAssertFalse(PLWLives.plays(page: nil))
-        XCTAssertGreaterThan(PLWLives.fallY(page: 1), PLWLives.fallY(page: 2))
+    func testOnlyPagesOneAndTwoPlayWithLivesAndFallFast() {
+        XCTAssertTrue(PLWLives.plays(page: 1)); XCTAssertTrue(PLWLives.plays(page: 2))
+        XCTAssertFalse(PLWLives.plays(page: 3)); XCTAssertFalse(PLWLives.plays(page: nil))
+        XCTAssertGreaterThan(PLWLives.fallY(page: 1), PLWLives.fallY(page: 3))
         XCTAssertLessThan(PLWLives.fallY(page: 1), -4.5)   // the cellar floor is 4.5 m down and must never count as a fall
         XCTAssertGreaterThan(PLWLives.fallY(page: 1), -PLWBirthRoute.tubeR, "the round tunnel's bottom (-6) is below the line, so a pit always counts")
     }
@@ -126,5 +126,79 @@ final class PLWBirthLayersTests: XCTestCase {
             XCTAssertGreaterThan(x - L.hiddenWidth / 2, L.chamberX.0 + 3); XCTAssertLessThan(x + L.hiddenWidth / 2, L.chamberX.1 - 2)
         }
         XCTAssertGreaterThan(abs(L.hiddenDoorX.south - L.hiddenDoorX.north), L.hiddenWidth)
+    }
+}
+
+final class PLWLookRouteTests: XCTestCase {
+    func testTheMainRouteIsAboutOneHundredAndFiftyMetres() {
+        XCTAssertGreaterThan(PLWLookRoute.routeLength, 145); XCTAssertLessThan(PLWLookRoute.routeLength, 156)
+        XCTAssertGreaterThan(PLWLookRoute.line.arc.last!, PLWLookRoute.canyon + 2, "the curve runs past the exit arch")
+        XCTAssertGreaterThan(PLWLookRoute.clearS, 54); XCTAssertLessThan(PLWLookRoute.clearS, 59)
+        for i in 1..<PLWLookRoute.line.pts.count { XCTAssertGreaterThan(PLWBirthRoute.distance(PLWLookRoute.line.pts[i - 1], PLWLookRoute.line.pts[i]), 0.04) }
+    }
+
+    func testTheCanyonArrivesAtTheArchStraight() {
+        let end = PLWLookRoute.at(PLWLookRoute.canyon), back = PLWLookRoute.at(PLWLookRoute.canyon - 10)
+        XCTAssertEqual(end.x, back.x, accuracy: 0.05, "the exit wall is a plane across -Z")
+        XCTAssertEqual(PLWLookRoute.at(0).x, 0, accuracy: 0.001); XCTAssertEqual(PLWLookRoute.at(0).z, 0, accuracy: 0.001)
+    }
+
+    func testTheBaysClearingAndRestKeepApart() {
+        let R = PLWLookRoute.self, c = R.clearS
+        XCTAssertGreaterThan(R.cellarS - R.bayR, c + R.clearingR + 8, "the clearing and the cellar bay need gorge between them")
+        XCTAssertGreaterThan(R.ledgeS - R.ledgeBayR, R.cellarS + R.bayR)
+        XCTAssertLessThan(R.ledgeS + R.ledgeBayR, R.canyon - 6, "the ledge bay ends before the arch narrows")
+        XCTAssertGreaterThan(R.restS, c + R.clearingR); XCTAssertLessThan(R.restS, R.cellarS - R.bayR, "the rest is in the gorge, not in a bay")
+        XCTAssertEqual(R.restS, 75, accuracy: 0.01)
+    }
+
+    func testPitsAreJumpableAndKeepClearOfEverythingElse() {
+        let R = PLWLookRoute.self, reach: Float = 2 * (2 * 1.77 / 18).squareRoot() * 6
+        var prev: Float = 0
+        for (a, b) in R.pits {
+            XCTAssertLessThan(b - a, reach * 0.65)
+            XCTAssertGreaterThan(a, prev + 6, "ground to land and run between pits"); prev = b
+            XCTAssertGreaterThan(a, 12); XCTAssertLessThan(b, R.canyon - 12)
+            XCTAssertFalse(a < R.clearS + R.clearingR + 1 && b > R.clearS - R.clearingR - 1, "a pit in the clearing")
+            XCTAssertFalse(a < R.cellarS + R.bayR + 1 && b > R.cellarS - R.bayR - 1, "a pit in the cellar bay")
+            XCTAssertFalse(a < R.ledgeS + R.ledgeBayR + 1 && b > R.ledgeS - R.ledgeBayR - 1, "a pit in the ledge bay")
+            XCTAssertFalse(a < R.restS + 3 && b > R.restS - 3, "a pit on the rest")
+        }
+        XCTAssertTrue(R.pits.contains { $0.0 > R.restS }, "one pit after the rest so the bot can drill a life loss")
+    }
+}
+
+final class PLWLookLayersTests: XCTestCase {
+    func testTheLayersFitTheSpec() {
+        let L = PLWLookLayers.self
+        XCTAssertGreaterThanOrEqual(L.ledgeHeight, 4); XCTAssertLessThanOrEqual(L.ledgeHeight, 6)
+        XCTAssertGreaterThanOrEqual(L.cellarDepth, 3); XCTAssertLessThanOrEqual(L.cellarDepth, 5)
+        XCTAssertGreaterThanOrEqual(L.chamberSize.u, 20); XCTAssertGreaterThanOrEqual(L.chamberSize.w, 12)
+        XCTAssertLessThan(L.rampDegrees, 35); XCTAssertLessThan(L.ledgeRampDegrees, 35)
+        XCTAssertGreaterThan(-L.cellarDepth - 0.5, PLWLives.fallY(page: 2), "the chamber floor never counts as a fall")
+    }
+
+    func testTheCellarLeavesThePathAndKeepsItsFindsInside() {
+        let L = PLWLookLayers.self
+        XCTAssertGreaterThan(L.holeU.0, 2.25 + 0.5, "the hole starts clear of the 4.5 m path")
+        XCTAssertGreaterThan(L.holeW.0, L.chamberW.0); XCTAssertLessThan(L.holeW.1, L.chamberW.1)
+        XCTAssertGreaterThan(L.seedBelow.u, L.chamberU.0 + 5); XCTAssertLessThan(L.seedBelow.u, L.chamberU.1 - 2)
+        XCTAssertGreaterThanOrEqual(L.hiddenLength, 10); XCTAssertLessThanOrEqual(L.hiddenLength, 20); XCTAssertEqual(L.lookSeconds, 2)
+        XCTAssertGreaterThan(L.seedHidden.w, L.chamberW.1); XCTAssertLessThan(L.seedHidden.w, L.chamberW.1 + L.hiddenLength)
+        XCTAssertLessThan(L.alcove.w, L.chamberW.0); XCTAssertGreaterThan(L.alcove.w, L.chamberW.0 - L.hiddenLength)
+        XCTAssertEqual(L.seedHidden.u, L.hiddenDoorU.north, accuracy: 0.001); XCTAssertEqual(L.alcove.u, L.hiddenDoorU.south, accuracy: 0.001)
+        for u in [L.hiddenDoorU.north, L.hiddenDoorU.south] { XCTAssertGreaterThan(u - L.hiddenWidth / 2, L.chamberU.0 + 3); XCTAssertLessThan(u + L.hiddenWidth / 2, L.chamberU.1 - 2) }
+        XCTAssertGreaterThan(abs(L.hiddenDoorU.south - L.hiddenDoorU.north), L.hiddenWidth)
+    }
+
+    func testTheLedgeStaysInsideItsBayAndTheMarksOnTheLedge() {
+        let L = PLWLookLayers.self, inside = PLWLookRoute.ledgeBayR - 0.6
+        func r(_ u: Float, _ w: Float) -> Float { (u * u + w * w).squareRoot() }
+        XCTAssertLessThan(r(L.rampFrom.u, L.rampFrom.w) + L.rampWidth / 2, inside)
+        for u in [L.ledgeU.0, L.ledgeU.1] { for w in [L.ledgeW.0, L.ledgeW.1] { XCTAssertLessThan(r(u, w), inside, "a ledge corner pokes through the wall") } }
+        for w in L.markW { XCTAssertGreaterThan(w, L.ledgeW.0); XCTAssertLessThan(w, L.ledgeW.1) }
+        XCTAssertGreaterThan(L.markW[0] - L.markW[1], 1.5, "marks far enough apart to look at one at a time")
+        XCTAssertGreaterThan(L.seedLedge.u, L.ledgeU.0); XCTAssertLessThan(L.seedLedge.u, L.ledgeU.1)
+        XCTAssertEqual(L.rampTo.u, (L.ledgeU.0 + L.ledgeU.1) / 2, accuracy: 0.8, "the ramp lands on the ledge")
     }
 }

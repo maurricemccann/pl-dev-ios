@@ -60,7 +60,7 @@ import UIKit
         lastAt = p
         if done, !wasDone { wasDone = true; say(String(format: "%@ moment done at %.0f s, %.0f m walked", "\(area ?? .hub)", clock, walked)) }
         guard area != .hub else { if report != "BOT END" { say("BOT END") }; return (nil, false) }
-        if clock > (area == .p1 ? 300 : 120) {          // page 1 holds the whole area walk, both layers and the drill
+        if clock > (area == .p1 || area == .p2 ? 300 : 120) {          // pages 1 and 2 hold the whole area walk, both layers and the drill
             say(String(format: "%@ STUCK at %.1f %.1f %.1f, aiming %.1f %.1f %.1f, moment %@", "\(area ?? .hub)", p.x, p.y, p.z, aim.x, aim.y, aim.z, done ? "done" : "not done"))
             giveUp = area?.next; clock = 0
             return (nil, false)
