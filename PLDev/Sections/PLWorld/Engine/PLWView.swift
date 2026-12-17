@@ -79,9 +79,16 @@ private struct PLWHud: View {
                     .accessibilityLabel("Pause")
                     Spacer()
                     if page != .hub {                  // only the count, in his hand and house gold, no plate behind it
-                        Text("\(got) of 3").font(PLWBook.hand(34)).foregroundStyle(PLG.gold)
-                            .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minHeight: 44)
-                            .accessibilityLabel("Seeds found on this page, \(got) of 3")
+                        HStack(spacing: 14) {
+                            if PLWLives.plays(page: page.page) {       // lives: one heart each, only in an area that plays with them
+                                HStack(spacing: 4) { ForEach(0..<runtime.lives.left, id: \.self) { _ in Image(systemName: "heart.fill").font(.system(size: 17)) } }
+                                    .foregroundStyle(PLG.gold).shadow(color: .black.opacity(0.85), radius: 3, y: 1)
+                                    .accessibilityElement(children: .ignore).accessibilityLabel("Lives left, \(runtime.lives.left)")
+                            }
+                            Text("\(got) of 3").font(PLWBook.hand(34)).foregroundStyle(PLG.gold)
+                                .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minHeight: 44)
+                                .accessibilityLabel("Seeds found on this page, \(got) of 3")
+                        }
                     } else if let key = runtime.store.save.packKeys?.first {   // packs open here, never mid-walk (spec premise 3)
                         let n = runtime.store.save.packKeys?.count ?? 0
                         Button {

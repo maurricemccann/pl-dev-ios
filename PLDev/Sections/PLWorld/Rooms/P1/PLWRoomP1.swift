@@ -8,7 +8,7 @@ import simd
 /// Unproven (nothing here runs on a Mac or device yet): light intensities, UV orientation of the face decal, collision feel. All tunables are in `Tune`.
 @MainActor final class PLWRoomP1: PLWRoom {
     enum Tune {
-        static let caveR: Float = 24, caveH: Float = 34, tunnelR: Float = 6, tunnelLen: Float = 8
+        static let caveR: Float = 24, caveH: Float = 34, tunnelR: Float = 6, tunnelLen: Float = PLWBirthRoute.tubeLen   // two long tunnels (S368): the route is about 150 m
         static let statueZ: Float = -2, wellZ: Float = 8, wellRadius: Float = 3.6, holdSeconds: Float = 2.5
         static let shaftLumens: Float = 250_000, fillLumens: Float = 18_000, wellLumens: Float = 9_000
     }
@@ -29,24 +29,28 @@ import simd
     private enum Gift { case waiting, flying, done }
     private var saved = PLWSave()   // restore may arrive before or after load
     private var secret: ModelEntity?, secretFound = false
+    private static let restReach: Float = 2.6
+    private static let restAt: SIMD3<Float> = [PLWBirthRoute.half.point.x, 0, PLWBirthRoute.half.point.z]
     private static let secretAt: SIMD3<Float> = [0, 0.36, Tune.statueZ - 5.03]   // the back face of the bottom plinth tier (10 m deep)
 
     init() {
-        let w = Tune.wellZ
+        let w = Tune.wellZ, half = PLWBirthRoute.half
         ports = [
-            "start": Transform(translation: [0, 0, 16]),
+            "start": Transform(translation: [0, 0, Tune.caveR + Tune.tunnelLen - 6]),      // inside the north tunnel, facing the cave
+            "half": Transform(rotation: simd_quatf(angle: atan2(-half.heading.x, -half.heading.z), axis: [0, 1, 0]), translation: [half.point.x, 0, half.point.z]),   // the halfway rest
             "well": Transform(translation: [0, 0, w + 3]),
             "exit": Transform(translation: [0, 0, -(Tune.caveR + Tune.tunnelLen)]),                              // south tunnel end, faces -Z (out)
             "entry": Transform(rotation: simd_quatf(angle: .pi, axis: [0, 1, 0]), translation: [0, 0, Tune.caveR + Tune.tunnelLen]),   // north tunnel end, faces +Z (out)
         ]
-        route = [[0, 0, 16], [0, 0, 11.2], [2.5, 0, 13.2], [9.5, 0, 9.5], [13, 0, 2], [12, 0, -7], [6, 0, -14.5], [0, 0, -24], [0, 0, -(Tune.caveR + Tune.tunnelLen)]]
+        route = PLWBirthRoute.route.map { SIMD3<Float>($0.x, $0.y, $0.z) }
         let ramp = Self.rampPoint(0.97)
         glyphs = [
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 0), glyph: .glyphGuy, position: [-8.3, 1.3, -5.5]),
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 1), glyph: .loveYourself, position: [8.3, 1.3, -5.5]),
             PLWGlyphPlacement(key: PLWKey(page: .p1, slot: 2), glyph: .money, position: [ramp.x, ramp.y + 1.3, ramp.z]),
         ]
-        triggers = [PLWTrigger(id: "p1.well", center: [0, 1, w], yaw: 0, halfExtents: [Tune.wellRadius, 2, Tune.wellRadius])]
+        triggers = [PLWTrigger(id: "p1.well", center: [0, 1, w], yaw: 0, halfExtents: [Tune.wellRadius, 2, Tune.wellRadius]),
+                    PLWTrigger(id: "p1.rest", center: [half.point.x, 1, half.point.z], yaw: 0, halfExtents: [Self.restReach, 2, Self.restReach])]
             + glyphs.map { PLWTrigger(id: "p1.key\($0.key.slot)", center: $0.position, yaw: 0, halfExtents: [1.4, 1.6, 1.4]) }
     }
 
@@ -101,20 +105,11 @@ import simd
         }
         try add(cave, mats.rock, shape: try await staticShape(cave), name: "cavern")
 
-        // floor (his flagstones, PL-0004 engraved) and the two tunnel stubs (orange; the layout lane continues them)
+        // floor (his flagstones, PL-0004 engraved)
         try add(.box([52, 0.5, 52], at: [0, -0.25, 0], metres: 4), mats.floor, shape: .generateBox(size: [52, 0.5, 52]).offsetBy(translation: [0, -0.25, 0]), name: "floor")
-        for s: Float in [-1, 1] {
-            let z0 = s * (T.caveR - 0.5), z1 = s * (T.caveR + T.tunnelLen)
-            var tube = P1Mesh()
-            tube.grid(8, 40, facing: { _, _, c in SIMD3<Float>(0, 0, c.z) - c }) { j, i in
-                let a = Float(i) / 40 * 2 * .pi
-                return ([sin(a) * T.tunnelR, cos(a) * T.tunnelR, z0 + (z1 - z0) * Float(j) / 8], [Float(i) / 40 * 2 * .pi * T.tunnelR / 4, Float(j) / 8 * T.tunnelLen / 4])
-            }
-            try add(tube, mats.tunnel, shape: try await staticShape(tube), name: s < 0 ? "tunnelExit" : "tunnelEntry")
-            // the stub floor starts where the 52 m room floor ends (26 m), not inside it: the old 2.5 m overlap was a second pair of same-height faces
-            let len = T.caveR + T.tunnelLen - 26, sz: Float = s * (26 + len / 2)
-            try add(.box([T.tunnelR * 2, 0.5, len], at: [0, -0.25, sz], metres: 4), mats.floor, shape: .generateBox(size: [T.tunnelR * 2, 0.5, len]).offsetBy(translation: [0, -0.25, sz]), name: "tunnelFloor")
-        }
+        // the two long tunnels (orange; the layout lane continues them), their pits and lamps, and the halfway rest
+        lights += try await P1Tubes.build(into: root, mats: mats)
+        lights += try P1Tubes.rest(into: root, mats: mats)
 
         // the statue: three plinth tiers (cream, his tile, cream) with gold trim, a yellow-marble barrel with a rolled rim and a hollow head
         let tiers: [(w: Float, d: Float, h: Float, y: Float)] = [(13, 10, 0.8, 0), (11.4, 8.6, 1.0, 0.8), (9.6, 7.4, 1.2, 1.8)]
@@ -298,6 +293,11 @@ import simd
             taken.insert(g.key.slot); keyEntities[g.key.slot]?.isEnabled = false; out.append(.collect(g.key))
         }
 
+        // the halfway rest: standing in the ring sets it (the runtime ignores the same one twice)
+        if simd_length(SIMD2(f.position.x - Self.restAt.x, f.position.z - Self.restAt.z)) < Self.restReach {
+            out.append(.checkpoint(.p1, port: "half")); say("rest", "A rest. If you fall, you start here.")
+        }
+
         if !secretFound, f.actPressed, simd_length(SIMD2(f.position.x - Self.secretAt.x, f.position.z - Self.secretAt.z)) < 2.4 {
             secretFound = true; glowSecret(); out += [.mark("p1.secret"), .caption("his tile, kept back")]
         }
@@ -320,7 +320,7 @@ import simd
             orb.position = (well + [0, 2.2, 0]) * (1 - e) + hands * e; orb.scale = SIMD3(repeating: 1 - 0.4 * e)
             if flyT >= 1 {
                 gift = .done; orb.isEnabled = false      // from here the hero carries the dream (lane A draws it)
-                out += [.raiseDream(1), .dream(.carried), .completeMoment(.p1), .checkpoint(.p1, port: "start")]
+                out += [.raiseDream(1), .dream(.carried), .completeMoment(.p1)]      // finishing the well does not save: the two rests are the entry and the halfway (his ruling 12-16)
                 say("gift", "It is yours to carry.")
             }
         case .done: break

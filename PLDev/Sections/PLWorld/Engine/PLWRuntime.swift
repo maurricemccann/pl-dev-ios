@@ -23,6 +23,7 @@ import simd
     private(set) var found = 0                                    // bumps on every glyph, so the count on screen redraws
     private(set) var hint = ""                                    // what to do now
     private(set) var botReport = ""
+    private(set) var lives = PLWLives()                         // lives in an area that plays with them (page 1 so far); redrawn as hearts
     private(set) var paused = false
     private(set) var look: PLWHeroLook = .gold
     @ObservationIgnored private var skipped = false
@@ -189,6 +190,7 @@ import simd
     /// Stands the hero on `port` of `area`, loading it first if it is not the one loaded, and applies the look.
     func enter(_ area: PLWArea, port: String) async {
         ready = false
+        lives = PLWLives()
         railPoints = []; pendingLift = 0; heldPose = nil; orbOverride = nil; camera.lean = nil; dreamRise = 0; active = []; vel = .zero
         if room?.id != area {
             clear()
@@ -349,7 +351,8 @@ import simd
         if let bot {
             let here = world - SIMD3(0, tuning.capsuleHeight / 2, 0), g = goal(room)
             let there = g.map { simd_distance(SIMD2($0.at.x, $0.at.z), SIMD2(here.x, here.z)) < $0.goal.reach } ?? false
-            let (move, act) = bot.play(here, toward: lead(room, from: here, ahead: 2), arrived: there, done: store.save.completed.contains(current), dt: dt)
+            let aim = lead(room, from: here, ahead: 2)
+            let (move, act) = bot.play(here, toward: aim, arrived: there, done: store.save.completed.contains(current), pit: pitAhead(from: here, toward: aim), dt: dt)
             if let yaw = move { camera.yaw = yaw; s.move = SIMD2(0, 0.78) }
             s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld
             if bot.report != botReport { botReport = bot.report }
@@ -416,12 +419,7 @@ import simd
         if grounded, !wasGrounded { kick(.soft) }
         wasGrounded = grounded
         let feet = player.position - SIMD3(0, t.capsuleHeight / 2, 0)
-        if feet.y < -12 {                                                        // fell out of the room: back to the last checkpoint
-            PLWLog.note("fell out at \(Int(feet.x)) \(Int(feet.y)) \(Int(feet.z)) in \(current)")
-            bot?.fell(feet)
-            railPoints = []; camera.lean = nil
-            place(at: store.save.checkpointArea == current ? store.save.checkpointPort : "start"); return
-        }
+        if feet.y < PLWLives.fallY(page: current.page) { fall(feet); return }
 
         // the hero: turns toward where he goes, plays idle, walking or jump
         let speed = simd_length(SIMD2(vel.x, vel.z))
@@ -467,6 +465,40 @@ import simd
             let c = engine.camera.position(relativeTo: nil)
             readout = String(format: "x %.1f  y %.1f  z %.1f  %@  %.1f m/s  cam %.0f %.0f %.0f  %@", local.x, local.y, local.z, grounded ? "ground" : "air", speed, c.x, c.y, c.z, "\(current)")
         }
+    }
+
+    /// Out of the room or into a pit. A page with lives takes one and sets him at the last rest; with the last one gone the area begins again from its
+    /// entry (the seeds he found stay found). Every other page just puts him back at the last rest.
+    private func fall(_ feet: SIMD3<Float>) {
+        PLWLog.note("fell out at \(Int(feet.x)) \(Int(feet.y)) \(Int(feet.z)) in \(current)")
+        railPoints = []; camera.lean = nil; vel = .zero
+        let port = store.save.checkpointArea == current ? store.save.checkpointPort : "start"
+        guard PLWLives.plays(page: current.page) else { bot?.fell(feet); place(at: port); return }
+        switch lives.lose() {
+        case .again(let left):
+            bot?.lifeLost(feet, left: left, rest: port)
+            say(left == 1 ? "One life left." : "\(left) lives left.")
+            place(at: port)
+        case .over:
+            bot?.lifeLost(feet, left: 0, rest: "start")
+            say("Out of lives. The cave begins again.")
+            ready = false
+            travel(to: current, port: "start")
+        }
+    }
+
+    private func say(_ line: String) {
+        guard !quiet else { return }
+        caption = line; captionUntil = clock + 4.5
+    }
+
+    /// True when there is no floor a stride ahead of the feet on the way to `aim`: the bot jumps it (a person sees the gold edge and does the same).
+    private func pitAhead(from here: SIMD3<Float>, toward aim: SIMD3<Float>) -> Bool {
+        guard let scene = engine.view?.scene else { return false }
+        let d = SIMD2(aim.x - here.x, aim.z - here.z), l = simd_length(d)
+        guard l > 0.05 else { return false }
+        let probe = here + SIMD3(d.x / l * 1.6, 0.8, d.y / l * 1.6)
+        return scene.raycast(from: probe, to: probe - SIMD3(0, 3.5, 0)).filter { $0.entity.name != "plw.player" && !$0.entity.name.hasPrefix("plw.trigger.") }.isEmpty
     }
 
     /// The velocity that carries his feet along the rail's room-local points at its speed; clears the rail at the last point.
@@ -522,6 +554,7 @@ import simd
                 guard room.glyphs.contains(where: { $0.key == k }), !store.save.glyphs.contains(k) else { continue }
                 store.commit { $0.glyphs.insert(k); $0.packs = ($0.packs ?? 0) + 1; $0.packKeys = ($0.packKeys ?? []) + ["plw-p\(k.page.rawValue)-\(k.slot)"] }   // a seed is a card pack (his ruling 12-08); the key set stays as the count of seeds found
                 PLHaptics.keep(); sound.play("plw-pickup"); found += 1
+                if PLWLives.plays(page: current.page) { lives.earn() }
                 goldBurst()
                 if let g = room.glyphs.first(where: { $0.key == k })?.glyph {
                     kept = g
@@ -541,6 +574,7 @@ import simd
             case .checkpoint(let a, let port):
                 guard a == room.id, room.ports[port] != nil, !(store.save.checkpointArea == a && store.save.checkpointPort == port) else { continue }
                 store.commit { $0.checkpointArea = a; $0.checkpointPort = port }
+                bot?.rested(port)
             case .camera(let p, let t, let w):
                 guard w.isFinite, p.x.isFinite, t.x.isFinite else { continue }
                 camera.lean = w > 0 ? PLWCameraRig.Lean(position: room.root.convert(position: p, to: nil), target: room.root.convert(position: t, to: nil), weight: min(1, w)) : nil
