@@ -387,7 +387,10 @@ import simd
                 // the canyon's missions are walked one at a time: back out of the last before the next (page 1's open cave lets the bot cut across)
                 if current == .p2 { if let prev = botSide, prev.count != pts.count { botBack = PLWWay(Array(prev.reversed())); botBackEnd = prev[0] } } else { botBack = nil }
                 botSide = pts
-            } else if let pts = botSide { botSide = nil; botBack = PLWWay(Array(pts.reversed())); botBackEnd = pts[0] }
+            } else if let pts = botSide {
+                botSide = nil
+                if current != .p1 || store.save.completed.contains(.p1) { botBack = PLWWay(Array(pts.reversed())); botBackEnd = pts[0] }   // page 1's asks come before the well and are each walked on from the last
+            }
             if botBack != nil, simd_distance(SIMD2(botBackEnd.x, botBackEnd.z), SIMD2(here.x, here.z)) < 3 { botBack = nil }
             let aim = botBack != nil ? botBack!.aim(here, goal: nil, ahead: 2) : lead(room, from: here, ahead: 2, side: side != nil)
             let (move, act) = bot.play(here, toward: aim, arrived: there || sideThere, done: store.save.completed.contains(current) && !sideThere, pit: pitAhead(from: here, toward: aim), dt: dt)
@@ -602,7 +605,11 @@ import simd
                 }
             case .mark(let m):
                 guard (1...64).contains(m.count), !store.save.marks.contains(m) else { continue }
-                store.commit { $0.marks.insert(m) }
+                store.commit {
+                    $0.marks.insert(m)
+                    if m.hasPrefix("pack:") { $0.packs = ($0.packs ?? 0) + 1; $0.packKeys = ($0.packKeys ?? []) + [String(m.dropFirst(5))] }   // a pack won in play, kept in the bag until it is opened
+                }
+                if m.hasPrefix("pack:") { PLHaptics.keep(); sound.play("plw-pickup") }
             case .roomFlag(let a, let f):
                 guard a == room.id, (1...64).contains(f.count), !(store.save.roomFlags[a.rawValue]?.contains(f) ?? false) else { continue }
                 store.commit { $0.roomFlags[a.rawValue, default: []].insert(f) }

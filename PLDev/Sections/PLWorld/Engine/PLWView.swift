@@ -94,7 +94,7 @@ private struct PLWHud: View {
                     if let key = runtime.store.save.packKeys?.first {   // a pack opens wherever it was found (his ruling 12-17); with no signal it waits in the bag
                         let n = runtime.store.save.packKeys?.count ?? 0
                         Button {
-                            if OfflineState.shared.online { packNote = ""; pack = PackKey(id: key) } else { packNote = "Opens when you are online" }
+                            if OfflineState.shared.online { packNote = ""; pack = PackKey(id: key) } else { packNote = "Your pack is safe in the bag. It opens when you are online." }
                         } label: {
                             Label(n == 1 ? "1 pack" : "\(n) packs", systemImage: "shippingbox.fill").font(PLWBook.hand(28)).foregroundStyle(PLG.gold)
                                 .shadow(color: .black.opacity(0.85), radius: 4, y: 2).frame(minWidth: 44, minHeight: 44)

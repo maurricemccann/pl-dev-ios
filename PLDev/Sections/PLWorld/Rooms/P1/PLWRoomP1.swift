@@ -29,6 +29,7 @@ import simd
     private enum Gift { case waiting, flying, done }
     private var saved = PLWSave()   // restore may arrive before or after load
     private var secret: ModelEntity?, secretFound = false
+    private let play = P1Play()
     private var doors: [P1Cellar.Door] = [], alcoveTile: ModelEntity?, alcoveFound = false     // the two hidden ways off the root cellar
     /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 2 lies on the route, slot 0 is in the root cellar.
     private static let routeSeedZ: Float = 19
@@ -56,6 +57,11 @@ import simd
         ]
         triggers = [PLWTrigger(id: "p1.well", center: [0, 1, w], yaw: 0, halfExtents: [Tune.wellRadius, 2, Tune.wellRadius]),
                     PLWTrigger(id: "p1.rest", center: [half.point.x, 1, half.point.z], yaw: 0, halfExtents: [Self.restReach, 2, Self.restReach])]
+            + [PLWTrigger(id: "p1.bells", center: [PLWBirthPlay.bells[1].x, 1, PLWBirthPlay.bells[1].z], yaw: 0, halfExtents: [1, 2, 1]),
+                       PLWTrigger(id: "p1.catch", center: [PLWBirthPlay.catchAt.x, 1, PLWBirthPlay.catchAt.z], yaw: 0, halfExtents: [1, 2, 1]),
+                       PLWTrigger(id: "p1.push", center: [PLWBirthPlay.pushEnd.x, 1, PLWBirthPlay.pushEnd.z], yaw: 0, halfExtents: [1, 2, 1]),
+                       PLWTrigger(id: "p1.fetchgot", center: [Self.rampPoint(1).x, Self.rampPoint(1).y + 1.3, Self.rampPoint(1).z], yaw: 0, halfExtents: [1, 2, 1]),
+                       PLWTrigger(id: "p1.fetch", center: [PLWBirthPlay.being.x, 1, PLWBirthPlay.being.z], yaw: 0, halfExtents: [1, 2, 1])]
             + glyphs.map { PLWTrigger(id: "p1.key\($0.key.slot)", center: $0.position, yaw: 0, halfExtents: [1.4, 1.6, 1.4]) }
     }
 
@@ -117,6 +123,7 @@ import simd
         // the two long tunnels (orange; the layout lane continues them), their pits and lamps, and the halfway rest
         lights += try await P1Tubes.build(into: root, mats: mats)
         lights += try P1Tubes.rest(into: root, mats: mats)
+        try await play.build(into: root, mats: mats)     // the bells, the catch, the push, the fetch, the friend, the equipment at the pits (design phase 1)
 
         // the statue: three plinth tiers (cream, his tile, cream) with gold trim, a yellow-marble barrel with a rolled rim and a hollow head
         let tiers: [(w: Float, d: Float, h: Float, y: Float)] = [(13, 10, 0.8, 0), (11.4, 8.6, 1.0, 0.8), (9.6, 7.4, 1.2, 1.8)]
@@ -282,6 +289,7 @@ import simd
         secretFound = save.marks.contains("p1.secret"); if secretFound { glowSecret() }
         for i in doors.indices { doors[i].looked = 0; if save.marks.contains("p1.door\(i)") { openDoor(i) } }
         alcoveFound = save.marks.contains("p1.alcove"); if alcoveFound { alcoveTile?.model?.materials = [P1Cellar.lit(mats)] }
+        play.restore(save.marks)
     }
 
     /// The stone gives way: the blocker and its tile leave, the passage behind it is open.
@@ -303,6 +311,7 @@ import simd
         elapsed += f.dt
         for e in keyEntities.values where e.isEnabled { e.orientation = e.orientation * simd_quatf(angle: f.dt * 0.9, axis: [0, 1, 0]) }
         func say(_ id: String, _ line: String) { if said.insert(id).inserted { out.append(.caption(line)) } }
+        out += play.step(f)
 
         // keys: ACT within reach collects the nearest, once; the seed on the route is taken by walking over it
         if let g = glyphs.first(where: { (f.actPressed || $0.key.slot == 2) && !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
@@ -384,6 +393,6 @@ import simd
     func unload() {
         root.children.removeAll(); keyEntities.removeAll(); lights.removeAll(); orb.children.removeAll(); orb.components.remove(ModelComponent.self)
         held = 0; gift = .waiting; said.removeAll(); taken.removeAll(); lastRise = -1; elapsed = 0; secret = nil; secretFound = false
-        doors.removeAll(); alcoveTile = nil; alcoveFound = false
+        doors.removeAll(); alcoveTile = nil; alcoveFound = false; play.unload()
     }
 }

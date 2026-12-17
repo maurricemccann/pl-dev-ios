@@ -30,7 +30,8 @@ enum PLWJourney {
         switch a {
         case .hub: return nil
         case .forest, .city, .luxe: return PLWGoal(trigger: "region.chest", hint: "Find three glyphs. Then ACT at the chest.", reach: 1)
-        case .p1: return PLWGoal(trigger: "p1.well", hint: "Go to the well. Hold ACT.", reach: 3.2)
+        case .p1:      // the light leads through the four asks first (bells, catch, push, fetch); the well works at any time, nothing is locked
+            return PLWBirthPlay.next(marks: save.marks) == nil ? PLWGoal(trigger: "p1.well", hint: "Go to the well. Hold ACT.", reach: 3.2) : nil
         case .p2: return PLWGoal(trigger: "p2.look", hint: "Reach the clearing. Hold ACT, or stand still.", reach: 1.5)
         case .p3: return PLWGoal(trigger: save.roomFlags[3]?.contains("gate0") == true ? "p3.gate1" : "p3.gate0", hint: "Part the crowd. Hold ACT, or stand still.", reach: 4)
         case .p4: return PLWGoal(trigger: "p4.hollow", hint: "Hide the dream in the tree.", reach: 1.2)
@@ -47,7 +48,17 @@ enum PLWJourney {
     /// The missions that wait after the main one, in turn (spec S368 section 10: the dream is the only giver and it points to each mission in turn).
     /// Never a hidden tunnel. Only pages 1 and 2 have them so far.
     static func sideGoal(_ a: PLWArea, _ save: PLWSave) -> PLWGoal? {
-        guard a == .p1 || a == .p2, save.completed.contains(a) else { return nil }
+        guard a == .p1 || a == .p2 else { return nil }
+        if a == .p1, let ask = PLWBirthPlay.next(marks: save.marks), !save.completed.contains(.p1) {
+            switch ask {
+            case "p1.bells": return PLWGoal(trigger: ask, hint: "Follow the light. Four bells wait on the floor.", reach: 0.8)
+            case "p1.catch": return PLWGoal(trigger: ask, hint: "Follow the light. Something hangs from the dark.", reach: 1.0)
+            case "p1.push": return PLWGoal(trigger: ask, hint: "Follow the light. A sphere waits for its ring.", reach: 0.5)
+            case "p1.fetchgot": return PLWGoal(trigger: ask, hint: "Follow the light up the ramp. Something lies on the balcony.", reach: 1.0)
+            default: return PLWGoal(trigger: ask, hint: "Follow the light. Take it down to the small one.", reach: 1.3)
+            }
+        }
+        guard save.completed.contains(a) else { return nil }
         if a == .p2 {      // the canyon: the ledge (the seed in the gorge lies on the route, so the light does not lead there)
             if !save.glyphs.contains(PLWKey(page: .p2, slot: 2)) { return PLWGoal(trigger: "p2.key2", hint: "Follow the light up the ramp. Look at his three marks.", reach: 1.8) }
             return nil
@@ -58,7 +69,16 @@ enum PLWJourney {
 
     /// The walk the light takes to a side mission, from the cave mouth to it.
     @MainActor static func sideRoute(_ trigger: String) -> [SIMD3<Float>]? {
+        func xyz(_ p: (x: Float, z: Float)) -> SIMD3<Float> { [p.x, 0, p.z] }
+        let P = PLWBirthPlay.self
         switch trigger {
+        case "p1.bells":      // from the start of the north tunnel (the bot enters here), over the seed on the route, then the four bells in the order they hum
+            let tunnel = PLWBirthRoute.tube(side: 1).reversed().map { SIMD3<Float>($0.x, $0.y, $0.z) }
+            return tunnel + [[0, 0, 19]] + P.bellOrder.map { xyz(P.bells[$0]) }
+        case "p1.catch": return [xyz(P.bells[P.bellOrder[3]]), xyz(P.catchAt)]
+        case "p1.push": return [xyz(P.catchAt), [P.pushMark.x, 0, 17], xyz(P.pushEnd)]
+        case "p1.fetchgot": return [xyz(P.pushEnd), [-4, 0, 17], [-8, 0, 19]] + (0...14).map { PLWRoomP1.rampPoint(Float($0) / 14) }
+        case "p1.fetch": return (0...14).map { PLWRoomP1.rampPoint(1 - Float($0) / 14) } + [xyz(P.being)]
         case "p1.key0":
             let L = PLWBirthLayers.self, d = L.cellarDepth, mid = (L.holeX.0 + L.holeX.1) / 2
             let pts: [(Float, Float, Float)] = [(0, 0, 24), (9.5, 0, 9.5), (13, 0, 2), (L.holeX.0 - 2, 0, -7), (L.holeX.0, 0, -7), (mid, -d / 2, -7), (L.holeX.1, -d, -7),

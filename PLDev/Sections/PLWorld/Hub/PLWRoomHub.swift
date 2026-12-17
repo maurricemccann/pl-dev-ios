@@ -29,6 +29,7 @@ import simd
     private var loaded = false
     private var crowd: PLWCrowd?
     private var run: PLWMarbleRun?, play: PLWPlayground?, home: ModelEntity?
+    private var house = Entity(), houseKey = ""     // his own house, grown by what page 1 sent home (design phase 1)
 
     init() {
         root.name = "plw.hub"
@@ -73,6 +74,48 @@ import simd
     func restore(_ save: PLWSave) {
         home?.isEnabled = save.completed.contains(.p11)
         for (p, e) in spokes { e.isEnabled = !PLWGating.enforced || p == 1 || save.reached.contains(PLWArea(rawValue: p) ?? .p1) }
+        growHouse(save)
+    }
+
+    /// House v0: a plot with one room from the first seed of page 1, a garden from the second, a gold door between them from the third, and the art piece a won
+    /// pack carried home once it is opened (his plate hung in the room). Patterns of rooms only, nothing drawn: boxes and his own page colour.
+    private func growHouse(_ save: PLWSave) {
+        let seeds = save.glyphs.filter { $0.page == .p1 }.count
+        let piece = save.marks.contains(PLWBirthPlay.packMark) && !(save.packKeys ?? []).contains(PLWBirthPlay.packKey)
+        let key = "\(seeds)\(piece)"
+        guard key != houseKey || house.parent == nil else { return }
+        houseKey = key
+        house.removeFromParent(); house = Entity(); house.name = "plw.hub.house"
+        house.position = PLWMath.world(26, 135); root.addChild(house)
+        func box(_ size: SIMD3<Float>, _ at: SIMD3<Float>, _ rgb: SIMD3<Float>, glow: Float = 0, _ name: String) {
+            let e = tints.make(MeshResource.generateBox(size: size), rgb: rgb, rough: 0.8, glow: glow, name: name); e.position = at; house.addChild(e)
+        }
+        let cream = SIMD3<Float>(0.93, 0.88, 0.74), gold = SIMD3<Float>(0.85, 0.65, 0.18), page = PLWMath.rgb(PLWRing.pageHex[0])
+        box([10, 0.1, 10], [0, 0.05, 0], [0.86, 0.80, 0.62], "plw.hub.house.plot")
+        guard seeds >= 1 else { return }
+        box([4, 0.06, 4], [-2.2, 0.13, 0], cream, "plw.hub.house.floor")
+        box([4, 2.4, 0.2], [-2.2, 1.3, -2], cream, "plw.hub.house.wallback"); box([0.2, 2.4, 4], [-4.2, 1.3, 0], cream, "plw.hub.house.wallwest")
+        if seeds >= 3 {      // the door between the room and the garden: a gap in the east wall under a gold frame
+            box([0.2, 2.4, 1.4], [-0.2, 1.3, -1.3], cream, "plw.hub.house.wallnorth"); box([0.2, 2.4, 1.4], [-0.2, 1.3, 1.3], cream, "plw.hub.house.wallsouth")
+            box([0.26, 0.2, 1.4], [-0.2, 2.1, 0], gold, glow: 0.4, "plw.hub.house.lintel")
+            box([0.26, 2.0, 0.14], [-0.2, 1.1, -0.64], gold, glow: 0.4, "plw.hub.house.jamb1"); box([0.26, 2.0, 0.14], [-0.2, 1.1, 0.64], gold, glow: 0.4, "plw.hub.house.jamb2")
+        } else { box([0.2, 2.4, 4], [-0.2, 1.3, 0], cream, "plw.hub.house.walleast") }
+        if seeds >= 2 {      // the garden: a green patch with a bed of small blooms in his page colour
+            box([3.4, 0.06, 4], [2.6, 0.13, 0], [0.30, 0.64, 0.46], "plw.hub.house.garden")
+            for k in 0..<9 {
+                let b = tints.make(MeshResource.generateSphere(radius: 0.17), rgb: page, rough: 0.5, glow: 0.3, name: "plw.hub.house.bloom\(k)")
+                b.position = [1.2 + Float(k % 3) * 1.1, 0.35, -1.2 + Float(k / 3) * 1.2]; house.addChild(b)
+            }
+        }
+        if piece, let url = PLWBook.plateURL(1) {
+            Task { @MainActor [weak house = self.house] in
+                guard let tex = try? await TextureResource(contentsOf: url), let house else { return }
+                let w: Float = 1.8, h = w * Float(tex.height) / Float(max(1, tex.width))
+                var m = UnlitMaterial(); m.color = .init(tint: .white, texture: .init(tex))
+                let frame = ModelEntity(mesh: .generatePlane(width: w + 0.16, height: h + 0.16), materials: [UnlitMaterial(color: .black)]); frame.position = [-2.2, 1.35, -1.86]
+                let art = ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [m]); art.position = [0, 0, 0.01]; frame.addChild(art); house.addChild(frame)
+            }
+        }
     }
 
     func step(_ frame: PLWFrame) -> [PLWCommand] {
@@ -95,7 +138,7 @@ import simd
 
     func unload() {
         root.children.removeAll()
-        crowd?.root.removeFromParent(); crowd = nil; run = nil; play = nil; home = nil; heart = nil; spokes = [:]; loaded = false
+        crowd?.root.removeFromParent(); crowd = nil; run = nil; play = nil; home = nil; heart = nil; spokes = [:]; loaded = false; houseKey = ""; house = Entity()
     }
 
     // MARK: build

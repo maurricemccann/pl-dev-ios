@@ -202,3 +202,48 @@ final class PLWLookLayersTests: XCTestCase {
         XCTAssertEqual(L.rampTo.u, (L.ledgeU.0 + L.ledgeU.1) / 2, accuracy: 0.8, "the ramp lands on the ledge")
     }
 }
+
+final class PLWBirthPlayTests: XCTestCase {
+    func testBellsNeedTheOrderAndAWrongOneStartsAgain() {
+        var b = PLWBells()
+        XCTAssertEqual(b.step(PLWBirthPlay.bellOrder[0]), .right)
+        XCTAssertEqual(b.step(PLWBirthPlay.bellOrder[0]), .wrong)
+        XCTAssertEqual(b.expected, PLWBirthPlay.bellOrder[0])
+        var last = PLWBells.Hit.right
+        for i in PLWBirthPlay.bellOrder { last = b.step(i) }
+        XCTAssertEqual(last, .done)
+        XCTAssertEqual(Set(PLWBirthPlay.bellOrder), Set(PLWBirthPlay.bells.indices))
+    }
+
+    func testThePushRollsTheSphereAheadAndOnlyWhenClose() {
+        let far = PLWPush.sphere((0, 0), player: (0, 3)); XCTAssertEqual(far.z, 0)
+        let near = PLWPush.sphere((0, 0), player: (0, 0.5)); XCTAssertEqual(near.z, -0.45, accuracy: 0.001)
+        // walking the straight line from the start to the mark carries the sphere onto it
+        var s = PLWBirthPlay.sphereStart, z = PLWBirthPlay.sphereStart.z + 4
+        while z > PLWBirthPlay.pushEnd.z { z -= 0.1; s = PLWPush.sphere(s, player: (PLWBirthPlay.sphereStart.x, z)) }
+        let m = PLWBirthPlay.pushMark, e = ((s.x - m.x) * (s.x - m.x) + (s.z - m.z) * (s.z - m.z)).squareRoot()
+        XCTAssertLessThan(e, PLWBirthPlay.pushDone)
+    }
+
+    func testTheLightLeadsThroughTheFourInOrderAndThenStops() {
+        var done = Set<String>()
+        for m in PLWBirthPlay.marks { XCTAssertEqual(PLWBirthPlay.next(marks: done), m); done.insert(m) }
+        XCTAssertNil(PLWBirthPlay.next(marks: done))
+    }
+
+    func testEveryPlayPlaceIsOnTheCaveFloorClearOfTheStatueAndTheRoute() {
+        let P = PLWBirthPlay.self
+        func inCave(_ p: (x: Float, z: Float)) -> Bool { p.x * p.x + p.z * p.z < 19 * 19 }
+        func onStatue(_ p: (x: Float, z: Float)) -> Bool { abs(p.x) < 7.5 && p.z > -7.5 && p.z < 3.5 }
+        var spots = P.bells.map { (x: $0.x, z: $0.z) }
+        spots += [P.catchAt, P.sphereStart, P.pushMark, P.pushEnd, P.being]
+        for p in spots { XCTAssertTrue(inCave(p), "\(p) outside the floor"); XCTAssertFalse(onStatue(p), "\(p) on the statue") }
+        for i in P.bells.indices { for j in P.bells.indices where j > i {
+            let a = P.bells[i], b = P.bells[j]
+            XCTAssertGreaterThan(((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)).squareRoot(), 2 * P.bellReach, "bells overlap")
+        } }
+        // the hidden tunnel's friend stays inside the north tunnel (x = 30), short of its seed
+        XCTAssertEqual(P.friend.x, PLWBirthLayers.hiddenDoorX.north); XCTAssertLessThan(P.friend.z, PLWBirthLayers.seedHidden.z)
+        XCTAssertGreaterThan(P.friend.z, PLWBirthLayers.chamberZ.1)
+    }
+}
