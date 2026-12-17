@@ -63,6 +63,7 @@ import simd
     @ObservationIgnored private var passages: [PLWPassage] = []
     @ObservationIgnored private var tints = PLWTintBook()
     @ObservationIgnored private var way = PLWWay([])
+    @ObservationIgnored private var sideWay: (id: String, way: PLWWay)?       // the walk to the side mission the light is on
     @ObservationIgnored private var tableSeen = false                          // room 5's goal has two steps
     @ObservationIgnored private let guide = ModelEntity()
     @ObservationIgnored private let beacon = ModelEntity()   // a thin column of gold light standing on the goal, so the way on can be seen from across the room (the reference's lit doorways)
@@ -301,7 +302,12 @@ import simd
     }
 
     /// The point a few metres on that leads to the goal, then to the way out; in the hub, the next page's door.
-    private func lead(_ room: any PLWRoom, from p: SIMD3<Float>, ahead: Float) -> SIMD3<Float> {
+    private func sideGoal(_ room: any PLWRoom) -> (goal: PLWGoal, at: SIMD3<Float>)? {
+        guard let g = PLWJourney.sideGoal(current, store.save), let t = room.triggers.first(where: { $0.id == g.trigger }) else { return nil }
+        return (g, SIMD3(t.center.x, t.center.y - min(t.halfExtents.y, 1), t.center.z))
+    }
+
+    private func lead(_ room: any PLWRoom, from p: SIMD3<Float>, ahead: Float, side: Bool = true) -> SIMD3<Float> {
         if current == .hub {
             let page = (1...11).first { !store.save.completed.contains(PLWArea(rawValue: $0) ?? .p1) } ?? 1
             let d = PLWMath.world(PLWRing.moatOuter + 4, PLWRing.centerAngle(page: page)) - p, l = simd_length(d)
@@ -311,11 +317,15 @@ import simd
             let d = SIMD3<Float>(0, 0, 4) - p, l = simd_length(d)
             return l > ahead ? p + d / l * ahead : p + d
         }
+        if side, let s = sideGoal(room), let pts = PLWJourney.sideRoute(s.goal.trigger) {      // the bot keeps to the main route: it asks with side false
+            if sideWay?.id != s.goal.trigger { sideWay = (s.goal.trigger, PLWWay(pts)) }
+            return sideWay!.way.aim(p, goal: s.at, ahead: ahead)
+        }
         return way.aim(p, goal: goal(room)?.at, ahead: ahead)
     }
 
     private func moveGuide(_ room: any PLWRoom, from p: SIMD3<Float>, dt: Float, hidden: Bool) {
-        if let g = goal(room), tuning.guide, !quiet, !hidden { beacon.isEnabled = true; beacon.position = g.at + SIMD3(0, 20, 0) } else { beacon.isEnabled = false }
+        if let g = goal(room) ?? sideGoal(room), tuning.guide, !quiet, !hidden { beacon.isEnabled = true; beacon.position = g.at + SIMD3(0, 20, 0) } else { beacon.isEnabled = false }
         guide.isEnabled = tuning.guide && !quiet && !hidden
         guard guide.isEnabled else { return }
         let want = lead(room, from: p, ahead: 6) + SIMD3(0, 1.5 + 0.12 * sin(clock * 2.2), 0)
@@ -325,7 +335,7 @@ import simd
     private func updateHint(_ room: any PLWRoom, at p: SIMD3<Float>) {
         let line: String
         if room.glyphs.contains(where: { !store.save.glyphs.contains($0.key) && simd_distance($0.position, p + SIMD3(0, 0.9, 0)) < 2.4 }) { line = "ACT to take the glyph." }
-        else if let g = goal(room) { line = g.goal.hint }
+        else if let g = goal(room) ?? sideGoal(room) { line = g.goal.hint }
         else if current == .hub { line = store.save.completed.filter { $0.page != nil }.count >= 11 ? "All eleven pages are yours. Walk anywhere." : "Follow the light to the next door." }
         else { line = "The way on is open. Follow the light." }
         if line != hint { hint = line }
@@ -351,7 +361,7 @@ import simd
         if let bot {
             let here = world - SIMD3(0, tuning.capsuleHeight / 2, 0), g = goal(room)
             let there = g.map { simd_distance(SIMD2($0.at.x, $0.at.z), SIMD2(here.x, here.z)) < $0.goal.reach } ?? false
-            let aim = lead(room, from: here, ahead: 2)
+            let aim = lead(room, from: here, ahead: 2, side: false)
             let (move, act) = bot.play(here, toward: aim, arrived: there, done: store.save.completed.contains(current), pit: pitAhead(from: here, toward: aim), dt: dt)
             if let yaw = move { camera.yaw = yaw; s.move = SIMD2(0, 0.78) }
             s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld

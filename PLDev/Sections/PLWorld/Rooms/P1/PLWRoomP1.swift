@@ -29,6 +29,8 @@ import simd
     private enum Gift { case waiting, flying, done }
     private var saved = PLWSave()   // restore may arrive before or after load
     private var secret: ModelEntity?, secretFound = false
+    /// One line for each find (first drafts for him to rewrite; one line, plain words). Slot 2 is the balcony.
+    private static let story: [UInt8: String] = [2: "From up here the statue is small. Someone made it with their hands."]
     private static let restReach: Float = 2.6
     private static let restAt: SIMD3<Float> = [PLWBirthRoute.half.point.x, 0, PLWBirthRoute.half.point.z]
     private static let secretAt: SIMD3<Float> = [0, 0.36, Tune.statueZ - 5.03]   // the back face of the bottom plinth tier (10 m deep)
@@ -291,6 +293,7 @@ import simd
         // keys: ACT within reach collects the nearest, once
         if f.actPressed, let g = glyphs.first(where: { !taken.contains($0.key.slot) && simd_length(SIMD2(f.position.x - $0.position.x, f.position.z - $0.position.z)) < 1.8 && abs(f.position.y + 1 - $0.position.y) < 2.4 }) {
             taken.insert(g.key.slot); keyEntities[g.key.slot]?.isEnabled = false; out.append(.collect(g.key))
+            if let line = Self.story[g.key.slot] { out.append(.caption(line)) }
         }
 
         // the halfway rest: standing in the ring sets it (the runtime ignores the same one twice)

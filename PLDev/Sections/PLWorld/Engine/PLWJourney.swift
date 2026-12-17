@@ -44,6 +44,24 @@ enum PLWJourney {
         }
     }
 
+    /// The missions that wait after the main one, in turn (spec S368 section 10: the dream is the only giver and it points to each mission in turn).
+    /// Never a hidden tunnel. Only page 1 has them so far.
+    static func sideGoal(_ a: PLWArea, _ save: PLWSave) -> PLWGoal? {
+        guard a == .p1, save.completed.contains(.p1) else { return nil }
+        if !save.glyphs.contains(PLWKey(page: .p1, slot: 2)) { return PLWGoal(trigger: "p1.key2", hint: "Follow the light up the west ramp. A seed waits at the top.", reach: 1.8) }
+        return nil
+    }
+
+    /// The walk the light takes to a side mission, from the cave mouth to it.
+    @MainActor static func sideRoute(_ trigger: String) -> [SIMD3<Float>]? {
+        switch trigger {
+        case "p1.key2":
+            let mouth: [SIMD3<Float>] = [[0, 0, 24], [-6, 0, 19]]
+            return mouth + (0...12).map { PLWRoomP1.rampPoint(Float($0) / 12) }
+        default: return nil
+        }
+    }
+
     /// The tunnels of a place: back to the hub and out to the next page; the hub's eleven doors.
     @MainActor static func passages(_ room: any PLWRoom) -> [PLWPassage] {
         let a = room.id
