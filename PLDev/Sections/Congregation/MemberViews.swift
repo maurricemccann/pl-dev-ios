@@ -468,7 +468,7 @@ struct GamesPanel: View {
                 .overlay { RoundedRectangle(cornerRadius: 12 * PLStyle.radius, style: .continuous).strokeBorder(Bone.line(scheme), lineWidth: 0.8) }
             }
         }
-        .task { roster = try? await Site.get("api/games/list", Roster.self) }
+        .task { do { roster = try await Site.get("api/games/list", Roster.self) } catch { if line == nil { line = "The game list could not be loaded. Enter PL Games still works." } } }
         .sheet(item: $web) { SafariSheet(url: $0.url).ignoresSafeArea() }
     }
 
