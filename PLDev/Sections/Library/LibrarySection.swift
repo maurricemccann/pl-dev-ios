@@ -32,11 +32,14 @@ import UserNotifications
         loading = true; defer { loading = false }
         await MarkOutbox.flush(model: model)   // marks made offline go first, so the fresh marks below include them
         if items.isEmpty || force {
-            URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 512 << 20)   // 9.5k tiles: keep them on disk
+            URLCache.shared = URLCache(memoryCapacity: 16 << 20, diskCapacity: 512 << 20)   // 9.5k tiles: keep them on disk
             let data = try await http.send(RequestPlan(origin: "gallery", path: "library-index.json"), timeout: 60)
             struct Index: Decodable { let items: [LibraryItem] }
-            items = try await Task.detached { try JSONDecoder().decode(Index.self, from: data).items }.value
-            indexDerived()
+            let (decoded, derived) = try await Task.detached { () throws -> ([LibraryItem], (batch: [String: String], bad: Set<String>)) in
+                let all = try JSONDecoder().decode(Index.self, from: data).items
+                return (all, Self.derive(all))   // the regex pass over 9.5k names runs here, off the main thread
+            }.value
+            items = decoded; batchOf = derived.batch; unrenderable = derived.bad
         }
         let tdata = try await http.send(RequestPlan(origin: "gallery", path: "api/taste"), timeout: 60)
         struct Taste: Decodable { let marks: [String: TasteMark]? }
@@ -50,7 +53,7 @@ import UserNotifications
         LibraryGlanceWriter.publish(self)   // the Curate widget's numbers
     }
 
-    private func indexDerived() {
+    nonisolated private static func derive(_ items: [LibraryItem]) -> (batch: [String: String], bad: Set<String>) {
         let re = try? NSRegularExpression(pattern: #"(20\d{6}[a-z]{1,3})(?=-\d+\.)"#)
         var b: [String: String] = [:], u: Set<String> = []
         for it in items {
@@ -58,7 +61,7 @@ import UserNotifications
             else if let n = it.name, let m = re?.firstMatch(in: n, range: NSRange(n.startIndex..., in: n)), let r = Range(m.range(at: 1), in: n) { b[it.vault_id] = String(n[r]) }
             if it.tags?.contains("unrenderable") == true { u.insert(it.vault_id) }
         }
-        batchOf = b; unrenderable = u
+        return (b, u)
     }
 
     func loadTags(model: AppModel) async {
