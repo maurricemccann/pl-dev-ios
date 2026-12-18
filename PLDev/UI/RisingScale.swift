@@ -132,8 +132,18 @@ enum RisingAsk {
     nonisolated static let file = URL.applicationSupportDirectory.appending(path: "rising.json")
     private struct Store: Codable { var log: [CheckIn]; var note: String }
     private(set) var log: [CheckIn] = []
-    var note = "" { didSet { if loaded { save() } } }
+    var note = "" { didSet { if loaded { saveSoon() } } }
     @ObservationIgnored private var loaded = false
+    @ObservationIgnored private var pending: Task<Void, Never>?
+
+    /// The note is written about half a second after he stops typing, not on every keystroke (lag audit, S368). Other changes save at once and carry the note with them.
+    private func saveSoon() {
+        pending?.cancel()
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { self?.save() }
+        }
+    }
 
     private init() { load() }
 
@@ -183,6 +193,7 @@ enum RisingAsk {
     var current: CheckIn? { log.last.flatMap { Self.shiftDay($0.at) == Self.shiftDay(.now) ? $0 : nil } }
 
     @discardableResult private func save() -> Bool {
+        pending?.cancel(); pending = nil
         let real = log.filter { !previewAts.contains($0.at) }   // the cable tour's shown check-ins are never written
         guard loaded, let data = try? JSONEncoder().encode(Store(log: Array(real.suffix(2000)), note: note)) else { return false }
         try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)

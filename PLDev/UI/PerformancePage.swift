@@ -136,8 +136,8 @@ struct PerformancePage: View {
             await loadBoard()
             if part == .action { await DuetModel.shared.load(model: model) }
             if part == .action { runway = try? await Console.get("run/moderation-runway", ApprovalsModel.Runway.self, model: model) }
-            await loadClaude()
-            Task { await judge() }   // on-device checks can take a minute: never hold the pull-to-refresh spinner on them (his 12-02 6:08 AM "got stuck")
+            if part == .pulse { await loadClaude() }   // only Pulse shows the AI-use card; Home's own poll already reads the PC for the action copy (lag audit, S368)
+            if part == .action { Task { await judge() } }   // only the action part shows the suggestions that are judged   // on-device checks can take a minute: never hold the pull-to-refresh spinner on them (his 12-02 6:08 AM "got stuck")
         } catch {
             failed = data == nil
         }
