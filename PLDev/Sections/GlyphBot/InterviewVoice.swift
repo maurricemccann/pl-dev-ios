@@ -195,6 +195,7 @@ enum AppleVoices {
     func press() async {
         guard InterviewPrefs.pushToTalk, phase != .thinking else { return }
         held = true; stopSpeaking(); await listen()
+        if !held, phase == .listening { finish() }   // let go while the mic permission was still being asked: the mic would otherwise stay open
     }
 
     func release() {
