@@ -1437,10 +1437,11 @@ final class DeskStage: UIViewController {
         view.addSubview(host.view)
         host.didMove(toParent: self)
         guard !clear else { return }
-        Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] timer in
+        let poll = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] timer in
             guard let stage = self else { timer.invalidate(); return }
             MainActor.assumeIsolated { stage.fitSheets() }
         }
+        poll.tolerance = 0.1   // a few looks a second is enough for a sheet; the slack lets the system batch the wake-ups
     }
 
     /// iOS puts a sheet, an alert or a picker over the whole display and outside the turn and size above, so on a display
