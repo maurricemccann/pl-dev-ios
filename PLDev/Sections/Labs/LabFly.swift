@@ -400,7 +400,7 @@ final class FlyEngine: @unchecked Sendable {
 
     func toggle(_ on: Bool) { running = on; engine?.setRunning(on) }
     func clear() { path = []; breaks = [] }
-    func shutdown() { engine?.stop() }
+    func shutdown() { engine?.stop(); engine = nil; running = false; ready = false }   // a view that comes back boots a fresh engine, not the stopped one
 
     private func rate(_ name: String) -> Double { bucketNames.firstIndex(of: name).map { hz[$0] } ?? 0 }
 
