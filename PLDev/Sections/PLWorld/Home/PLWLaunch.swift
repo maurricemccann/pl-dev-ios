@@ -26,6 +26,7 @@ import Foundation
     /// to draw and pictured four times into plw-shots; the app's log goes to plw-trace.txt while it runs. A bot line waits for
     /// BOT END, 25 minutes at most. PL World must be on screen. DONE marks the end.
     private var tourWatch: Task<Void, Never>?
+    func stopWatching() { tourWatch?.cancel(); tourWatch = nil }   // the loop would otherwise poll for the app's whole life
     func watchForTour() {
         guard tourWatch == nil else { return }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0], dir = docs.appendingPathComponent("plw-shots")
