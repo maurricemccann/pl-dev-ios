@@ -1967,12 +1967,13 @@ struct DeskTrack: View {
                     .onChanged { g in
                         if !touching {   // a second touch straight after a tap holds the button down
                             touching = true
-                            if Date().timeIntervalSince(lastTap) < 0.4 { holding = true; state.press() }
+                            // a real mouse is attached (iOS turns its click into a touch here through AssistiveTouch): the press is the button, held until it lifts
+                            if state.mice > 0 || Date().timeIntervalSince(lastTap) < 0.4 { holding = true; state.press() }
                         }
                         let dx = g.translation.width - last.width, dy = g.translation.height - last.height
                         last = g.translation
                         travelled += abs(dx) + abs(dy)
-                        state.move(dx: dx * state.prefs.speed, dy: dy * state.prefs.speed)
+                        if state.mice == 0 { state.move(dx: dx * state.prefs.speed, dy: dy * state.prefs.speed) }   // the mouse's own movement already moves the pointer; moving twice made it jump
                     }
                     .onEnded { _ in
                         if holding { state.release() } else if travelled < 6 { state.click(); lastTap = Date() }
@@ -2138,33 +2139,38 @@ struct DesktopFullPad: View {
     @State private var picking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Menu {
-                    ForEach(state.apps) { m in
-                        Button(m.title) { state.show(m.id) }
-                    }
-                } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: 44) }
-                Button { picking = true } label: { Label("Bring in a file", systemImage: "externaldrive").frame(minHeight: 44) }
-                Spacer()
-                Text("On your display").font(.footnote).foregroundStyle(.secondary)
+        ZStack {
+            DeskTrack(radius: 0, hint: false).ignoresSafeArea()   // the whole phone is the pad, so a click from AssistiveTouch anywhere lands on it (his words 12-18)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Menu {
+                        ForEach(state.apps) { m in
+                            Button(m.title) { state.show(m.id) }
+                        }
+                    } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: 44) }
+                    Button { picking = true } label: { Label("Bring in a file", systemImage: "externaldrive").frame(minHeight: 44) }
+                    Spacer()
+                    Text("On your display").font(.footnote).foregroundStyle(.secondary).allowsHitTesting(false)
+                }
+                DesktopTypeRow()
+                Button { state.perform("flip") } label: {
+                    Label(state.prefs.rotation == 180 ? "Display is upside down: turn it back" : "Turn the display upside down", systemImage: "arrow.up.arrow.down").frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                HStack(spacing: 10) {
+                    Text("Drag to move · tap to click\nTap, then touch again and drag to pull or draw")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
+                    DeskScrollStrip(radius: 22).frame(width: 56)
+                }
+                Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
+                    .font(.caption.monospacedDigit()).allowsHitTesting(false)
+                ForEach(Array(state.log.prefix(3).enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2).allowsHitTesting(false)
+                }
             }
-            DesktopTypeRow()
-            Button { state.perform("flip") } label: {
-                Label(state.prefs.rotation == 180 ? "Display is upside down: turn it back" : "Turn the display upside down", systemImage: "arrow.up.arrow.down").frame(minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            HStack(spacing: 10) {
-                DeskTrack(radius: 22, hint: true)
-                DeskScrollStrip(radius: 22).frame(width: 56)
-            }
-            Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
-                .font(.caption.monospacedDigit())
-            ForEach(Array(state.log.prefix(3).enumerated()), id: \.offset) { _, line in
-                Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-            }
+            .padding(16)
         }
-        .padding(16)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): state.bringIn(urls)
