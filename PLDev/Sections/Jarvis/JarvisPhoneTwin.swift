@@ -180,7 +180,9 @@ struct JarvisJobsLine: View {
 
     private func load() async {
         guard let jobs = (try? await Jarvis.get("api/jobs", Jarvis.Jobs.self, model: model))?.jobs, !jobs.isEmpty else { line = nil; return }
-        let today = ISO8601DateFormatter().string(from: Date()).prefix(10)
+        // the board writes last_run in the PC's local time with no zone; the phone and the PC share a time zone at home, so "today" is the phone's local date
+        let day = DateFormatter(); day.locale = Locale(identifier: "en_US_POSIX"); day.dateFormat = "yyyy-MM-dd"
+        let today = day.string(from: Date())
         let ran = jobs.filter { ($0.last_run ?? "").hasPrefix(today) }.count, held = jobs.filter { $0.state == "held" }.count
         line = "\(ran) \(ran == 1 ? "job" : "jobs") ran today" + (held > 0 ? ", \(held) held" : "")
     }
