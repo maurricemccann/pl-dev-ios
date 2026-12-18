@@ -78,7 +78,8 @@ struct CurateView: View {
     }
 
     /// A re-pass takes its maybe through the image / phrase / layout strip, so a swipe up or an M does nothing there (seeds excepted).
-    private var allowsMaybe: Bool { !(state.mode.maybeNeedsTag && state.current?.class != "seed") }
+    /// His report 12-18: a plain maybe was refused on the New deck. The image / phrase / layout strip is an optional extra now; a maybe always works.
+    private var allowsMaybe: Bool { true }
 
     private func act(_ dir: String, tag: String? = nil) { Task { await state.commit(dir, tag: tag, model: model) }; drag = .zero }
     private func favourite() { Task { await state.favourite(model: model) }; drag = .zero }
