@@ -92,13 +92,17 @@ struct HomeView: View {
                     .padding(.top, PLSpace.block)
             } else if typeSize.isAccessibilitySize {
                 // large text: one list, like Settings does at these sizes (his ask 11-28: the grid went two across)
-                LazyVStack(alignment: .leading, spacing: PLSpace.pad) {
-                    ForEach(tiles) { entry in tile(entry, row: true) }
+                GlassEffectContainer(spacing: PLSpace.hair) {   // one container for every tile's glass (Apple: the best rendering performance); the spacing is far under the gap, so tiles never merge at rest
+                    LazyVStack(alignment: .leading, spacing: PLSpace.pad) {
+                        ForEach(tiles) { entry in tile(entry, row: true) }
+                    }
                 }
                 .animation(PLMotion.spring(reduce: reduce), value: model.sections.map(\.badge))
             } else {
-                LazyVGrid(columns: columns, spacing: PLSpace.roomy + PLSpace.pad) {
-                    ForEach(tiles) { entry in tile(entry) }   // Status is a widget on the Today page
+                GlassEffectContainer(spacing: PLSpace.hair) {   // as above: one container, tiles never merge
+                    LazyVGrid(columns: columns, spacing: PLSpace.roomy + PLSpace.pad) {
+                        ForEach(tiles) { entry in tile(entry) }   // Status is a widget on the Today page
+                    }
                 }
                 .animation(PLMotion.spring(reduce: reduce), value: model.sections.map(\.badge))
             }
