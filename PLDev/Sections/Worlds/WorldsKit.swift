@@ -57,11 +57,16 @@ struct WorldView: UIViewRepresentable {
         engine.attach(v)
         let run = setup
         let eng = engine
-        Task { @MainActor in await run(eng) }
+        context.coordinator.setup = Task { @MainActor in await run(eng) }
         return v
     }
 
     func updateUIView(_ v: ARView, context: Context) {}
+
+    final class Coordinator { var setup: Task<Void, Never>? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    /// Leaving the world cancels a setup that is still loading, so it does not keep building into a scene nobody sees.
+    static func dismantleUIView(_ v: ARView, coordinator: Coordinator) { coordinator.setup?.cancel() }
 }
 
 // MARK: - Lights
