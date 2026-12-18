@@ -504,6 +504,7 @@ private struct GateViewingCard: View {
     @State private var pieces: [GatePiece] = []
     @State private var notes = ""
     @State private var choosing = false
+    @State private var sealNote: String?
 
     private var current: GateTrial? { store.saved.trials.last { $0.picked == nil } }
 
@@ -518,6 +519,7 @@ private struct GateViewingCard: View {
                     .buttonStyle(CandleButton())
             } else {
                 Button("Seal a target") { Task { await seal() } }.buttonStyle(CandleButton())
+                if let sealNote { Text(sealNote).candleHint() }
             }
             if !done.isEmpty {
                 Text("\(hits) of \(done.count) found. Chance alone would be about \(String(format: "%.1f", Double(done.count) / 4)).").candleHint()
@@ -532,7 +534,8 @@ private struct GateViewingCard: View {
     private func seal() async {
         if pieces.isEmpty { pieces = await GatePiece.load() }
         let four = Array(pieces.shuffled().prefix(4))
-        guard four.count == 4, let target = four.randomElement() else { return }
+        guard four.count == 4, let target = four.randomElement() else { sealNote = "The archive could not be read, so nothing was sealed. Try again when you are online."; return }
+        sealNote = nil
         store.change { $0.trials.append(GateTrial(target: target.cr, choices: four.map(\.cr).shuffled())) }
     }
 }
