@@ -458,6 +458,12 @@ private struct CurvesTile: View {
     private struct Drift: View {
         let stencil: UIImage, ink: Color, speed: Double
         @State private var shift = 0.0
+        @Environment(\.scenePhase) private var phase
+
+        private func run(_ r: Double) {
+            guard speed > 0, phase == .active else { withAnimation(nil) { shift = 0 }; return }   // the lag audit (S368): no drift while the app is in the background
+            withAnimation(.linear(duration: r / speed).repeatForever(autoreverses: false)) { shift = r }
+        }
 
         var body: some View {
             let r = max(1, stencil.size.width)   // one repeat, in points
@@ -465,10 +471,8 @@ private struct CurvesTile: View {
                 .padding(-r)
                 .drawingGroup()
                 .offset(y: -shift)   // straight up only (job 72: no sideways sway, no parallax)
-                .onAppear {
-                    guard speed > 0 else { return }
-                    withAnimation(.linear(duration: r / speed).repeatForever(autoreverses: false)) { shift = r }
-                }
+                .onAppear { run(r) }
+                .onChange(of: phase) { run(r) }
         }
     }
 }

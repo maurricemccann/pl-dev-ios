@@ -1019,16 +1019,21 @@ struct LookReveal: View {
 struct RisingMotion: View {
     @State private var rising = RisingScale.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.scenePhase) private var phase
+    @State private var onScreen = true   // false while a section is pushed over Home
 
     var body: some View {
         let _ = rising.current   // redraw when he taps
-        if !reduce, rising.wearsDaily, let band = RisingScale.lookBand(), band >= .low {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
+        // the lag audit (S368): 15 fps is enough for motes that rise a few points a second; Low Power Mode draws nothing
+        if !reduce, !ProcessInfo.processInfo.isLowPowerModeEnabled, rising.wearsDaily, let band = RisingScale.lookBand(), band >= .low {
+            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: phase != .active || !onScreen)) { ctx in
                 Canvas { g, size in Self.draw(band, t: ctx.date.timeIntervalSinceReferenceDate, g: &g, size: size) }
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
         }
     }
 
