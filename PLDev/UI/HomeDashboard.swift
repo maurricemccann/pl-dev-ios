@@ -108,10 +108,11 @@ struct HomeDashboard: View {
             if !soon.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(soon) { p in
+                        ForEach(soon.prefix(7)) { p in
                             VStack(alignment: .leading, spacing: 3) {
-                                AsyncImage(url: p.media_url.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: {
-                                    Text(p.caption ?? "").font(Font.pl(size: 9)).foregroundStyle(.secondary).padding(4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                Group {
+                                    if let u = p.media_url.flatMap(URL.init(string:)) { PLThumb(url: u, side: 64) }
+                                    else { Text(p.caption ?? "").font(Font.pl(size: 9)).foregroundStyle(.secondary).padding(4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
                                 }
                                 .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8 * PLStyle.radius, style: .continuous))
                                 .overlay { RoundedRectangle(cornerRadius: 8 * PLStyle.radius, style: .continuous).strokeBorder(PLOS.platform(p.platform), lineWidth: 1.5) }

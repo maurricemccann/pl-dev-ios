@@ -496,3 +496,48 @@ struct PLRowGround: View {
     init() {}
     var body: some View { PLCarry.tone(.surface, scheme, Color(uiColor: .secondarySystemGroupedBackground)) }
 }
+
+/// A small picture drawn from a downsampled copy (the lag audit, S368): a full 10 to 20 MB original decoded for an 84 pt cell holds
+/// tens of MB each. Archive files try their `thumb/` copy first, then the original; either is shrunk with ImageIO off the main thread.
+struct PLThumb: View {
+    let url: URL?
+    var side: CGFloat = 84
+    var onFail: (() -> Void)? = nil
+    @State private var image: UIImage?
+
+    private static let memo = NSCache<NSURL, UIImage>()
+
+    var body: some View {
+        ZStack {
+            if let image { Image(uiImage: image).resizable().scaledToFill() } else { Color.white.opacity(0.06) }
+        }
+        .task(id: url) {
+            guard let url else { onFail?(); return }
+            if let hit = Self.memo.object(forKey: url as NSURL) { image = hit; return }
+            let px = side * 3
+            for candidate in Self.candidates(url) {
+                guard let (data, r) = try? await URLSession.shared.data(from: candidate), (r as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { continue }
+                if let img = await Task.detached(operation: { Self.shrink(data, px: px) }).value {
+                    Self.memo.setObject(img, forKey: url as NSURL); image = img; return
+                }
+            }
+            onFail?()
+        }
+    }
+
+    /// The archive's `thumb/<name>.jpg` (about 40 KB, as Curate's cards use it), then the original.
+    static func candidates(_ url: URL) -> [URL] {
+        let s = url.absoluteString
+        guard s.contains(".r2.dev/"), !s.contains("/thumb/"),
+              let t = URL(string: s.replacingOccurrences(of: #"/([^/]+)\.(png|jpe?g)$"#, with: "/thumb/$1.jpg", options: [.regularExpression, .caseInsensitive])), t != url else { return [url] }
+        return [t, url]
+    }
+
+    nonisolated static func shrink(_ data: Data, px: CGFloat) -> UIImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                                     kCGImageSourceThumbnailMaxPixelSize: px,
+                                                                     kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}

@@ -7,14 +7,17 @@ struct EarnedBackdrop: View {
     let model: AppModel
     @State private var library = LibraryData.shared
     @State private var failed: Set<URL> = []
+    @State private var ranked: [URL] = []   // worked out when the library or the marks change, never on every redraw
 
-    private var picks: [URL] {
+    private var picks: [URL] { ranked.filter { !failed.contains($0) }.prefix(10).map { $0 } }
+
+    private func rank() -> [URL] {
         let ranked = library.items.compactMap { it -> (URL, Bool, String)? in
             guard let m = library.marks[it.vault_id], m.v == "keep", let still = library.media(it, model: model).still else { return nil }
             return (still, m.isFav, m.at ?? "")
         }
         // favourites first, then the newest keeps
-        return ranked.sorted { ($0.1 ? 1 : 0, $0.2) > ($1.1 ? 1 : 0, $1.2) }.map(\.0).filter { !failed.contains($0) }.prefix(10).map { $0 }
+        return ranked.sorted { ($0.1 ? 1 : 0, $0.2) > ($1.1 ? 1 : 0, $1.2) }.map(\.0).prefix(20).map { $0 }   // a spare ten for pictures that fail
     }
 
     var body: some View {
@@ -31,13 +34,7 @@ struct EarnedBackdrop: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(urls, id: \.self) { u in
-                                    AsyncImage(url: u) { phase in
-                                        switch phase {
-                                        case .success(let img): img.resizable().scaledToFill()
-                                        case .failure: Color.clear.onAppear { failed.insert(u) }
-                                        default: Color.white.opacity(0.06)
-                                        }
-                                    }
+                                    PLThumb(url: u, side: 84) { failed.insert(u) }
                                     .frame(width: 84, height: 84)
                                     .clipShape(RoundedRectangle(cornerRadius: 12 * PLStyle.radius, style: .continuous))
                                 }
@@ -53,6 +50,8 @@ struct EarnedBackdrop: View {
                 .accessibilityLabel("Your latest keeps, \(urls.count) pieces. Opens the Gallery")
             }
         }
-        .task { if library.items.isEmpty { try? await library.load(model: model) } }
+        .task { if library.items.isEmpty { try? await library.load(model: model) }; ranked = rank() }
+        .onChange(of: library.items.count) { ranked = rank() }
+        .onChange(of: library.marks) { ranked = rank() }
     }
 }
