@@ -56,7 +56,9 @@ struct SiteReaderView: View {
         } catch {}
         if html == nil, let (saved, at) = OfflineCache.load(key) { OfflineState.servedCopy(from: at); html = String(data: saved, encoding: .utf8) }
         guard let html else { failed = "The site did not answer and this page has not been saved yet. Pull to try again."; loaded = true; return }
-        blocks = Self.blocks(html); failed = blocks.isEmpty ? "The page had no text to show." : nil; loaded = true
+        let page = html
+        blocks = await Task.detached { Self.blocks(page) }.value   // the regex pass over a whole page runs off the main thread
+        failed = blocks.isEmpty ? "The page had no text to show." : nil; loaded = true
     }
 
     /// The page's main text in reading order. Script, style, navigation and footer are dropped; inline tags are stripped.
