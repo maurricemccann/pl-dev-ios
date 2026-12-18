@@ -62,7 +62,7 @@ struct SiteReaderView: View {
     }
 
     /// The page's main text in reading order. Script, style, navigation and footer are dropped; inline tags are stripped.
-    static func blocks(_ html: String) -> [Block] {
+    nonisolated static func blocks(_ html: String) -> [Block] {
         var s = html
         if let a = s.range(of: "<main"), let b = s.range(of: "</main>", range: a.upperBound..<s.endIndex) { s = String(s[a.lowerBound..<b.upperBound]) }
         for tag in ["script", "style", "nav", "footer", "form", "button", "svg", "noscript"] {
@@ -86,7 +86,7 @@ struct SiteReaderView: View {
         return out
     }
 
-    static func clean(_ inner: String) -> String { SiteHTML.text(inner) }
+    nonisolated static func clean(_ inner: String) -> String { SiteHTML.text(inner) }
 }
 
 /// Page text from HTML: tags stripped, entities decoded, whitespace tidied. Pure, so the page readers can run it off the main thread.
