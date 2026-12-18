@@ -145,7 +145,7 @@ enum SVGPath {
     /// The SVG endpoint arc as cubic segments (SVG 1.1 implementation notes, F.6).
     private static func arc(_ path: CGMutablePath, from p0: CGPoint, rx rx0: Double, ry ry0: Double, rot: Double, large: Bool, sweep: Bool, to p1: CGPoint) {
         var rx = abs(rx0), ry = abs(ry0)
-        if rx == 0 || ry == 0 || (p0.x == p1.x && p0.y == p1.y) { path.addLine(to: p1); return }
+        if rx < 1e-9 || ry < 1e-9 || !rx.isFinite || !ry.isFinite || (p0.x == p1.x && p0.y == p1.y) { path.addLine(to: p1); return }   // a tiny radius squared underflows to NaN: a straight line is what the path means
         let phi = rot * .pi / 180, cp = cos(phi), sp = sin(phi)
         let dx = Double(p0.x - p1.x) / 2, dy = Double(p0.y - p1.y) / 2
         let x1 = cp * dx + sp * dy, y1 = -sp * dx + cp * dy
@@ -164,6 +164,7 @@ enum SVGPath {
         let th1 = ang(1, 0, (x1 - cxp) / rx, (y1 - cyp) / ry)
         var dth = ang((x1 - cxp) / rx, (y1 - cyp) / ry, (-x1 - cxp) / rx, (-y1 - cyp) / ry)
         if !sweep && dth > 0 { dth -= 2 * .pi } else if sweep && dth < 0 { dth += 2 * .pi }
+        guard th1.isFinite, dth.isFinite, cx.isFinite, cy.isFinite else { path.addLine(to: p1); return }   // never hand NaN to the path
         let segs = max(1, Int(ceil(abs(dth) / (.pi / 2) - 1e-9)))
         let delta = dth / Double(segs)
         let t = 4.0 / 3.0 * tan(delta / 4)
