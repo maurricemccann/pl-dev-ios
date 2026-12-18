@@ -42,6 +42,7 @@ import Foundation
             }
             guard save() else {
                 model.lastError = "This iPhone could not save a captured item."
+                queue.markSent(item.id)   // take it back out of the memory queue: the shared inbox keeps its copy and the next drain adds it once, not twice
                 break   // not saved: the shared inbox keeps its copy
             }
             SharedInbox.remove(item.id)
