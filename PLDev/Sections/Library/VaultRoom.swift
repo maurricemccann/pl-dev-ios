@@ -141,7 +141,11 @@ struct VaultSources {
 
     /// VaultExplorer.tsx `cats`, the same shelves in the same order; empty shelves hidden.
     func tree(base: String) -> [VaultCat] {
-        func u(_ p: String) -> URL? { URL(string: p.hasPrefix("http") ? p : base + (p.hasPrefix("/") ? p : "/" + p)) }
+        func u(_ p: String) -> URL? {   // a file name with a space or a plus would otherwise make no URL at all, and the row would open nothing
+            if p.hasPrefix("http") { return URL(string: p) }
+            let path = p.hasPrefix("/") ? p : "/" + p
+            return URL(string: base + (path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path))
+        }
         func pieceRows(_ keep: (PieceInfo) -> Bool) -> [VaultRow] { pieces.filter(keep).map { VaultRow(vid: VaultID.curve($0.id), name: $0.name) } }
         func genRows(_ c: String) -> [VaultRow] {
             gen.filter { $0.collection == c }.map { g in
