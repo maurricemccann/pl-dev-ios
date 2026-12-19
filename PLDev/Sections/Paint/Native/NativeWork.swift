@@ -78,17 +78,47 @@ struct WorkFileError: Error { let why: String }
         return CGImageSourceCreateImageAtIndex(src, 0, nil)
     }
 
-    /// Writes the work file. PNG-encodes every layer, so the caller does this when drawing has paused.
-    func fileData(keepLog: Int = 4000) throws -> Data {
+    /// Writes the work file. PNG-encodes every layer on the calling thread; the autosave uses `snapshot()` + `WorkSnapshot.fileData()` instead.
+    func fileData(keepLog: Int = 4000) throws -> Data { try snapshot(keepLog: keepLog).fileData() }
+
+    /// Copies what a save needs, on the main actor, in a moment: each layer's pixels as a copied image (heldImage, so drawing
+    /// after this call never reaches it) plus the plain values. The slow part, PNG encoding, then runs off the main thread.
+    func snapshot(keepLog: Int = 4000) throws -> WorkSnapshot {
+        var ls: [WorkSnapshot.Layer] = []
+        for l in layers {
+            guard let img = l.pixels.heldImage() else { throw WorkFileError(why: "A layer could not be turned into a picture.") }
+            ls.append(.init(meta: l.meta, pixels: img, mask: l.maskPx?.heldImage(), visible: l.visible, opacity: l.opacity))
+        }
+        let head: [String: Any] = ["v": 1, "w": w, "h": h, "bg": bg, "bgVis": bgVis, "active": active, "groups": groups, "guide": guide, "log": Array(log.suffix(keepLog))]
+        return WorkSnapshot(head: head, layers: ls, w: w, h: h)
+    }
+
+    /// The flat picture for the share sheet: blends, groups and clips applied, transparent where the background is hidden.
+    func flatPNG() -> Data? { flatImage().flatMap { UIImage(cgImage: $0).pngData() } }
+}
+
+/// A work frozen for saving (made by `NativeDoc.snapshot()`): copied images and plain JSON values, touched by nothing after it is
+/// made, so the encoding can run on any thread. Unchecked because `[String: Any]` is not Sendable; every value in it is a JSON value.
+struct WorkSnapshot: @unchecked Sendable {
+    struct Layer { let meta: [String: Any]; let pixels: CGImage; let mask: CGImage?; let visible: Bool; let opacity: Double }
+    let head: [String: Any]
+    let layers: [Layer]
+    let w: Int, h: Int
+
+    /// Memory the copies hold; the autosave falls back to the old in-place save above a ceiling.
+    var bytes: Int { layers.reduce(0) { $0 + ($1.mask == nil ? 1 : 2) } * w * h * 4 }
+
+    /// The work file, v:1, exactly as before: the layers as PNG data URLs, then the head fields.
+    func fileData() throws -> Data {
         var ls: [[String: Any]] = []
         for l in layers {
-            guard let img = l.pixels.image(), let png = UIImage(cgImage: img).pngData() else { throw WorkFileError(why: "A layer could not be turned into a picture.") }
+            guard let png = Self.png(l.pixels) else { throw WorkFileError(why: "A layer could not be turned into a picture.") }
             var r = l.meta
             r["png"] = "data:image/png;base64," + png.base64EncodedString()
-            if let m = l.maskPx?.image(), let mp = UIImage(cgImage: m).pngData() { r["mask"] = "data:image/png;base64," + mp.base64EncodedString() } else { r["mask"] = NSNull() }
+            if let m = l.mask, let mp = Self.png(m) { r["mask"] = "data:image/png;base64," + mp.base64EncodedString() } else { r["mask"] = NSNull() }
             ls.append(r)
         }
-        let o: [String: Any] = ["v": 1, "w": w, "h": h, "bg": bg, "bgVis": bgVis, "active": active, "groups": groups, "guide": guide, "layers": ls, "log": Array(log.suffix(keepLog))]
+        var o = head; o["layers"] = ls
         return try JSONSerialization.data(withJSONObject: o)
     }
 
@@ -98,15 +128,19 @@ struct WorkFileError: Error { let why: String }
         guard let c = CGContext(data: nil, width: tw, height: th, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: tw, height: th))
         c.interpolationQuality = .medium
-        for l in layers where l.visible {
-            if let img = l.pixels.image() { c.setAlpha(CGFloat(l.opacity)); c.draw(img, in: CGRect(x: 0, y: 0, width: tw, height: th)) }
-        }
-        guard let out = c.makeImage(), let jpg = UIImage(cgImage: out).jpegData(compressionQuality: 0.7) else { return nil }
+        for l in layers where l.visible { c.setAlpha(CGFloat(l.opacity)); c.draw(l.pixels, in: CGRect(x: 0, y: 0, width: tw, height: th)) }
+        guard let out = c.makeImage(), let jpg = Self.encode(out, as: "public.jpeg", quality: 0.7) else { return nil }
         return "data:image/jpeg;base64," + jpg.base64EncodedString()
     }
 
-    /// The flat picture for the share sheet: blends, groups and clips applied, transparent where the background is hidden.
-    func flatPNG() -> Data? { flatImage().flatMap { UIImage(cgImage: $0).pngData() } }
+    /// ImageIO is thread-safe, so no UIKit object is made off the main thread.
+    static func png(_ img: CGImage) -> Data? { encode(img, as: "public.png", quality: nil) }
+    static func encode(_ img: CGImage, as type: String, quality: Double?) -> Data? {
+        let out = NSMutableData()
+        guard let dst = CGImageDestinationCreateWithData(out, type as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dst, img, quality.map { [kCGImageDestinationLossyCompressionQuality: $0] as CFDictionary })
+        return CGImageDestinationFinalize(dst) ? out as Data : nil
+    }
 }
 
 enum Hex {
@@ -151,15 +185,57 @@ enum Hex {
         return String(Int(Date().timeIntervalSince1970 * 1000), radix: 36) + String((0..<4).map { _ in chars.randomElement()! })
     }
 
-    /// Saves a work and its index entry. The thumbnail and the times are the laptop's fields.
+    /// Every work-file write goes through this one queue, in order, so a quick save never lands under an older autosave.
+    nonisolated static let writes = DispatchQueue(label: "pl.paint.save", qos: .utility)
+    /// The newest save that has written its index entry: an older background save finishing later leaves the entry alone.
+    private static var saveSeq = 0, indexedSeq = 0
+    /// The background save copies at most this much (the layers' copies live until encoded); above it the save runs in place, as before.
+    static let snapshotCeiling = 768 << 20   // shortcut: a fixed ceiling, not measured per phone; lower it if a big canvas is killed for memory
+
+    /// Saves a work and its index entry now, waiting for any background save before it. The thumbnail and the times are the laptop's fields.
     static func save(_ doc: NativeDoc, id: String, name: String) throws {
-        try doc.fileData().write(to: workURL(id), options: .atomic)
+        let s = try doc.snapshot(), url = workURL(id)
+        saveSeq += 1; let seq = saveSeq
+        let thumb = try writes.sync { () throws -> String? in try s.fileData().write(to: url, options: .atomic); return s.thumbnailDataURL() }
+        try record(id: id, name: name, doc: doc, thumb: thumb, seq: seq)
+    }
+
+    /// The autosave: the copy is made here, the PNG encoding and the write happen on `writes`, then `done` runs on the main actor
+    /// (nil when it saved, else the sentence to show). Drawing never waits on the encoder.
+    static func saveInBackground(_ doc: NativeDoc, id: String, name: String, done: @escaping @MainActor @Sendable (String?) -> Void) {
+        let s: WorkSnapshot
+        do { s = try doc.snapshot() } catch { done((error as? WorkFileError)?.why ?? "The phone refused the file."); return }
+        if s.bytes > snapshotCeiling {
+            do { try save(doc, id: id, name: name); done(nil) } catch { done((error as? WorkFileError)?.why ?? "The phone refused the file.") }
+            return
+        }
+        let url = workURL(id), blank = doc.log.isEmpty, w = doc.w, h = doc.h
+        saveSeq += 1; let seq = saveSeq
+        writes.async {
+            let result: Result<String?, Error> = Result { try s.fileData().write(to: url, options: .atomic); return s.thumbnailDataURL() }
+            Task { @MainActor in
+                switch result {
+                case .success(let thumb):
+                    do { try record(id: id, name: name, w: w, h: h, blank: blank, thumb: thumb, seq: seq); done(nil) }
+                    catch { done("The phone refused the file.") }
+                case .failure(let e): done((e as? WorkFileError)?.why ?? "The phone refused the file.")
+                }
+            }
+        }
+    }
+
+    private static func record(id: String, name: String, doc: NativeDoc, thumb: String?, seq: Int) throws {
+        try record(id: id, name: name, w: doc.w, h: doc.h, blank: doc.log.isEmpty, thumb: thumb, seq: seq)
+    }
+    private static func record(id: String, name: String, w: Int, h: Int, blank: Bool, thumb: String?, seq: Int) throws {
+        guard seq > indexedSeq else { return }
+        indexedSeq = seq
         var ix = loadIndex()
         let now = Date().timeIntervalSince1970 * 1000
         var e = ix.list.first { ($0["id"] as? String) == id } ?? ["id": id]
-        e["name"] = name; e["w"] = doc.w; e["h"] = doc.h; e["updated"] = now; e["cu"] = now
-        if let t = doc.thumbnailDataURL() { e["thumb"] = t }
-        e["blank"] = doc.log.isEmpty
+        e["name"] = name; e["w"] = w; e["h"] = h; e["updated"] = now; e["cu"] = now
+        if let t = thumb { e["thumb"] = t }
+        e["blank"] = blank
         if let k = ix.list.firstIndex(where: { ($0["id"] as? String) == id }) { ix.list[k] = e } else { ix.list.insert(e, at: 0) }
         ix.current = id
         try saveIndex(ix)

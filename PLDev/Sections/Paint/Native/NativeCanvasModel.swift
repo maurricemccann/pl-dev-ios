@@ -274,7 +274,22 @@ struct GroupRow: Identifiable { let id: Int; let name: String; let visible: Bool
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self else { return }
             if self.live != nil { self.markChanged(); return }
-            self.saveNow()
+            self.saveInBackground()
+        }
+    }
+
+    /// The autosave (OI-367): copies the work here and encodes it off the main thread, so a stroke never stalls on the save.
+    /// It counts as saved only if nothing changed while it was written; a change since keeps the work dirty for the next save.
+    func saveInBackground() {
+        saveTask = nil; firstDirty = nil
+        guard dirty, live == nil, let d = doc, let id = workID else { return }
+        writeGuide(into: d)
+        let v = docVersion
+        NativeStore.saveInBackground(d, id: id, name: name) { [weak self] why in
+            guard let self else { return }
+            if let why { self.say("Not saved. \(why)"); return }
+            if self.docVersion == v, self.workID == id { self.dirty = false }
+            self.onChange?()
         }
     }
 
