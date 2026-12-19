@@ -171,7 +171,7 @@ import simd
             }
         }
         if !secretFound, f.actPressed, hypot(p.x - secretAt.x, p.z - secretAt.z) < 2.4 {
-            secretFound = true; out += [.mark("p11.secret"), .caption("his curve, by the water")]
+            secretFound = true; out += [.mark("p11.secret"), .caption("a curve he left by the river")]
             if let i = secretIdx {
                 Task { @MainActor in
                     guard let tex = await PLWEKit.curveTexture(tile: tile, line: PLWEKit.saturate(PLWEKit.rgb(0xFFF2B0), look.saturation), ground: PLWEKit.saturate(PLWEKit.rgb(0x6A4E14), look.saturation)), i < paints.count else { return }
