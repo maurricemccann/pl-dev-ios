@@ -339,7 +339,7 @@ import simd
         }
 
         if !secretFound, f.actPressed, simd_length(SIMD2(f.position.x - Self.secretAt.x, f.position.z - Self.secretAt.z)) < 2.4 {
-            secretFound = true; glowSecret(); out += [.mark("p1.secret"), .caption("his tile, kept back")]
+            secretFound = true; glowSecret(); out += [.mark("p1.secret"), .caption("one of his, kept for whoever looks")]
         }
 
         let well = SIMD3<Float>(0, 0, Tune.wellZ), near = simd_length(SIMD2(f.position.x, f.position.z - Tune.wellZ)) < Tune.wellRadius
