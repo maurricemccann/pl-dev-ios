@@ -66,14 +66,14 @@ struct SetupFlow: View {
     // MARK: steps
 
     private var welcome: some View {
-        card("sparkles", "PL DEV", "Your house in your pocket: Jarvis, the Second Mind, the Control Room and every tool, talking to your own PC and your own services.",
-             note: "Jarvis can be wrong. Check anything that matters before you act on it. Nothing leaves your services except what you send.") {
+        card("sparkles", "PL DEV", "Your house in your pocket: Psyclaupse, the Second Mind, the Control Room and every tool, talking to your own PC and your own services.",
+             note: "Psyclaupse can be wrong. Check anything that matters before you act on it. Nothing leaves your services except what you send.") {
             next("Continue") { step = .connect }
         }
     }
 
     private var nameStep: some View {
-        card("person.crop.circle", "What should Jarvis call you?", "Used in the greeting and nowhere else. It stays on this iPhone.") {
+        card("person.crop.circle", "What should Psyclaupse call you?", "Used in the greeting and nowhere else. It stays on this iPhone.") {
             TextField("Your name", text: $name).textContentType(.givenName).submitLabel(.next).focused($naming)
                 .padding(.horizontal, 16).frame(minHeight: 50).glassEffect(.regular, in: Capsule())
                 .onSubmit { step = .voice }
@@ -83,19 +83,19 @@ struct SetupFlow: View {
     }
 
     private var voiceStep: some View {
-        card("waveform", "Speak replies aloud?", "Jarvis reads its replies in the board's own voice, made on your PC. It never speaks in your voice; that one is kept for what speaks as you.") {
-            Toggle("Speak Jarvis's replies", isOn: $speak).frame(minHeight: 44).padding(.horizontal, 16).glassEffect(.regular, in: Capsule())
+        card("waveform", "Speak replies aloud?", "Psyclaupse reads its replies in the board's own voice, made on your PC. It never speaks in your voice; that one is kept for what speaks as you.") {
+            Toggle("Speak Psyclaupse's replies", isOn: $speak).frame(minHeight: 44).padding(.horizontal, 16).glassEffect(.regular, in: Capsule())
             next("Continue") { step = .permissions }
         }
     }
 
     private var permissionsStep: some View {
         card("hand.raised", "Two permissions", "Each one is asked only when you tap it, and either can wait. You can change them later in Settings.") {
-            permissionRow("mic", "Microphone", "Talk to Jarvis, capture by voice.", mic) {
+            permissionRow("mic", "Microphone", "Talk to Psyclaupse, capture by voice.", mic) {
                 let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } } == .authorized
                 mic = await AVAudioApplication.requestRecordPermission() && speech
             }
-            permissionRow("bell.badge", "Notifications", "When something waits for your yes, and Jarvis in the background.", notes) {
+            permissionRow("bell.badge", "Notifications", "When something waits for your yes, and Psyclaupse in the background.", notes) {
                 notes = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             }
             next("Continue") { step = .services }
@@ -134,7 +134,7 @@ struct SetupFlow: View {
     }
 
     private var startStep: some View {
-        card("checkmark.seal", name.isEmpty ? "You're set." : "You're set, \(name).", "Jarvis opens on Today: what changed, what waits for you, one older note back. Ask it anything from Ask.") {
+        card("checkmark.seal", name.isEmpty ? "You're set." : "You're set, \(name).", "Psyclaupse opens on what waits for you. With nothing waiting, it opens on Today: what changed and one older note back. Ask it anything from Ask.") {
             ForEach(["What is the state of things?", "What waits for me?", "What did the board make today?"], id: \.self) { p in
                 Button { UIPasteboard.general.string = p; finish() } label: { Text(p).frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Capsule())
@@ -184,7 +184,7 @@ struct SetupFlow: View {
     }
 
     private func label(_ o: String) -> String {
-        ["board": "Jarvis board (PC)", "call": "PL Call (PC)", "cron": "The house worker", "console": "Console", "os": "pl-os", "site": "psychedluxuries.com"][o] ?? o
+        ["board": "Psyclaupse board (PC)", "call": "PL Call (PC)", "cron": "The house worker", "console": "Console", "os": "pl-os", "site": "psychedluxuries.com"][o] ?? o
     }
 
     /// Reached = any HTTP answer, even an error page; not reached = no connection at all.
