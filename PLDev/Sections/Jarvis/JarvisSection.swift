@@ -6,7 +6,7 @@ import UserNotifications
 /// the inbox the board escalates, approvals (his tap), Ask (typed or held to talk), and his tasks. No key: the board is keyless
 /// on his own network by his ruling; the address arrives from the config, never from this public repo.
 @MainActor enum JarvisSection: PLSection {
-    static let manifest = SectionManifest(id: "jarvis", title: "Jarvis", symbol: "waveform.circle", needsKeys: [], needsOrigins: ["board"])
+    static let manifest = SectionManifest(id: "jarvis", title: "Psyclaupse", symbol: "waveform.circle", needsKeys: [], needsOrigins: ["board"])
     static func makeRoot(model: AppModel) -> AnyView { AnyView(JarvisHome(model: model)) }
     static func probes(model: AppModel) -> [ProbeModel.Item] { [] }
     static func settingsRows(model: AppModel) -> AnyView? { nil }
@@ -47,7 +47,7 @@ enum JarvisRoom: String, CaseIterable, Identifiable {
     struct Week: Decodable { struct Top: Decodable { let name: String }; let came_in: Int; let filed: Int; let stuck: Int?; let most_linked: Top? }
     struct Answer: Decodable { let ok: Bool?; let text: String?; let error: String? }
 
-    static let unreachable = "Jarvis is unreachable: the PC is asleep or Tailscale is off. Pull to try again."
+    static let unreachable = "Psyclaupse is unreachable: the PC is asleep or Tailscale is off. Pull to try again."
 
     static func raw(_ plan: RequestPlan, model: AppModel, timeout: TimeInterval = 20) async throws -> Data {
         guard let http = model.http else { throw PlainError(message: "The board is not in your config.") }
@@ -170,14 +170,14 @@ struct JarvisHome: View {
         }
         .task { while !Task.isCancelled { pc = await watch.check(model: model); try? await Task.sleep(for: .seconds(15)) } }
         .sensoryFeedback(PLHaptic.select, trigger: room)
-        .navigationTitle("Jarvis")
+        .navigationTitle("Psyclaupse")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Set up again", systemImage: "arrow.counterclockwise") { UserDefaults.standard.set(false, forKey: "pldev.setup.done") }
                 } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
-                .accessibilityLabel("Jarvis options")
+                .accessibilityLabel("Psyclaupse options")
             }
         }
     }

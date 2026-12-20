@@ -261,7 +261,7 @@ struct JarvisView: View {
         .font(Font.pl(size: 13, design: .monospaced))
         .foregroundStyle(ink)
         .background(Color(hex: 0x0d0b08).ignoresSafeArea())
-        .navigationTitle("Jarvis").navigationBarTitleDisplayMode(.inline).toolbarColorScheme(.dark, for: .navigationBar)
+        .navigationTitle("Psyclaupse").navigationBarTitleDisplayMode(.inline).toolbarColorScheme(.dark, for: .navigationBar)
         .task { await j.boot() }
         .sheet(isPresented: Binding(get: { j.report != nil }, set: { if !$0 { j.report = nil } })) { reportSheet }
         .confirmationDialog("Ask Sonnet?", isPresented: Binding(get: { j.pendingPaid != nil }, set: { if !$0 { j.pendingPaid = nil } }), titleVisibility: .visible) {
@@ -295,7 +295,7 @@ struct JarvisView: View {
         .contentShape(Rectangle())
         .onTapGesture { if j.voiceOn { j.stopVoice() } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Jarvis is " + state + (j.voiceOn ? ". Tap to stop." : ""))
+        .accessibilityLabel("Psyclaupse is " + state + (j.voiceOn ? ". Tap to stop." : ""))
     }
 
     // MARK: chrome
@@ -315,7 +315,7 @@ struct JarvisView: View {
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
             .onTapGesture { if j.voiceOn { j.stopVoice() } }
-            .accessibilityLabel(j.voiceOn ? "Jarvis is speaking. Tap to stop." : "Jarvis")
+            .accessibilityLabel(j.voiceOn ? "Psyclaupse is speaking. Tap to stop." : "Psyclaupse")
             .popoverTip(j.voiceOn ? JarvisStarTip() as (any Tip) : nil)
             .accessibilityAddTraits(j.voiceOn ? .isButton : [])
             Spacer()
@@ -331,7 +331,7 @@ struct JarvisView: View {
     private var asleep: some View {
         VStack(spacing: 10) {
             Spacer()
-            Text("Jarvis is at your desk.").font(Font.pl(size: 15, design: .monospaced))
+            Text("Psyclaupse is at your desk.").font(Font.pl(size: 15, design: .monospaced))
             Text("Your machine is off, or this phone is not on Tailscale. Turn Tailscale on, then pull to try again.")
                 .font(Font.pl(size: 12, design: .monospaced)).foregroundStyle(dim).multilineTextAlignment(.center).padding(.horizontal, 30)
             Button("Try again") { Task { await j.boot() } }.font(Font.pl(size: 12, design: .monospaced)).foregroundStyle(accent).frame(minHeight: 44)
@@ -342,7 +342,7 @@ struct JarvisView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) { Text("\u{273B}").foregroundStyle(accent); Text("Jarvis \u{2014} local fleet terminal") }
+            HStack(spacing: 8) { Text("\u{273B}").foregroundStyle(accent); Text("Psyclaupse \u{2014} your house, on call") }
             Text(j.tagline).font(Font.pl(size: 12, design: .monospaced)).foregroundStyle(dim)
             // what is ready, in words and a dot (never colour alone): the desk, the voice, the mic (NuOrb/video 2 pills, his pick 12-03)
             HStack(spacing: 6) {
@@ -583,6 +583,6 @@ private struct JarvisFlowRows: Layout {
 /// Only for what cannot be seen (the house rule in CaptureTips): the speaking star is also a stop button.
 struct JarvisStarTip: Tip {
     var title: Text { Text("Tap the star to stop") }
-    var message: Text? { Text("While Jarvis speaks, the star glows with the voice. Tap it, or the voice pill, to stop talking.") }
+    var message: Text? { Text("While Psyclaupse speaks, the star glows with the voice. Tap it, or the voice pill, to stop talking.") }
     var image: Image? { Image(systemName: "star.fill") }
 }
