@@ -153,8 +153,9 @@ enum Desk {
         return fromConfig.isEmpty ? r1Typed : fromConfig
     }
 
-    /// The PL Desktop app with no display connected: a 1280 x 720 desktop scaled to fill the turned phone, in its own
-    /// window. It ignores fingers the way the real display does, so the small trackpad (a second window) is the only way in.
+    /// The PL Desktop app with no display connected: a desktop the size of the turned phone, drawn at phone size (no scaling, so
+    /// text keeps its point size), in its own window. It ignores fingers the way the real display does, so the small trackpad
+    /// (a second window) is the only way in.
     func setPreview(_ on: Bool) {
         if !on {
             guard previewing else { return }
@@ -168,9 +169,8 @@ enum Desk {
         }
         guard !connected else { return }
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.session.role == .windowApplication }) else { return }
-        let canvas = CGSize(width: 1280, height: 720)
         let screen = scene.coordinateSpace.bounds.size
-        let scale = min(screen.width / canvas.width, screen.height / canvas.height)
+        let canvas = screen
         let w = DesktopWindow(windowScene: scene)
         w.passFingers = true
         w.frame = CGRect(origin: .zero, size: canvas)
@@ -178,8 +178,6 @@ enum Desk {
         desk.safeAreaRegions = []
         w.rootViewController = desk
         w.windowLevel = .normal + 1
-        w.transform = CGAffineTransform(scaleX: scale, y: scale)
-        w.center = CGPoint(x: screen.width / 2, y: screen.height / 2)
         w.isHidden = false
         let tip = UIWindow(windowScene: scene)   // the pointer, above anything an app presents and below the pad
         tip.isUserInteractionEnabled = false
@@ -205,7 +203,7 @@ enum Desk {
         size = canvas; cursor = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
         previewing = true; connected = true; padShown = true
         placePad()
-        note("preview on, 1280 x 720")
+        note("preview on, \(Int(canvas.width)) x \(Int(canvas.height))")
         watchDevices()
         Task { await runDemo() }
     }
