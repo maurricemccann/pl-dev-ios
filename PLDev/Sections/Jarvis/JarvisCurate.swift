@@ -71,7 +71,7 @@ struct JarvisCurate: View {
         let page = try JSONDecoder().decode(Jarvis.CuratePage.self, from: try await Jarvis.raw(RequestPlan(origin: "board", path: "api/curate", query: ["offset": "0"]), model: model))
         if page.ok == false { throw PlainError(message: "The board could not list the pieces: \(page.error ?? "no reason given").") }
         guard let first = page.items?.first else { return [] }
-        let pic = try? await Jarvis.raw(RequestPlan(origin: "board", path: "api/curate/pic", query: ["id": first.id]), model: model)
+        let pic = try? await Jarvis.raw(RequestPlan(origin: "board", path: "api/curate/pic", query: ["id": first.id]), model: model, store: false)
         return [Shown(piece: first, image: pic.flatMap(picture))]
     }
 
@@ -80,7 +80,7 @@ struct JarvisCurate: View {
         guard b.count >= 8 else { return nil }
         let u = { (i: Int) -> Int in Int(b[i]) | Int(b[i + 1]) << 8 | Int(b[i + 2]) << 16 | Int(b[i + 3]) << 24 }
         let w = u(0), h = u(4)
-        guard w > 0, h > 0, b.count == 8 + w * h * 4 else { return nil }
+        guard w > 0, h > 0, w <= 4096, h <= 4096, b.count == 8 + w * h * 4 else { return nil }   // the bound keeps w * h * 4 from overflowing on a bad header
         guard let provider = CGDataProvider(data: Data(b.dropFirst(8)) as CFData), let cs = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
         guard let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: cs, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }

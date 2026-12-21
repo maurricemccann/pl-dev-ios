@@ -49,11 +49,12 @@ enum JarvisRoom: String, CaseIterable, Identifiable {
 
     static let unreachable = "Psyclaupse is unreachable: the PC is asleep or Tailscale is off. Pull to try again."
 
-    static func raw(_ plan: RequestPlan, model: AppModel, timeout: TimeInterval = 20) async throws -> Data {
+    static func raw(_ plan: RequestPlan, model: AppModel, timeout: TimeInterval = 20, store: Bool = true) async throws -> Data {
         guard let http = model.http else { throw PlainError(message: "The board is not in your config.") }
-        do { return try await http.send(plan, timeout: timeout, cache: plan.method == "GET") }
+        do { return try await http.send(plan, timeout: timeout, cache: plan.method == "GET" && store) }
         catch let e as URLError {
             switch e.code {
+            case .cancelled: throw CancellationError()   // a view that left mid-read: not "unreachable"
             case .timedOut: throw PlainError(message: "The board took too long to answer. It may be busy: pull to try again.")
             case .notConnectedToInternet, .dataNotAllowed: throw PlainError(message: "This phone has no connection.")
             default: throw PlainError(message: unreachable)
