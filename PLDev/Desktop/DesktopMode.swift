@@ -2017,7 +2017,10 @@ struct DesktopPad: View {
         if compact {
             if state.padShown { pad } else { chip }
         } else if state.connected && !state.previewing && !state.appOpen {
-            if state.padShown { pad.padding(.bottom, 8) } else { chip.padding(.bottom, 12) }
+            if state.padShown {   // a display is connected: the whole phone becomes the trackpad and keyboard, in any screen (his words 12-21)
+                ZStack { Backdrop().ignoresSafeArea(); DesktopFullPad(onHide: { state.padShown = false }) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else { chip.padding(.bottom, 12) }
         }
     }
 
@@ -2055,13 +2058,6 @@ struct DesktopPad: View {
             HStack(spacing: 6) {
                 DeskTrack().frame(width: 180, height: 90)
                 DeskScrollStrip().frame(width: 38, height: 90)
-            }
-            if !compact {
-                Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
-                    .font(.caption.monospacedDigit())
-                ForEach(Array(state.log.prefix(3).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                }
             }
         }
         .padding(10)
@@ -2135,6 +2131,7 @@ struct DesktopAppView: View {
 
 /// The phone while a display shows the desktop: the typing row, one large trackpad, a scroll strip and the readout.
 struct DesktopFullPad: View {
+    var onHide: (() -> Void)?   // set when the pad covers a PL DEV screen: a way back to the phone
     private var state: DesktopState { DesktopState.shared }
     @State private var picking = false
 
@@ -2150,7 +2147,11 @@ struct DesktopFullPad: View {
                     } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: 44) }
                     Button { picking = true } label: { Label("Bring in a file", systemImage: "externaldrive").frame(minHeight: 44) }
                     Spacer()
-                    Text("On your display").font(.footnote).foregroundStyle(.secondary).allowsHitTesting(false)
+                    if let onHide {
+                        Button { onHide() } label: { Label("Use the phone", systemImage: "iphone").frame(minHeight: 44) }
+                    } else {
+                        Text("On your display").font(.footnote).foregroundStyle(.secondary).allowsHitTesting(false)
+                    }
                 }
                 DesktopTypeRow()
                 Button { state.perform("flip") } label: {
