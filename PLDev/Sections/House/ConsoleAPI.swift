@@ -171,6 +171,9 @@ struct Loaded<T, Content: View>: View {
 
     private func reload() async {
         do { value = try await load(); failure = nil; loadedAt = Date() }
-        catch { failure = plainSentence(error) }
+        catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return }   // a view that left mid-read is not a failure
+            failure = plainSentence(error)
+        }
     }
 }
