@@ -18,7 +18,9 @@ enum PLOS {
     static let warn = Color(hex: 0xb07d2a)
     static let danger = Color(hex: 0xc0392b)
     static let philosophy = Color(hex: 0x9b72cf)
-    static let reactor = Color(hex: 0x3ec8ff)   // Jarvis's arc reactor (his pick 12-03); the PC board's --reactor is the same
+    // Psyclaupse's gold (12-20, the Ultron pass: the PC app is gold, "light and dark modes also"); was the blue 0x3ec8ff of 12-03.
+    // Darker in light mode so text in it stays readable on white.
+    static let reactor = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0xd9 / 255, green: 0xa0 / 255, blue: 0x2e / 255, alpha: 1) : UIColor(red: 0x8a / 255, green: 0x62 / 255, blue: 0x10 / 255, alpha: 1) })
     static var radius: CGFloat { 18 * PLStyle.radius }
     /// pl-os ModerationPanel PLATFORM_COLORS: every draft wears its platform's colour.
     static func platform(_ p: String?) -> Color {
