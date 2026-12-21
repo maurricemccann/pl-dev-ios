@@ -367,6 +367,10 @@ struct JarvisApprovals: View {
                         Text(a.description).font(Font.pl(.headline))
                         if let t = a.text, !t.isEmpty { Text(t).font(Font.pl(.caption)).foregroundStyle(.secondary).lineLimit(4) }
                         if let c = a.created_at { Ago(text: c).font(Font.pl(.caption2)).foregroundStyle(.secondary) }
+                        HStack {   // visible 44 pt targets: a swipe is not the only way to answer (his phone, 12-21)
+                            SwiftUI.Button { asking = (a, "accept") } label: { Label(a.accept_label ?? "Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent).tint(PLOS.ok)
+                            SwiftUI.Button { asking = (a, "reject") } label: { Label(a.reject_label ?? "Reject", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.bordered)
+                        }
                     }
                     .swipeActions(edge: .trailing) { Button(a.accept_label ?? "Approve") { asking = (a, "accept") }.tint(PLOS.ok) }
                     .swipeActions(edge: .leading) { Button(a.reject_label ?? "Reject") { asking = (a, "reject") }.tint(PLOS.danger) }
@@ -445,28 +449,42 @@ struct JarvisTasks: View {
     let model: AppModel
     @State private var result: String?
     @State private var tick = 0
+    @State private var closing: [String: Task<Void, Never>] = [:]   // a Done waits 5 seconds so Undo can take it back; the board hears of it only after that
     var body: some View {
         Loaded(load: { try await Jarvis.get("api/tasks", Jarvis.Tasks.self, model: model).tasks }) { tasks, reload in
             List {
                 if tasks.isEmpty { ContentUnavailableView("Nothing owed", systemImage: "checklist", description: Text("Tasks for your hands land here from Notion.")) }
                 ResultLine(text: result)
                 ForEach(tasks) { t in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack { Text(t.title).font(Font.pl(.headline)); Spacer(); if let p = t.project { PLChip(word: p) } }
-                        if let n = t.notes, !n.isEmpty { Text(n).font(Font.pl(.caption)).foregroundStyle(.secondary).lineLimit(3) }
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button("Done") {
-                            Task {
-                                do { _ = try await Jarvis.post("api/tasks/complete", ["task_id": t.id], Jarvis.Answer.self, model: model); result = "Done."; tick += 1 }
-                                catch { result = "Not saved. \(plainSentence(error))" }
-                                await reload()
-                            }
-                        }.tint(PLOS.ok)
+                    if closing[t.id] != nil {
+                        HStack {
+                            Text("Marked done: \(t.title)").font(Font.pl(.footnote)).foregroundStyle(.secondary)
+                            Spacer()
+                            SwiftUI.Button("Undo") { closing.removeValue(forKey: t.id)?.cancel() }.frame(minHeight: 44)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack { Text(t.title).font(Font.pl(.headline)); Spacer(); if let p = t.project { PLChip(word: p) } }
+                            if let n = t.notes, !n.isEmpty { Text(n).font(Font.pl(.caption)).foregroundStyle(.secondary).lineLimit(3) }
+                            SwiftUI.Button { finish(t, reload: reload) } label: { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }
+                                .buttonStyle(.borderedProminent).tint(PLOS.ok)
+                        }
+                        .swipeActions(edge: .trailing) { Button("Done") { finish(t, reload: reload) }.tint(PLOS.ok) }
                     }
                 }
             }
             .sensoryFeedback(PLHaptic.success, trigger: tick)
+        }
+    }
+
+    private func finish(_ t: Jarvis.Owed, reload: @escaping () async -> Void) {
+        closing[t.id] = Task {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            do { _ = try await Jarvis.post("api/tasks/complete", ["task_id": t.id], Jarvis.Answer.self, model: model); result = "Done."; tick += 1 }
+            catch { result = "Not saved. \(plainSentence(error))" }
+            closing[t.id] = nil
+            await reload()
         }
     }
 }
