@@ -154,21 +154,21 @@ struct DeskBrowser: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                Button { web.view.goBack() } label: { Image(systemName: "chevron.left").frame(width: 40, height: 36) }
+                Button { web.view.goBack() } label: { Image(systemName: "chevron.left").frame(width: PLMetric.touch, height: PLMetric.touch) }
                     .accessibilityLabel("Back")
-                Button { web.view.goForward() } label: { Image(systemName: "chevron.right").frame(width: 40, height: 36) }
+                Button { web.view.goForward() } label: { Image(systemName: "chevron.right").frame(width: PLMetric.touch, height: PLMetric.touch) }
                     .accessibilityLabel("Forward")
-                Button { web.view.reload() } label: { Image(systemName: "arrow.clockwise").frame(width: 40, height: 36) }
+                Button { web.view.reload() } label: { Image(systemName: "arrow.clockwise").frame(width: PLMetric.touch, height: PLMetric.touch) }
                     .accessibilityLabel("Load the page again")
                 Text(web.address.isEmpty ? "Type an address or a search on your phone, then Go" : web.address)
                     .font(.system(size: 13)).lineLimit(1).foregroundStyle(.secondary)
                     .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                     .background(.quaternary, in: Capsule())
                 if web.loading { ProgressView().controlSize(.small).padding(.horizontal, 6) }
-                Button { DesktopState.shared.newBrowser() } label: { Image(systemName: "plus").frame(width: 40, height: 36) }
+                Button { DesktopState.shared.newBrowser() } label: { Image(systemName: "plus").frame(width: PLMetric.touch, height: PLMetric.touch) }
                     .accessibilityLabel("New Browser window")
             }
-            .padding(.horizontal, 8).frame(height: 40)
+            .padding(.horizontal, 8).frame(height: PLMetric.touch)
             if let problem = web.problem {
                 Text(problem).font(.system(size: 13)).padding(8).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -301,10 +301,10 @@ struct DeskFiles: View {
                         }
                         if url.standardizedFileURL.path != Self.bin.standardizedFileURL.path {
                             if !inBin {
-                                Button { name = url.lastPathComponent; renaming = url } label: { Image(systemName: "pencil").frame(width: 36, height: 36) }
+                                Button { name = url.lastPathComponent; renaming = url } label: { Image(systemName: "pencil").frame(width: PLMetric.touch, height: PLMetric.touch) }
                                     .buttonStyle(.borderless).accessibilityLabel("Rename \(url.lastPathComponent)")
                             }
-                            Button { if inBin { confirm = url } else { remove(url, forGood: false) } } label: { Image(systemName: "trash").frame(width: 36, height: 36) }
+                            Button { if inBin { confirm = url } else { remove(url, forGood: false) } } label: { Image(systemName: "trash").frame(width: PLMetric.touch, height: PLMetric.touch) }
                                 .buttonStyle(.borderless).accessibilityLabel((inBin ? "Delete for good " : "Delete ") + url.lastPathComponent)
                         }
                     }

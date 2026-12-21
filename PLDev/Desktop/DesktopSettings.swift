@@ -205,7 +205,7 @@ struct DeskSettings: View {
                 Spacer()
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? PLTone.accent : Color.secondary)
             }
-            .frame(minHeight: 36)
+            .frame(minHeight: PLMetric.touch)
         }
         .accessibilityValue(on ? "On" : "Off")
     }
@@ -239,7 +239,7 @@ struct DeskSettings: View {
             } header: { Text("Display: desktop or mirror") } footer: { Text("Takes effect the next time you plug the display in. To come back: open PL Desktop on the phone, then Settings, and untick this.") }
             Section("Background") {
                 check("House background", state.prefs.wallpaper == nil) { state.setWallpaper(nil) }
-                Button("Pick a picture in Files") { state.show("files") }.frame(minHeight: 36)
+                Button("Pick a picture in Files") { state.show("files") }.frame(minHeight: PLMetric.touch)
                 if let name = state.prefs.wallpaper { Text("Showing \(name)").font(.footnote).foregroundStyle(.secondary) }
             }
             Section {
@@ -267,10 +267,10 @@ struct DeskSettings: View {
                         r1Saved = true; r1Password = ""
                     } catch { r1Saved = false; state.note("R1 password not saved: \(error.localizedDescription)") }
                 }
-                .frame(minHeight: 36)
+                .frame(minHeight: PLMetric.touch)
                 Text(DeskR1.password.isEmpty ? "No password kept. The Linux window will ask for it each time." : "A password is kept. The Linux window signs in by itself. Save an empty box to forget it.")
                     .font(.footnote).foregroundStyle(.secondary)
-                Button("Open the R1 Linux desktop") { state.show("r1") }.frame(minHeight: 36)
+                Button("Open the R1 Linux desktop") { state.show("r1") }.frame(minHeight: PLMetric.touch)
             } header: { Text("R1 Linux") }
             Section {
                 ForEach(state.apps) { item in
