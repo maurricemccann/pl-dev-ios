@@ -39,6 +39,7 @@ struct RootView: View {
         }
         .background { WindowGround().frame(width: 1, height: 1) }   // the window itself wears the house ground from the first frame
         .overlay(alignment: .top) { OfflineLine() }   // every app: says when it is showing saved copies
+        .overlay(alignment: .bottom) { if hasConfig && unlocked && setupDone { DesktopPad() } }   // the trackpad never covers the lock screen, Face ID retry or setup (S368)
         .appleActivity(model: model)   // Handoff and Siri suggestions: the screen he is on
         .animation(PLMotion.standard(reduce: reduce), value: unlocked)
         .animation(PLMotion.standard(reduce: reduce), value: hasConfig)
