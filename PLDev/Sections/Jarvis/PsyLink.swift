@@ -155,7 +155,7 @@ import SwiftUI
                 voice = min(1, max(0, (Double(p.averagePower(forChannel: 0)) + 40) / 35))
                 try? await Task.sleep(for: .milliseconds(60))
             }
-        } catch { if !Task.isCancelled { note = "The reply could not be read aloud. It is written in Ask." } }
+        } catch { if !Task.isCancelled { note = "The reply could not be read aloud. It is written in Call." } }
     }
 
     func hush() {

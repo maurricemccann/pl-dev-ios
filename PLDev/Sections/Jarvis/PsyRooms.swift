@@ -130,7 +130,7 @@ struct PsyActivity: View {
                 if asks.isEmpty { Text("Nothing in the last 80 lines.").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                 ForEach(Array(asks)) { e in
                     SwiftUI.Button { link.draft = e.text; again() } label: { Text(e.text).font(Font.pl(.subheadline)).lineLimit(3).frame(maxWidth: .infinity, minHeight: PLMetric.touch, alignment: .leading).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityHint("Puts it back in the Ask box")
+                        .buttonStyle(.plain).accessibilityHint("Puts it back in the Call box")
                 }
             }
         }

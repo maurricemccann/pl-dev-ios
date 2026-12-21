@@ -161,7 +161,7 @@ struct JarvisFeed: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Opens Ask")
+                    .accessibilityHint("Opens Call")
                 }
             } else if failed {
                 Text("Read from the PC; it shows when the PC answers.").font(Font.pl(.caption)).foregroundStyle(.secondary)

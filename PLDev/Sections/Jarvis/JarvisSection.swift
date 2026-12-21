@@ -27,7 +27,7 @@ enum JarvisRoom: String, CaseIterable, Identifiable {
     // every room the PC's Jarvis window has (his ask 12-03: "the pl dev Jarvis app should have all the same controls and buttons as the pc version")
     case today, approvals, ask, board, buttons, notes, activity, standing, inbox, tasks
     var id: String { rawValue }
-    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var title: String { self == .ask ? "Call" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }   // the call room: one name on PC and phone (was "Ask")
 }
 
 /// The board's calls. A failure to connect is said as what it most likely is: the PC asleep or Tailscale off.
