@@ -395,6 +395,7 @@ struct ControlWaiting: View {
     @State private var cards: [Control.Waiting] = []
     @State private var note: String?
     @State private var busy = false
+    @State private var asking: Control.Waiting?   // the approve confirm: cost and scope first, never a one-tap spend
     var body: some View {
         HUDSection("Control Room") {
             if cards.isEmpty { Text(note ?? "No job waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) }
@@ -402,20 +403,30 @@ struct ControlWaiting: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(c.words).font(Font.pl(.headline))
                     HStack {
-                        SwiftUI.Button { tap(c, true) } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent)
+                        SwiftUI.Button { asking = c } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent)
                         SwiftUI.Button { tap(c, false) } label: { Label("Cancel", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.bordered)
                     }.disabled(busy)
                 }.padding(.vertical, 4)
             }
             if !cards.isEmpty, let note { Text(note).font(Font.pl(.caption)).foregroundStyle(.secondary) }
         }
+        .confirmationDialog(asking.map { "Approve: \($0.words)?" } ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
+            if let c = asking { SwiftUI.Button("Approve") { tap(c, true) } }
+            SwiftUI.Button("Cancel", role: .cancel) {}
+        } message: { if let c = asking { Text(c.scope) } }
         .task { while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(15)) } }
         .sensoryFeedback(.success, trigger: note)
     }
     private func load() async {
-        do { cards = try await Control.get("api/pldev/runs", Control.Runs.self, model: model).runs.filter { $0.state == "needs_you" }
-                .map { Control.Waiting(id: $0.id, kind: "run", words: $0.label + ": " + ($0.proof ?? "waits for you")) }
-             if cards.isEmpty { note = nil } }
+        do {
+            let runs = try await Control.get("api/pldev/runs", Control.Runs.self, model: model).runs.filter { $0.state == "needs_you" }
+            let buttons = (try? await Control.get("api/pldev/runs/buttons", Control.Buttons.self, model: model).buttons) ?? []
+            cards = runs.map { r in
+                let scope = buttons.first { $0.id == r.button }.map { Control.scope($0, question: r.input) } ?? "Cost and reach not read: the console did not list this button. Cancel unless you know what it does."
+                return Control.Waiting(id: r.id, kind: "run", words: r.label + ": " + (r.proof ?? "waits for you"), scope: scope)
+            }
+            if cards.isEmpty { note = nil }
+        }
         catch { note = "The Control Room could not be read: the console did not answer." }
     }
     private func tap(_ c: Control.Waiting, _ allow: Bool) {

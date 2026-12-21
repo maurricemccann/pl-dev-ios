@@ -312,7 +312,7 @@ struct ClaudeAsks: View {
 }
 
 extension Control {
-    struct Waiting { let id: String; let kind: String; let words: String }   // kind: "run" or "ask"
+    struct Waiting { let id: String; let kind: String; let words: String; var scope = "" }   // kind: "run" or "ask"; scope: the cost and reach a run's approve shows first
 
     /// Everything that waits for his tap, Control Room cards first, in words.
     static func waiting(model: AppModel) async -> [Waiting] {
