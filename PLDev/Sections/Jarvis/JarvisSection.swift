@@ -91,7 +91,16 @@ struct JarvisHome: View {
     var body: some View {
         Group {
             switch room {
-            case .today: VStack(spacing: 0) { JarvisJobsLine(model: model) { withAnimation(.snappy) { room = .board } }; MindToday(model: model) }
+            case .today: VStack(spacing: 0) {
+                JarvisJobsLine(model: model) { withAnimation(.snappy) { room = .board } }
+                // the Ultron pass (his ask 12-20): the PC's rings and modes, what was said last, the Town, then what changed
+                MindToday(model: model, top: AnyView(VStack(spacing: 12) {
+                    JarvisSystem(model: model, pcUp: pcUp) { r in withAnimation(.snappy) { room = r } }
+                    JarvisMeters(model: model, pcUp: pcUp)
+                    JarvisFeed(model: model) { r in withAnimation(.snappy) { room = r } }
+                    JarvisTownStrip(model: model)
+                }))
+            }
             case .board: ControlBoard(model: model)
             case .buttons: ControlButtons(model: model, tab: $mindTab)
             case .notes: JarvisNotes(model: model)
@@ -143,14 +152,8 @@ struct JarvisHome: View {
                 }
                 // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
                 if room == .today {
-                    HStack(spacing: 12) {   // Jarvis's face on Today (his pick 12-03), still at rest; it moves in Ask
-                        ArcReactor(level: pcUp == false ? 0 : 0.2, phase: 0, size: 44)
-                        CircuitTrace()
-                    }.padding(.horizontal)
-                    // the PC answering is read from the meters; a dead PC is said as that, never as "nothing waits" (his pick 12-03)
-                    Text(greeting + status)
-                        .font(Font.pl(.caption, design: .monospaced)).foregroundStyle(pc == .down ? PLTone.bad : .secondary).padding(.horizontal)
-                    JarvisMeters(model: model, pcUp: pcUp).padding(.horizontal).padding(.bottom, 4)
+                    // his name in his hand over the breathing orb (Ultron pass 12-20); a dead PC is said as that, never as "nothing waits"
+                    JarvisCrown(line: greeting + status, down: pc == .down, pcUp: pcUp).padding(.horizontal).padding(.bottom, 4)
                 }
             }.padding(.top, 6)
         }

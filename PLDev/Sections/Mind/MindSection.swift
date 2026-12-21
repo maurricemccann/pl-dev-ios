@@ -122,6 +122,7 @@ struct MindRow: View {
 
 struct MindToday: View {
     let model: AppModel
+    var top: AnyView? = nil   // Psyclaupse's Today puts its panels here so they scroll with the list (12-20)
     /// The last look before this launch, read once, so a pull to refresh does not empty the list.
     static let since: String? = {
         let key = "pldev.mind.lastLook", prev = UserDefaults.standard.string(forKey: key)
@@ -144,6 +145,7 @@ struct MindToday: View {
         }) { pair, _ in
             let (t, src) = pair
             List {
+                if let top { Section { top.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12)) } }
                 Section { MindSourceLine(source: src) }
                 MindBringBack(model: model)
                 if t.commits.isEmpty {
