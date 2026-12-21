@@ -477,6 +477,7 @@ struct JarvisTasks: View {
                 }
             }
             .sensoryFeedback(PLHaptic.success, trigger: tick)
+            .onDisappear { closing.values.forEach { $0.cancel() } }   // leaving the room during the hold sends nothing: the row stays open to tap again
         }
     }
 
