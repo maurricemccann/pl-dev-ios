@@ -67,12 +67,12 @@ struct JarvisNotes: View {
         List {
             if let failure { Text(failure).foregroundStyle(.secondary) }
             else if searched && !busy && hits.isEmpty { ContentUnavailableView.search(text: q) }
-            else if !searched { Text("Search the whole vault. Every result shows the note it came from.").font(.footnote).foregroundStyle(.secondary) }
+            else if !searched { Text("Search the whole vault. Every result shows the note it came from.").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
             ForEach(hits) { h in
                 NavigationLink { JarvisNote(model: model, path: h.path) } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(h.title ?? (h.path as NSString).lastPathComponent).font(.headline).lineLimit(2)
-                        if let s = h.snippet, !s.isEmpty { Text(Self.marked(s)).font(.subheadline).foregroundStyle(.secondary).lineLimit(4) }
+                        Text(h.title ?? (h.path as NSString).lastPathComponent).font(Font.pl(.headline)).lineLimit(2)
+                        if let s = h.snippet, !s.isEmpty { Text(Self.marked(s)).font(Font.pl(.subheadline)).foregroundStyle(.secondary).lineLimit(4) }
                         Text(h.path).font(.caption2.monospaced()).foregroundStyle(.tertiary).lineLimit(2)
                     }
                 }
@@ -119,8 +119,8 @@ struct JarvisNote: View {
                     Text(path).font(.caption.monospaced()).foregroundStyle(.secondary)
                     if n.ok == false { Text(n.error ?? "That note could not be read.") }
                     else {
-                        Text(n.text ?? "").font(.body).textSelection(.enabled)
-                        if n.truncated == true { Text("Cut short: the first part of \(n.chars ?? 0) characters. The whole note is in the vault on the PC.").font(.caption).foregroundStyle(.secondary) }
+                        Text(n.text ?? "").font(Font.pl(.body)).textSelection(.enabled)
+                        if n.truncated == true { Text("Cut short: the first part of \(n.chars ?? 0) characters. The whole note is in the vault on the PC.").font(Font.pl(.caption)).foregroundStyle(.secondary) }
                     }
                 }
                 .padding().frame(maxWidth: .infinity, alignment: .leading)
@@ -144,7 +144,7 @@ struct JarvisGive: View {
             TextField("A thought, a link, anything to keep", text: $text, axis: .vertical).lineLimit(1...6)
             SwiftUI.Button { Task { await give() } } label: { Text(busy ? "Giving" : "Give").frame(maxWidth: .infinity, minHeight: 44) }
                 .buttonStyle(.borderedProminent).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if let result { Text(result).font(.footnote).foregroundStyle(ok ? .primary : PLTone.bad) }
+            if let result { Text(result).font(Font.pl(.footnote)).foregroundStyle(ok ? .primary : PLTone.bad) }
         }
         .sensoryFeedback(.success, trigger: ok ? result : nil)
     }
@@ -170,7 +170,7 @@ struct JarvisJobsLine: View {
         Group {
             if let line {
                 SwiftUI.Button(action: open) {
-                    HStack { Image(systemName: "gearshape.2"); Text(line).font(.footnote); Spacer(); Image(systemName: "chevron.right").font(.caption2) }
+                    HStack { Image(systemName: "gearshape.2"); Text(line).font(Font.pl(.footnote)); Spacer(); Image(systemName: "chevron.right").font(Font.pl(.caption2)) }
                         .frame(minHeight: 44).padding(.horizontal, 16).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityHint("Opens the Board")
@@ -197,7 +197,7 @@ struct JarvisQueueRows: View {
     var body: some View {
         Group {
             if unread { HUDSection("Waiting on you") { Text("The board did not answer, so held outputs and keep-or-cut asks may be missing.").font(Font.pl(.caption)).foregroundStyle(.secondary) } }
-            else if !rows.isEmpty { HUDSection("Waiting on you") { ForEach(rows, id: \.self) { Text($0).font(.footnote) } } }
+            else if !rows.isEmpty { HUDSection("Waiting on you") { ForEach(rows, id: \.self) { Text($0).font(Font.pl(.footnote)) } } }
         }
         .task {
             if let read = await Jarvis.queueRows(model: model) { rows = read; unread = false } else { unread = true }

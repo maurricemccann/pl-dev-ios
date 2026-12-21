@@ -17,7 +17,7 @@ struct PsyNow: View {
                         HUDLabel("NOW")
                         Spacer()
                         Text(mood.word).font(Font.pl(.caption, design: .monospaced)).foregroundStyle(mood == .ask || mood == .error ? PLOS.warn : .secondary)
-                        Image(systemName: mood == .ask ? "chevron.right" : "arrow.up.left.and.arrow.down.right").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: mood == .ask ? "chevron.right" : "arrow.up.left.and.arrow.down.right").font(Font.pl(.caption2)).foregroundStyle(.secondary)
                     }
                     Text(link.now(mood)).font(Font.pl(.footnote)).lineLimit(3).multilineTextAlignment(.leading)
                 }
@@ -104,9 +104,9 @@ struct PsyActivity: View {
     var body: some View {
         List {
             HUDSection("Reminders") {
-                if let failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
+                if let failure { Text(failure).font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                 else if let r {
-                    if r.reminders.isEmpty { Text("None set. Say \"Psyclaupse, remind me in ten minutes\" at the PC.").font(.footnote).foregroundStyle(.secondary) }
+                    if r.reminders.isEmpty { Text("None set. Say \"Psyclaupse, remind me in ten minutes\" at the PC.").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                     ForEach(Array(r.reminders.enumerated()), id: \.offset) { _, x in
                         LabeledContent(x.text, value: Date(timeIntervalSince1970: x.at).formatted(.dateTime.weekday(.abbreviated).hour().minute()))
                     }
@@ -114,7 +114,7 @@ struct PsyActivity: View {
             }
             HUDSection("Done by voice") {
                 if let r {
-                    if r.activity.isEmpty { Text("Nothing yet.").font(.footnote).foregroundStyle(.secondary) }
+                    if r.activity.isEmpty { Text("Nothing yet.").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                     ForEach(Array(r.activity.enumerated()), id: \.offset) { _, x in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(x.text).font(Font.pl(.subheadline))
@@ -127,7 +127,7 @@ struct PsyActivity: View {
             }
             HUDSection("What you asked on the call") {
                 let asks = link.events.filter { $0.isMessage && $0.role != "assistant" }.reversed()
-                if asks.isEmpty { Text("Nothing in the last 80 lines.").font(.footnote).foregroundStyle(.secondary) }
+                if asks.isEmpty { Text("Nothing in the last 80 lines.").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                 ForEach(Array(asks)) { e in
                     SwiftUI.Button { link.draft = e.text; again() } label: { Text(e.text).font(Font.pl(.subheadline)).lineLimit(3).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityHint("Puts it back in the Ask box")
@@ -167,7 +167,7 @@ struct JarvisAskRoom: View {
             VStack(spacing: 0) {
                 if link.line == .closed {
                     VStack(spacing: 8) {
-                        Text("The Claude window on the PC is closed, so Claude cannot hear you.").font(.subheadline)
+                        Text("The Claude window on the PC is closed, so Claude cannot hear you.").font(Font.pl(.subheadline))
                         SwiftUI.Button("Ask the Oracle instead") { oracle = true }.buttonStyle(.borderedProminent).frame(minHeight: 44)
                     }.padding()
                 } else if link.line == .unknown { ProgressView().padding() }
@@ -179,15 +179,15 @@ struct JarvisAskRoom: View {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(lines) { l in
                             let mine = l.role != "assistant"
-                            Text(l.text).font(.subheadline).textSelection(.enabled).padding(10).frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+                            Text(l.text).font(Font.pl(.subheadline)).textSelection(.enabled).padding(10).frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
                                 .background(mine ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                         }
-                        if lines.isEmpty, link.line == .open { Text("Ask Claude here. It reaches your main Claude window as a message.").font(.footnote).foregroundStyle(.secondary) }
+                        if lines.isEmpty, link.line == .open { Text("Ask Claude here. It reaches your main Claude window as a message.").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                     }.padding()
                 }
                 .defaultScrollAnchor(.bottom)
                 if let note = link.note ?? (link.line == .down || link.line == .noKey ? link.now(.down) : nil) {
-                    Text(note).font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+                    Text(note).font(Font.pl(.caption)).foregroundStyle(.secondary).padding(.horizontal)
                 }
                 HStack(spacing: 4) {
                     tool(link.aloud ? "Stop reading replies aloud" : "Read replies aloud", link.aloud ? "speaker.wave.2.fill" : "speaker.slash.fill") { link.aloud.toggle() }
@@ -203,6 +203,6 @@ struct JarvisAskRoom: View {
     }
 
     private func tool(_ label: String, _ icon: String, _ act: @escaping () -> Void) -> some View {
-        SwiftUI.Button(action: act) { Image(systemName: icon).font(.title3).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel(label)
+        SwiftUI.Button(action: act) { Image(systemName: icon).font(Font.pl(.title3)).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel(label)
     }
 }

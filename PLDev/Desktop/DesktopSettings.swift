@@ -122,12 +122,12 @@ struct DeskKeys: View {
 
     private var locked: some View {
         VStack(spacing: 14) {
-            Image(systemName: "lock").font(.largeTitle).foregroundStyle(PLTone.accent)
-            Text("Passwords are locked.").font(.headline)
+            Image(systemName: "lock").font(Font.pl(.largeTitle)).foregroundStyle(PLTone.accent)
+            Text("Passwords are locked.").font(Font.pl(.headline))
             Button { Task { await vault.unlock() } } label: { Label("Unlock with your phone", systemImage: "faceid").frame(minHeight: 44) }
                 .buttonStyle(.borderedProminent)
             Text(vault.said ?? "Your phone asks for Face ID or its passcode. The list is kept in this phone's Keychain and is not sent anywhere.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(Font.pl(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .padding(24)
     }
@@ -135,7 +135,7 @@ struct DeskKeys: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Passwords").font(.headline)
+                Text("Passwords").font(Font.pl(.headline))
                 Spacer()
                 Button { vault.lock() } label: { Label("Lock", systemImage: "lock").frame(minHeight: 36) }.buttonStyle(.bordered)
             }
@@ -143,7 +143,7 @@ struct DeskKeys: View {
                 ForEach(0..<3, id: \.self) { i in
                     Button { vault.field = i; vault.touch() } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(DeskVault.fields[i]).font(.caption).foregroundStyle(.secondary)
+                            Text(DeskVault.fields[i]).font(Font.pl(.caption)).foregroundStyle(.secondary)
                             Text(boxText(i)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(8).frame(minHeight: 48)
@@ -156,7 +156,7 @@ struct DeskKeys: View {
                 Button("Save") { vault.add() }.buttonStyle(.borderedProminent).frame(minHeight: 44)
             }
             Text(vault.said ?? "Click a box, type on your phone and tap Type. Enter on the phone saves.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(Font.pl(.footnote)).foregroundStyle(.secondary)
             if vault.entries.isEmpty {
                 Text("Nothing saved yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -164,7 +164,7 @@ struct DeskKeys: View {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.name).lineLimit(1)
-                            Text(entry.user.isEmpty ? " " : entry.user).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            Text(entry.user.isEmpty ? " " : entry.user).font(Font.pl(.footnote)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
                         Text(vault.shown == entry.id ? entry.secret : "••••••••").font(.body.monospaced()).lineLimit(1)
@@ -240,7 +240,7 @@ struct DeskSettings: View {
             Section("Background") {
                 check("House background", state.prefs.wallpaper == nil) { state.setWallpaper(nil) }
                 Button("Pick a picture in Files") { state.show("files") }.frame(minHeight: PLMetric.touch)
-                if let name = state.prefs.wallpaper { Text("Showing \(name)").font(.footnote).foregroundStyle(.secondary) }
+                if let name = state.prefs.wallpaper { Text("Showing \(name)").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
             }
             Section {
                 ForEach(DesktopState.layouts, id: \.self) { name in
@@ -258,7 +258,7 @@ struct DeskSettings: View {
             Section {
                 Text(state.r1Address.isEmpty ? "No address yet. Load the config that names it, or type it in PL Desktop on your phone and tap Set R1."
                      : (AppModel.shared.config?.desktop?.r1 ?? "").isEmpty ? "Address typed on this phone." : "Address read from your config.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(Font.pl(.footnote)).foregroundStyle(.secondary)
                 SecureField("Linux screen password", text: $r1Password).textContentType(.password).frame(minHeight: 36)
                 Button(r1Saved ? "Saved on this phone" : "Save the password on this phone") {
                     do {
@@ -269,7 +269,7 @@ struct DeskSettings: View {
                 }
                 .frame(minHeight: PLMetric.touch)
                 Text(DeskR1.password.isEmpty ? "No password kept. The Linux window will ask for it each time." : "A password is kept. The Linux window signs in by itself. Save an empty box to forget it.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(Font.pl(.footnote)).foregroundStyle(.secondary)
                 Button("Open the R1 Linux desktop") { state.show("r1") }.frame(minHeight: PLMetric.touch)
             } header: { Text("R1 Linux") }
             Section {
@@ -301,7 +301,7 @@ struct DeskSettings: View {
             } header: { Text("Keyboard shortcuts") } footer: { Text("For a keyboard joined to the phone. Arrow up and down scroll the window in front.") }
             Section("This desktop") {
                 Button("Take pictures of every screen and app") { Task { await state.runTours() } }
-                Text("About four minutes. Pictures go to Files, desk-shots. Leave the pointer alone while it runs.").font(.footnote).foregroundStyle(.secondary)
+                Text("About four minutes. Pictures go to Files, desk-shots. Leave the pointer alone while it runs.").font(Font.pl(.footnote)).foregroundStyle(.secondary)
                 Text(state.displayLine)
                 Text(state.touchWorks ? "Clicks arrive as real touches, so every screen works as it does under a finger."
                      : "This iOS does not take sent touches. Clicks press buttons and links; drags inside an app do not work.")
@@ -310,7 +310,7 @@ struct DeskSettings: View {
                     Text(line).foregroundStyle(.secondary)
                 }
             }
-            .font(.footnote)
+            .font(Font.pl(.footnote))
         }
     }
 
@@ -328,7 +328,7 @@ struct DeskSettings: View {
             if let rows = SectionRegistry.section(item.id)?.settingsRows(model: AppModel.shared) {
                 Section("\(item.title) settings") { rows }
             } else {
-                Section { Text(note(item.id)).font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(note(item.id)).font(Font.pl(.footnote)).foregroundStyle(.secondary) }
             }
         }
     }

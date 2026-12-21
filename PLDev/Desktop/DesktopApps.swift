@@ -248,7 +248,7 @@ struct DeskFiles: View {
                 if !atRoot {
                     Button { dir = dir.deletingLastPathComponent(); load() } label: { Label("Back", systemImage: "chevron.left").frame(minHeight: 40) }
                 }
-                Text(atRoot ? "On this phone" : dir.lastPathComponent).font(.headline).lineLimit(1)
+                Text(atRoot ? "On this phone" : dir.lastPathComponent).font(Font.pl(.headline)).lineLimit(1)
                 Spacer()
                 if !inBin {
                     Button { newFolder() } label: { Label("New folder", systemImage: "folder.badge.plus").frame(minHeight: 40) }
@@ -258,11 +258,11 @@ struct DeskFiles: View {
             }
             .padding(.horizontal, 12)
             if let problem {
-                Text(problem).font(.footnote).foregroundStyle(.red).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
+                Text(problem).font(Font.pl(.footnote)).foregroundStyle(.red).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
             }
             if let url = confirm {
                 HStack {
-                    Text("Delete \(url.lastPathComponent) for good? This cannot be undone.").font(.footnote)
+                    Text("Delete \(url.lastPathComponent) for good? This cannot be undone.").font(Font.pl(.footnote))
                     Spacer()
                     Button("Keep it") { confirm = nil }.buttonStyle(.bordered)
                     Button("Delete for good", role: .destructive) { remove(url, forGood: true) }.buttonStyle(.borderedProminent)
@@ -288,7 +288,7 @@ struct DeskFiles: View {
                                 Image(systemName: isFolder(url) ? "folder" : "doc").foregroundStyle(PLTone.accent).frame(width: 26)
                                 Text(url.lastPathComponent).lineLimit(1)
                                 Spacer()
-                                Text(isFolder(url) ? "Folder" : size(url)).font(.footnote).foregroundStyle(.secondary)
+                                Text(isFolder(url) ? "Folder" : size(url)).font(Font.pl(.footnote)).foregroundStyle(.secondary)
                             }
                             .frame(minHeight: 36)
                             .contentShape(Rectangle())
@@ -432,7 +432,7 @@ struct DesktopTypeRow: View {
                 }
                 .buttonStyle(.bordered)
                 Text(said ?? "Go opens an address or a search in Browser. Type puts the words where you last clicked: a page, the Linux desktop, a text box, or the app list.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Font.pl(.caption)).foregroundStyle(.secondary)
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in

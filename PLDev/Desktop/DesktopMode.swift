@@ -1956,7 +1956,7 @@ struct DeskTrack: View {
             .overlay {
                 if hint {
                     Text("Drag to move · tap to click\nTap, then touch again and drag to pull or draw")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                        .font(Font.pl(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
                 }
             }
             .contentShape(Rectangle())
@@ -1990,7 +1990,7 @@ struct DeskScrollStrip: View {
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(.white.opacity(0.12))
-            .overlay { Image(systemName: "arrow.up.and.down").font(.caption).foregroundStyle(.secondary) }
+            .overlay { Image(systemName: "arrow.up.and.down").font(Font.pl(.caption)).foregroundStyle(.secondary) }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -2092,7 +2092,7 @@ struct DesktopAppView: View {
                 DesktopFullPad()   // a display is connected: the whole phone is the trackpad (his words 12-13)
             } else {
                 VStack(spacing: 12) {
-                    Image(systemName: "display").font(.largeTitle)
+                    Image(systemName: "display").font(Font.pl(.largeTitle))
                     Text("Opening the desktop")
                 }
                 .padding()
@@ -2148,7 +2148,7 @@ struct DesktopFullPad: View {
                     if let onHide {
                         Button { onHide() } label: { Label("Use the phone", systemImage: "iphone").frame(minHeight: 44) }
                     } else {
-                        Text("On your display").font(.footnote).foregroundStyle(.secondary).allowsHitTesting(false)
+                        Text("On your display").font(Font.pl(.footnote)).foregroundStyle(.secondary).allowsHitTesting(false)
                     }
                 }
                 DesktopTypeRow()
@@ -2158,14 +2158,14 @@ struct DesktopFullPad: View {
                 .buttonStyle(.bordered)
                 HStack(spacing: 10) {
                     Text("Drag to move · tap to click\nTap, then touch again and drag to pull or draw")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .font(Font.pl(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
                     DeskScrollStrip(radius: 22).frame(width: 56)
                 }
                 Text("Mouse: \(state.mice) · moves read: \(state.mouseEvents) · keyboard: \(state.keyboard ? "yes" : "no")")
                     .font(.caption.monospacedDigit()).allowsHitTesting(false)
                 ForEach(Array(state.log.prefix(3).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2).allowsHitTesting(false)
+                    Text(line).font(Font.pl(.caption2)).foregroundStyle(.secondary).lineLimit(2).allowsHitTesting(false)
                 }
             }
             .padding(16)
