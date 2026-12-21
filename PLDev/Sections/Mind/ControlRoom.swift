@@ -315,11 +315,13 @@ extension Control {
     struct Waiting { let id: String; let kind: String; let words: String; var scope = "" }   // kind: "run" or "ask"; scope: the cost and reach a run's approve shows first
 
     /// Everything that waits for his tap, Control Room cards first, in words.
-    static func waiting(model: AppModel) async -> [Waiting] {
+    static func waiting(model: AppModel) async -> [Waiting]? {   // nil: the console did not answer, so "nothing waits" would be a lie
         async let runs = try? Control.get("api/pldev/runs", Control.Runs.self, model: model).runs
         async let asks = ClaudeAsks.fetch(model: model)
-        let cards = ((await runs) ?? []).filter { $0.state == "needs_you" }.map { Waiting(id: $0.id, kind: "run", words: $0.label + ": " + ($0.proof ?? "waits for you")) }
-        return cards + ((await asks) ?? []).filter { $0.options.isEmpty }.map { Waiting(id: $0.id, kind: "ask", words: "Claude wants " + $0.tool + ($0.what.isEmpty ? "" : ": " + $0.what)) }
+        let all = await runs, claudeAsks = (await asks) ?? []
+        guard let all else { return nil }
+        let cards = all.filter { $0.state == "needs_you" }.map { Waiting(id: $0.id, kind: "run", words: $0.label + ": " + ($0.proof ?? "waits for you")) }
+        return cards + claudeAsks.filter { $0.options.isEmpty }.map { Waiting(id: $0.id, kind: "ask", words: "Claude wants " + $0.tool + ($0.what.isEmpty ? "" : ": " + $0.what)) }
     }
 
     /// His Lock Screen tap on one card: approve or cancel a Control Room card, allow or deny Claude's. Nil = done; else the problem.
@@ -330,7 +332,7 @@ extension Control {
         } else {
             problem = await ClaudeAsks.send(id, allow: allow, model: model) ? nil : "The PC did not answer: check the Claude window."
         }
-        await syncLive(await waiting(model: model))   // the card moves on to the next thing, or leaves
+        if let items = await waiting(model: model) { await syncLive(items) }   // the card moves on to the next thing, or leaves
         return problem
     }
 

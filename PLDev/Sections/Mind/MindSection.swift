@@ -78,10 +78,11 @@ struct MindHome: View {
         }
         .task {   // what waits for him, on the Board label and the app icon (Apple's badge); every 30 s while the Mind is open
             while !Task.isCancelled {
-                let items = await Control.waiting(model: model)
-                waiting = items.count
-                try? await UNUserNotificationCenter.current().setBadgeCount(waiting)
-                await Control.syncLive(items)
+                if let items = await Control.waiting(model: model) {   // a failed read keeps the last count and badge
+                    waiting = items.count
+                    try? await UNUserNotificationCenter.current().setBadgeCount(waiting)
+                    await Control.syncLive(items)
+                }
                 try? await Task.sleep(for: .seconds(30))
             }
         }

@@ -142,17 +142,18 @@ struct HouseStatusIntent: AppIntent {
         async let stats = try? Console.q("draftstats", HouseModel.DraftStats.self, model: model)
         async let plan = try? Console.get("api/day-plan", HouseModel.Plan.self, model: model)
         async let waits = Control.waiting(model: model)
-        let (s, p, w) = await (stats, plan, waits)
+        let (s, p, waited) = await (stats, plan, waits)
+        let w = waited ?? []
         ShiftLive.publish(drafts: s?.pending, plan: p)
         let tasks = p?.tasks ?? []
         let left = tasks.filter { $0.status != "done" && $0.status != "skipped" }
         // what waits for his tap comes first: it is the only line here that can block a job (his pick 12-03)
-        var line = w.isEmpty ? "Nothing waits for your tap. " : (w.count == 1 ? "One thing waits for your tap: " : "\(w.count) things wait for your tap. First: ") + (w.first.map { $0.words + ". " } ?? "")
+        var line = waited == nil ? "The console did not answer for what waits. " : w.isEmpty ? "Nothing waits for your tap. " : (w.count == 1 ? "One thing waits for your tap: " : "\(w.count) things wait for your tap. First: ") + (w.first.map { $0.words + ". " } ?? "")
         line += "\(s?.pending ?? 0) drafts are waiting."
         if tasks.isEmpty { line += " Today's shift plan is not written yet." }
         else if left.isEmpty { line += " The shift is done: all \(tasks.count) tasks." }
         else { line += " \(left.count) of \(tasks.count) shift tasks left. Next: \(left[0].title ?? "")." }
-        let card = AppleCard(title: "The house", rows: [("Waits for your tap", "\(w.count)"), ("Drafts waiting", "\(s?.pending ?? 0)"), ("Queued to post", "\(s?.queued ?? 0)"), ("Held", "\(s?.held ?? 0)"),
+        let card = AppleCard(title: "The house", rows: [("Waits for your tap", waited == nil ? "not read" : "\(w.count)"), ("Drafts waiting", "\(s?.pending ?? 0)"), ("Queued to post", "\(s?.queued ?? 0)"), ("Held", "\(s?.held ?? 0)"),
                                                        ("Shift tasks left", tasks.isEmpty ? "no plan" : "\(left.count) of \(tasks.count)")])
         return .result(dialog: "\(line)", view: card)
     }

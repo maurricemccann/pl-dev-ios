@@ -84,7 +84,7 @@ struct JarvisHome: View {
         if pc == .down { return " The PC is not answering: two checks in a row failed. It is asleep, or Tailscale is off." }
         let pause = pc == .paused ? " The PC is paused (Game Mode)." : ""
         guard let n = waiting else { return pause }
-        if queueUnread { return pause + " The board did not answer for its queue, so what waits may be short." }   // a failed read is never "nothing waits"
+        if queueUnread { return pause + " The board or the console did not answer for what waits, so the count may be short." }   // a failed read is never "nothing waits"
         return pause + (n == 0 ? " Nothing waits for you." : " \(n) \(n == 1 ? "thing waits" : "things wait") for you.")
     }
     private var pcUp: Bool? { pc == .unknown ? nil : pc != .down }
@@ -169,9 +169,10 @@ struct JarvisHome: View {
         .task {   // the count on Approvals and the greeting line, every 30 s while Jarvis is open
             var first = JarvisHome.start == .today   // a deep link chose the room: leave it
             while !Task.isCancelled {
-                let items = await Control.waiting(model: model)
+                let read = await Control.waiting(model: model)
+                let items = read ?? []
                 let queue = await Jarvis.queueRows(model: model)   // held outputs and keep-or-cut asks wait on him too
-                waiting = items.count + (queue?.count ?? 0); queueUnread = queue == nil
+                waiting = items.count + (queue?.count ?? 0); queueUnread = queue == nil || read == nil
                 if first {   // 12-06 his ask: Jarvis opens on a task that moves you forward; what waits first, then what is owed, else Today
                     first = false
                     if !items.isEmpty { room = .approvals }
