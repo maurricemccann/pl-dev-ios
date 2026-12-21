@@ -37,9 +37,10 @@ extension Jarvis {
     }
 
     /// What waits on his tap beyond the approvals already counted: held outputs and jobs the board asks him to keep or cut. Rows say what they are.
-    static func queueRows(model: AppModel) async -> [String] {
+    /// nil when the board did not answer: a failed read is not "nothing waits".
+    static func queueRows(model: AppModel) async -> [String]? {
         guard let d = try? await raw(RequestPlan(origin: "board", path: "api/push-queue"), model: model),
-              let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return [] }
+              let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return nil }
         func rows(_ key: String, _ what: String) -> [String] {
             ((j[key] as? [Any]) ?? []).map { item in
                 let m = item as? [String: Any] ?? [:]
@@ -192,10 +193,14 @@ struct JarvisJobsLine: View {
 struct JarvisQueueRows: View {
     let model: AppModel
     @State private var rows: [String] = []
+    @State private var unread = false
     var body: some View {
         Group {
-            if !rows.isEmpty { HUDSection("Waiting on you") { ForEach(rows, id: \.self) { Text($0).font(.footnote) } } }
+            if unread { HUDSection("Waiting on you") { Text("The board did not answer, so held outputs and keep-or-cut asks may be missing.").font(Font.pl(.caption)).foregroundStyle(.secondary) } }
+            else if !rows.isEmpty { HUDSection("Waiting on you") { ForEach(rows, id: \.self) { Text($0).font(.footnote) } } }
         }
-        .task { rows = await Jarvis.queueRows(model: model) }
+        .task {
+            if let read = await Jarvis.queueRows(model: model) { rows = read; unread = false } else { unread = true }
+        }
     }
 }

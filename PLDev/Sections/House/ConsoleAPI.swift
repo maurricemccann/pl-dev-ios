@@ -134,6 +134,7 @@ struct Loaded<T, Content: View>: View {
     @ViewBuilder let content: (T, @escaping () async -> Void) -> Content
     @State private var value: T?
     @State private var failure: String?
+    @State private var loadedAt: Date?
 
     init(load: @escaping () async throws -> T, @ViewBuilder content: @escaping (T, @escaping () async -> Void) -> Content) {
         self.load = load; self.content = content
@@ -141,7 +142,18 @@ struct Loaded<T, Content: View>: View {
 
     var body: some View {
         Group {
-            if let value { content(value, reload) }
+            if let value {
+                VStack(spacing: 0) {
+                    if let failure, let loadedAt {   // a refresh failed: the reason and how old the copy on screen is, never silent
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Could not refresh: \(failure)")
+                            Text("Showing the copy from \(loadedAt.formatted(.relative(presentation: .named))).")
+                        }
+                        .font(Font.pl(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+                    }
+                    content(value, reload)
+                }
+            }
             else if let failure {
                 ScrollView {   // a scroll view under .refreshable, so "pull to try again" can really be pulled
                     ContentUnavailableView {
@@ -158,7 +170,7 @@ struct Loaded<T, Content: View>: View {
     }
 
     private func reload() async {
-        do { value = try await load(); failure = nil }
-        catch { if value == nil { failure = plainSentence(error) } }
+        do { value = try await load(); failure = nil; loadedAt = Date() }
+        catch { failure = plainSentence(error) }
     }
 }

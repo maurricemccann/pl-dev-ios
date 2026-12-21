@@ -76,6 +76,7 @@ struct JarvisHome: View {
     @State private var room: JarvisRoom = JarvisHome.start
     @State private var mindTab: MindTab = .buttons   // ControlButtons asks for .board after a start; that moves the room
     @State private var waiting: Int?
+    @State private var queueUnread = false               // the board's queue did not answer: the count is not known
     @State private var pc: Jarvis.PC = .unknown          // one cheap ping, retried once: down only after two misses in a row
     @State private var watch = Jarvis.PCWatch()
     /// The PC's state first (down and paused are said as that, never as "nothing waits"), then what waits.
@@ -83,6 +84,7 @@ struct JarvisHome: View {
         if pc == .down { return " The PC is not answering: two checks in a row failed. It is asleep, or Tailscale is off." }
         let pause = pc == .paused ? " The PC is paused (Game Mode)." : ""
         guard let n = waiting else { return pause }
+        if queueUnread { return pause + " The board did not answer for its queue, so what waits may be short." }   // a failed read is never "nothing waits"
         return pause + (n == 0 ? " Nothing waits for you." : " \(n) \(n == 1 ? "thing waits" : "things wait") for you.")
     }
     private var pcUp: Bool? { pc == .unknown ? nil : pc != .down }
@@ -167,7 +169,8 @@ struct JarvisHome: View {
             var first = JarvisHome.start == .today   // a deep link chose the room: leave it
             while !Task.isCancelled {
                 let items = await Control.waiting(model: model)
-                waiting = items.count + (await Jarvis.queueRows(model: model)).count   // held outputs and keep-or-cut asks wait on him too
+                let queue = await Jarvis.queueRows(model: model)   // held outputs and keep-or-cut asks wait on him too
+                waiting = items.count + (queue?.count ?? 0); queueUnread = queue == nil
                 if first {   // 12-06 his ask: Jarvis opens on a task that moves you forward; what waits first, then what is owed, else Today
                     first = false
                     if !items.isEmpty { room = .approvals }
