@@ -326,7 +326,7 @@ extension Control {
     static func answer(_ id: String, kind: String, allow: Bool, model: AppModel) async -> String? {
         let problem: String?
         if kind == "run" {
-            problem = allow ? await approve(id, model: model) : await cancel(id, model: model)
+            problem = allow ? "This card spends. Open PL DEV to see its cost before you approve." : await cancel(id, model: model)   // a spend never runs from the Lock Screen: the in-app confirm shows cost and reach
         } else {
             problem = await ClaudeAsks.send(id, allow: allow, model: model) ? nil : "The PC did not answer: check the Claude window."
         }
