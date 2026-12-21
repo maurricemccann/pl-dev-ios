@@ -4,25 +4,27 @@ import SwiftUI
 /// his name in his own hand over the gold orb, the PC's system rings with the mode switches, what was said last, and the Town.
 /// Every piece leads somewhere: the rings to Performance, a pill or a feed row to its room, the street to the Town.
 
-/// The crown on Today: the orb breathing (still under Reduce Motion), his handwritten name, the one status line.
+/// The crown on Today: the living core in its real mood, his handwritten name, the one status line. A tap opens Vision mode.
 struct JarvisCrown: View {
     let line: String
     let down: Bool
-    let pcUp: Bool?
-    @Environment(\.accessibilityReduceMotion) private var still
+    let link: PsyLink
+    var open: () -> Void
 
     var body: some View {
+        SwiftUI.Button(action: open) { crown }.buttonStyle(.plain).accessibilityHint("Opens Vision mode")
+    }
+
+    private var crown: some View {
         HStack(spacing: 14) {
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: still || pcUp == false)) { t in
-                let s = t.date.timeIntervalSinceReferenceDate
-                ArcReactor(level: pcUp == false ? 0 : 0.25 + 0.1 * sin(s * 1.6), phase: s, size: 56, reduceMotion: still)
-            }
+            TimelineView(.periodic(from: .now, by: 1)) { t in PsyOrb(mood: down ? .down : link.mood(at: t.date), voice: link.voice, size: 72) }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Psyclaupse").plHand(30, relativeTo: .largeTitle).foregroundStyle(PLOS.reactor)
                 Text(line).font(Font.pl(.caption, design: .monospaced)).foregroundStyle(down ? PLTone.bad : .secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
         }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

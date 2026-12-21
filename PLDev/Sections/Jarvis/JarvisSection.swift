@@ -25,7 +25,7 @@ import UserNotifications
 /// Every Jarvis room by name, so a link (pldev://section/jarvis/<room>) can land on it.
 enum JarvisRoom: String, CaseIterable, Identifiable {
     // every room the PC's Jarvis window has (his ask 12-03: "the pl dev Jarvis app should have all the same controls and buttons as the pc version")
-    case today, approvals, ask, board, buttons, notes, standing, inbox, tasks
+    case today, approvals, ask, board, buttons, notes, activity, standing, inbox, tasks
     var id: String { rawValue }
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 }
@@ -87,6 +87,8 @@ struct JarvisHome: View {
     }
     private var pcUp: Bool? { pc == .unknown ? nil : pc != .down }
     @State private var showPerformance = false
+    @State private var link = PsyLink()                  // the one line to Claude: crown, NOW, Vision mode, Ask and Activity read it
+    @State private var vision = false
     @Namespace private var glass
 
     var body: some View {
@@ -96,6 +98,7 @@ struct JarvisHome: View {
                 JarvisJobsLine(model: model) { withAnimation(.snappy) { room = .board } }
                 // the Ultron pass (his ask 12-20): the PC's rings and modes, what was said last, the Town, then what changed
                 MindToday(model: model, top: AnyView(VStack(spacing: 12) {
+                    PsyNow(link: link, open: { vision = true }) { withAnimation(.snappy) { room = .approvals } }
                     JarvisSystem(model: model, pcUp: pcUp, performance: { showPerformance = true }) { r in withAnimation(.snappy) { room = r } }
                     JarvisMeters(model: model, pcUp: pcUp) { showPerformance = true }
                     JarvisFeed(model: model) { r in withAnimation(.snappy) { room = r } }
@@ -108,7 +111,8 @@ struct JarvisHome: View {
             case .standing: JarvisStanding(model: model)
             case .inbox: JarvisInbox(model: model)
             case .approvals: JarvisApprovals(model: model)
-            case .ask: JarvisAskRoom(model: model)   // Claude through the call session; the House room's chat (the Oracle and the brains) when that window is closed
+            case .activity: PsyActivity(model: model, link: link) { withAnimation(.snappy) { room = .ask } }
+            case .ask: JarvisAskRoom(model: model, link: link) { withAnimation(.snappy) { room = .approvals } }   // Claude through the call session; the House room's chat (the Oracle and the brains) when that window is closed
             case .tasks: JarvisTasks(model: model)
             }
         }
@@ -154,7 +158,7 @@ struct JarvisHome: View {
                 // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
                 if room == .today {
                     // his name in his hand over the breathing orb (Ultron pass 12-20); a dead PC is said as that, never as "nothing waits"
-                    JarvisCrown(line: greeting + status, down: pc == .down, pcUp: pcUp).padding(.horizontal).padding(.bottom, 4)
+                    JarvisCrown(line: greeting + status, down: pc == .down, link: link) { vision = true }.padding(.horizontal).padding(.bottom, 4)
                 }
             }.padding(.top, 6)
         }
@@ -173,6 +177,9 @@ struct JarvisHome: View {
             }
         }
         .task { while !Task.isCancelled { pc = await watch.check(model: model); try? await Task.sleep(for: .seconds(15)) } }
+        .task { while !Task.isCancelled { await link.refresh(model: model); try? await Task.sleep(for: .seconds(link.waiting ? 2 : 4)) } }
+        .onDisappear { if !vision { link.leave() } }
+        .fullScreenCover(isPresented: $vision) { PsyVision(model: model, link: link) { r in withAnimation(.snappy) { room = r } } }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .navigationDestination(isPresented: $showPerformance) { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") }
         .navigationTitle("Psyclaupse")
