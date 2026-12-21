@@ -86,6 +86,7 @@ struct JarvisHome: View {
         return pause + (n == 0 ? " Nothing waits for you." : " \(n) \(n == 1 ? "thing waits" : "things wait") for you.")
     }
     private var pcUp: Bool? { pc == .unknown ? nil : pc != .down }
+    @State private var showPerformance = false
     @Namespace private var glass
 
     var body: some View {
@@ -95,8 +96,8 @@ struct JarvisHome: View {
                 JarvisJobsLine(model: model) { withAnimation(.snappy) { room = .board } }
                 // the Ultron pass (his ask 12-20): the PC's rings and modes, what was said last, the Town, then what changed
                 MindToday(model: model, top: AnyView(VStack(spacing: 12) {
-                    JarvisSystem(model: model, pcUp: pcUp) { r in withAnimation(.snappy) { room = r } }
-                    JarvisMeters(model: model, pcUp: pcUp)
+                    JarvisSystem(model: model, pcUp: pcUp, performance: { showPerformance = true }) { r in withAnimation(.snappy) { room = r } }
+                    JarvisMeters(model: model, pcUp: pcUp) { showPerformance = true }
                     JarvisFeed(model: model) { r in withAnimation(.snappy) { room = r } }
                     JarvisTownStrip(model: model)
                 }))
@@ -173,6 +174,7 @@ struct JarvisHome: View {
         }
         .task { while !Task.isCancelled { pc = await watch.check(model: model); try? await Task.sleep(for: .seconds(15)) } }
         .sensoryFeedback(PLHaptic.select, trigger: room)
+        .navigationDestination(isPresented: $showPerformance) { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") }
         .navigationTitle("Psyclaupse")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -204,12 +206,13 @@ extension JarvisHome {
 struct JarvisMeters: View {
     let model: AppModel
     let pcUp: Bool?
+    var performance: () -> Void
     private struct Reply: Decodable { let claude: PerformancePage.ClaudeUse?; let sessions: Int? }
     @State private var r: Reply?
     @State private var slow = false
 
     var body: some View {
-        NavigationLink { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") } label: {
+        SwiftUI.Button(action: performance) {
             VStack(alignment: .leading, spacing: 3) {
                 if let r {
                     if let w = r.claude?.week, let pct = w.pct { line("Plan week \(Int(pct))%", pace(pct, w.resets)) }

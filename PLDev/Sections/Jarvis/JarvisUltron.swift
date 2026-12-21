@@ -31,6 +31,7 @@ struct JarvisCrown: View {
 struct JarvisSystem: View {
     let model: AppModel
     let pcUp: Bool?
+    var performance: () -> Void
     var go: (JarvisRoom) -> Void
     private struct Reading: Decodable { let cpu_pct: String; let free_ram_gb: String; let temp_c: String }
     private struct Reply: Decodable { let thermal: [Reading]?; var game_mode: Bool? }
@@ -43,7 +44,7 @@ struct JarvisSystem: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HUDLabel("SYSTEM")
-            NavigationLink { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") } label: {
+            SwiftUI.Button(action: performance) {   // a button, not a NavigationLink: in a List row a link takes the whole row, and two open twice
                 let last = r?.thermal?.last
                 HStack(spacing: 18) {
                     ring("CPU", last.flatMap { Double($0.cpu_pct) }, fill: { $0 / 100 }, unit: "%", bad: { $0 > 85 })
