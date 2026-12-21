@@ -1579,7 +1579,7 @@ private struct DeskCarry: View {
         let state = DesktopState.shared
         if let file = state.carrying {
             Label(file.lastPathComponent, systemImage: "doc")
-                .font(.system(size: 13, weight: .medium)).lineLimit(1)
+                .font(.pl(size: 13, weight: .medium)).lineLimit(1)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(.thinMaterial, in: Capsule())
                 .frame(width: 220, alignment: .leading)
@@ -1593,7 +1593,7 @@ private struct DeskCursor: View {
     var body: some View {
         let p = DesktopState.shared.cursor
         Image(systemName: "cursorarrow")
-            .font(.system(size: 24, weight: .semibold))
+            .font(.pl(size: 24, weight: .semibold))
             .foregroundStyle(.white)
             .shadow(color: .black, radius: 2)
             .position(x: p.x + 8, y: p.y + 11)
@@ -1611,10 +1611,10 @@ private struct DeskMonth: View {
         let days = calendar.range(of: .day, in: .month, for: now)?.count ?? 30
         let today = calendar.component(.day, from: now)
         VStack(spacing: 2) {
-            Text(now, format: .dateTime.month(.wide).year()).font(.system(size: 14, weight: .semibold)).frame(height: 28)
+            Text(now, format: .dateTime.month(.wide).year()).font(.pl(size: 14, weight: .semibold)).frame(height: 28)
             HStack(spacing: 0) {
                 ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, name in
-                    Text(name).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    Text(name).font(.pl(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 20)
@@ -1633,7 +1633,7 @@ private struct DeskMonth: View {
     @ViewBuilder private func dayCell(_ day: Int, days: Int, today: Int) -> some View {
         if day >= 1, day <= days {
             Text("\(day)")
-                .font(.system(size: 12, weight: day == today ? .bold : .regular))
+                .font(.pl(size: 12, weight: day == today ? .bold : .regular))
                 .foregroundStyle(day == today ? Color.black : Color.primary)
                 .frame(width: 26, height: 22)
                 .background(day == today ? PLTone.accent : Color.clear, in: Capsule())
@@ -1682,7 +1682,7 @@ struct DesktopView: View {
 
     private func mark(_ app: DeskApp, size: CGFloat) -> some View {
         Image(systemName: app.symbol)
-            .font(.system(size: size * 0.46, weight: .medium))
+            .font(.pl(size: size * 0.46, weight: .medium))
             .foregroundStyle(PLTone.accent)
             .frame(width: size, height: size)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
@@ -1690,17 +1690,17 @@ struct DesktopView: View {
 
     private var bar: some View {
         HStack(spacing: 0) {
-            Text("PL").font(.system(size: 15, weight: .bold)).foregroundStyle(PLTone.accent).frame(width: Desk.mark)
+            Text("PL").font(.pl(size: 15, weight: .bold)).foregroundStyle(PLTone.accent).frame(width: Desk.mark)
             ForEach(Desk.menus, id: \.0) { item in
-                Text(item.0).font(.system(size: 14)).frame(width: item.1)
+                Text(item.0).font(.pl(size: 14)).frame(width: item.1)
             }
-            Text(state.front.flatMap { state.app($0.id)?.title } ?? "PL Desktop").font(.system(size: 14, weight: .semibold)).padding(.leading, 8)
+            Text(state.front.flatMap { state.app($0.id)?.title } ?? "PL Desktop").font(.pl(size: 14, weight: .semibold)).padding(.leading, 8)
             Spacer(minLength: 8)
-            Image(systemName: "square.on.square").font(.system(size: 13)).frame(width: Desk.tasksW)
-            Text(state.trayText).font(.system(size: 13).monospacedDigit()).lineLimit(1).frame(width: Desk.quickW)
+            Image(systemName: "square.on.square").font(.pl(size: 13)).frame(width: Desk.tasksW)
+            Text(state.trayText).font(.pl(size: 13).monospacedDigit()).lineLimit(1).frame(width: Desk.quickW)
             HStack(spacing: 6) {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(context.date, format: .dateTime.weekday().month().day().hour().minute()).font(.system(size: 13).monospacedDigit()).lineLimit(1)
+                    Text(context.date, format: .dateTime.weekday().month().day().hour().minute()).font(.pl(size: 13).monospacedDigit()).lineLimit(1)
                 }
                 if state.unread || !state.waitingApps.isEmpty { Circle().fill(PLTone.accent).frame(width: 7, height: 7) }
             }
@@ -1715,7 +1715,7 @@ struct DesktopView: View {
         let rect = state.popupRect(open)
         return VStack(spacing: 0) {
             ForEach(Array(open.rows.enumerated()), id: \.offset) { _, row in
-                Text(row.title).font(.system(size: 14)).lineLimit(1).padding(.horizontal, 14)
+                Text(row.title).font(.pl(size: 14)).lineLimit(1).padding(.horizontal, 14)
                     .frame(width: Desk.menuW, height: Desk.menuRow, alignment: .leading)
             }
         }
@@ -1733,7 +1733,7 @@ struct DesktopView: View {
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(.ultraThickMaterial).padding(.top, Desk.bar)
             Text(list.isEmpty ? "No windows are open. Click anywhere to go back." : "All windows · click one to bring it forward · click anywhere else to go back")
-                .font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                .font(.pl(size: 17, weight: .medium)).foregroundStyle(.secondary)
                 .position(x: state.size.width / 2, y: Desk.bar + 50)
             ForEach(Array(list.enumerated()), id: \.element.id) { i, w in
                 taskCard(w, state.taskRect(i))
@@ -1746,9 +1746,9 @@ struct DesktopView: View {
         let item = state.app(w.id) ?? DeskApp(id: w.id, title: w.id, symbol: "macwindow")
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text(item.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).padding(.leading, 12)
+                Text(item.title).font(.pl(size: 13, weight: .semibold)).lineLimit(1).padding(.leading, 12)
                 Spacer(minLength: 4)
-                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 40, height: 34)
+                Image(systemName: "xmark").font(.pl(size: 11, weight: .bold)).frame(width: 40, height: 34)
             }
             .frame(height: 34)
             if let shot = state.shots[w.id] {
@@ -1757,7 +1757,7 @@ struct DesktopView: View {
             } else {
                 mark(item, size: 58).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Text(w.hidden ? "Minimised" : " ").font(.system(size: 11)).foregroundStyle(.secondary).padding(.bottom, 8)
+            Text(w.hidden ? "Minimised" : " ").font(.pl(size: 11)).foregroundStyle(.secondary).padding(.bottom, 8)
         }
         .frame(width: rect.width, height: rect.height)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1780,15 +1780,15 @@ struct DesktopView: View {
         switch row.kind {
         case .head:
             HStack(spacing: 0) {
-                Text(row.text).font(.system(size: 16, weight: .semibold)).padding(.leading, 14)
+                Text(row.text).font(.pl(size: 16, weight: .semibold)).padding(.leading, 14)
                 Spacer()
-                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).frame(width: 48, height: 42)
+                Image(systemName: "xmark").font(.pl(size: 12, weight: .bold)).frame(width: 48, height: 42)
             }
         case .info:
-            Text(row.text).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
+            Text(row.text).font(.pl(size: 13)).foregroundStyle(.secondary).lineLimit(2)
                 .padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
         case .button:
-            Text(row.text).font(.system(size: 14)).lineLimit(1).padding(.horizontal, 12)
+            Text(row.text).font(.pl(size: 14)).lineLimit(1).padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .padding(.horizontal, 10).padding(.vertical, 3)
@@ -1800,7 +1800,7 @@ struct DesktopView: View {
     private var dock: some View {
         let items = state.dockItems, rect = state.dockRect
         return HStack(spacing: 0) {
-            Image(systemName: "square.grid.3x3.fill").font(.system(size: 22)).frame(width: Desk.slot, height: Desk.dock)
+            Image(systemName: "square.grid.3x3.fill").font(.pl(size: 22)).frame(width: Desk.slot, height: Desk.dock)
             ForEach(items) { item in
                 VStack(spacing: 3) {
                     mark(item, size: 40)
@@ -1820,7 +1820,7 @@ struct DesktopView: View {
             ForEach(Array(state.pinned.enumerated()), id: \.element.id) { i, item in
                 VStack(spacing: 5) {
                     mark(item, size: 52)
-                    Text(item.title).font(.system(size: 12, weight: .medium)).lineLimit(1).shadow(color: .black.opacity(0.6), radius: 2)
+                    Text(item.title).font(.pl(size: 12, weight: .medium)).lineLimit(1).shadow(color: .black.opacity(0.6), radius: 2)
                 }
                 .frame(width: Desk.icon - 6, height: Desk.icon - 6)
                 .position(x: 16 + CGFloat(i / rows) * Desk.icon + Desk.icon / 2, y: Desk.bar + 14 + CGFloat(i % rows) * Desk.icon + Desk.icon / 2)
@@ -1835,16 +1835,16 @@ struct DesktopView: View {
         return ZStack(alignment: .topLeading) {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(context.date, style: .time).font(.system(size: 40, weight: .semibold).monospacedDigit())
-                    Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day()).font(.system(size: 14)).foregroundStyle(.secondary)
+                    Text(context.date, style: .time).font(.pl(size: 40, weight: .semibold).monospacedDigit())
+                    Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day()).font(.pl(size: 14)).foregroundStyle(.secondary)
                 }
                 .padding(16).frame(width: clock.width, height: clock.height, alignment: .leading)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .position(x: clock.midX, y: clock.midY)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(waiting)").font(.system(size: 40, weight: .semibold).monospacedDigit())
-                Text(waiting == 1 ? "thing needs you · click to open" : "things need you · click to open").font(.system(size: 14)).foregroundStyle(.secondary)
+                Text("\(waiting)").font(.pl(size: 40, weight: .semibold).monospacedDigit())
+                Text(waiting == 1 ? "thing needs you · click to open" : "things need you · click to open").font(.pl(size: 14)).foregroundStyle(.secondary)
             }
             .padding(16).frame(width: needs.width, height: needs.height, alignment: .leading)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -1860,16 +1860,16 @@ struct DesktopView: View {
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(.ultraThickMaterial).padding(.top, Desk.bar)
             Text(state.typed.isEmpty ? "All apps · click one to open · click anywhere else to close · type on your phone to search" : "Showing: \(state.typed)")
-                .font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                .font(.pl(size: 17, weight: .medium)).foregroundStyle(.secondary)
                 .position(x: state.size.width / 2, y: Desk.bar + 60)
             if list.isEmpty {
-                Text("No app has that name. Click anywhere to close.").font(.system(size: 17))
+                Text("No app has that name. Click anywhere to close.").font(.pl(size: 17))
                     .position(x: state.size.width / 2, y: y0 + 60)
             }
             ForEach(Array(list.enumerated()), id: \.element.id) { i, item in
                 VStack(spacing: 8) {
                     mark(item, size: 64)
-                    Text(item.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                    Text(item.title).font(.pl(size: 14, weight: .medium)).lineLimit(1)
                 }
                 .frame(width: Desk.cell.width, height: Desk.cell.height)
                 .position(x: x0 + CGFloat(i % cols) * Desk.cell.width + Desk.cell.width / 2, y: y0 + CGFloat(i / cols) * Desk.cell.height + Desk.cell.height / 2)
@@ -1884,11 +1884,11 @@ struct DesktopView: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: 8)
                 ForEach(Array(zip(["xmark", "minus", "arrow.up.left.and.arrow.down.right"], [Color.red, Color.yellow, Color.green])), id: \.0) { name, tint in
-                    Image(systemName: name).font(.system(size: 9, weight: .heavy)).foregroundStyle(.black.opacity(0.6))
+                    Image(systemName: name).font(.pl(size: 9, weight: .heavy)).foregroundStyle(.black.opacity(0.6))
                         .frame(width: 18, height: 18).background(tint, in: Circle()).frame(width: 26)
                 }
                 Spacer(minLength: 4)
-                Text(state.app(w.id)?.title ?? w.id).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text(state.app(w.id)?.title ?? w.id).font(.pl(size: 14, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 Image(systemName: "gearshape").frame(width: 36)
                 Image(systemName: "rectangle.lefthalf.filled").frame(width: 36)
@@ -1903,7 +1903,7 @@ struct DesktopView: View {
         .frame(width: w.frame.width, height: w.frame.height)
         .clipShape(RoundedRectangle(cornerRadius: whole ? 0 : 12, style: .continuous))
         .overlay(alignment: .bottomTrailing) {
-            Image(systemName: "arrow.down.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).padding(5)
+            Image(systemName: "arrow.down.right").font(.pl(size: 10, weight: .bold)).foregroundStyle(.secondary).padding(5)
         }
         .shadow(color: .black.opacity(0.45), radius: whole ? 0 : 24, y: 10)
         .position(x: w.frame.midX, y: w.frame.midY)
@@ -1929,7 +1929,7 @@ private struct DeskContent: View {
             DeskSettings()
         } else if let section = SectionRegistry.section(id) {
             if let missing = AppModel.shared.sections.first(where: { $0.id == id })?.readiness.plDetail {
-                Text(missing).font(.system(size: 15)).multilineTextAlignment(.center).padding(24)
+                Text(missing).font(.pl(size: 15)).multilineTextAlignment(.center).padding(24)
             } else {
                 NavigationStack { section.makeRoot(model: AppModel.shared) }
             }

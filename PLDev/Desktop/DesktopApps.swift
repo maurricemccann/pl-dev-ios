@@ -161,7 +161,7 @@ struct DeskBrowser: View {
                 Button { web.view.reload() } label: { Image(systemName: "arrow.clockwise").frame(width: PLMetric.touch, height: PLMetric.touch) }
                     .accessibilityLabel("Load the page again")
                 Text(web.address.isEmpty ? "Type an address or a search on your phone, then Go" : web.address)
-                    .font(.system(size: 13)).lineLimit(1).foregroundStyle(.secondary)
+                    .font(.pl(size: 13)).lineLimit(1).foregroundStyle(.secondary)
                     .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                     .background(.quaternary, in: Capsule())
                 if web.loading { ProgressView().controlSize(.small).padding(.horizontal, 6) }
@@ -170,7 +170,7 @@ struct DeskBrowser: View {
             }
             .padding(.horizontal, 8).frame(height: PLMetric.touch)
             if let problem = web.problem {
-                Text(problem).font(.system(size: 13)).padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                Text(problem).font(.pl(size: 13)).padding(8).frame(maxWidth: .infinity, alignment: .leading)
             }
             DeskWebView(web: web.view)
         }
@@ -207,11 +207,11 @@ struct DeskR1: View {
                 HStack(spacing: 8) {
                     Button { web.connect(routes) } label: { Label("Connect again", systemImage: "arrow.clockwise").frame(minHeight: 32) }
                     if let problem = web.problem {
-                        Text(problem + " Check the R1 is on. Away from home, this phone's private network must be on.").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(problem + " Check the R1 is on. Away from home, this phone's private network must be on.").font(.pl(size: 12)).foregroundStyle(.secondary).lineLimit(2)
                     } else if web.loading {
-                        Text(web.route > 1 ? "No answer on the private network. Trying the home network…" : "Connecting to the R1…").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(web.route > 1 ? "No answer on the private network. Trying the home network…" : "Connecting to the R1…").font(.pl(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     } else {
-                        Text("Type on your phone: words, Enter and the delete key go to Linux while this window is in front.").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        Text("Type on your phone: words, Enter and the delete key go to Linux while this window is in front.").font(.pl(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -221,7 +221,7 @@ struct DeskR1: View {
             .task { if web.view.url == nil, !web.loading { web.connect(routes) } }
         } else {
             Text("The R1's address is not set. Load the config that names it (Settings on your phone, Load config), or open PL Desktop on your phone, type the address and tap Set R1.")
-                .font(.system(size: 15)).multilineTextAlignment(.center).padding(24)
+                .font(.pl(size: 15)).multilineTextAlignment(.center).padding(24)
         }
     }
 }
@@ -271,7 +271,7 @@ struct DeskFiles: View {
             }
             if items.isEmpty {
                 Text("Nothing here yet. On your phone, open PL Desktop and tap Add files, then click the arrow above.")
-                    .font(.system(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.pl(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(items, id: \.self) { url in
