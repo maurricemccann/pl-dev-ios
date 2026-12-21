@@ -415,19 +415,19 @@ struct DesktopTypeRow: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    Button("Go") { state.go(text); text = "" }.frame(minHeight: 44)
-                    Button("Type") { send() }.frame(minHeight: 44)
-                    Button("Enter") { state.enterKey() }.frame(minHeight: 44)
-                    Button { state.deleteKey() } label: { Image(systemName: "delete.left").frame(minHeight: 28) }.frame(minHeight: 44)
+                    Button("Go") { state.go(text); text = "" }.frame(minHeight: PLMetric.touch)
+                    Button("Type") { send() }.frame(minHeight: PLMetric.touch)
+                    Button("Enter") { state.enterKey() }.frame(minHeight: PLMetric.touch)
+                    Button { state.deleteKey() } label: { Image(systemName: "delete.left").frame(minHeight: 28) }.frame(minHeight: PLMetric.touch)
                         .accessibilityLabel("Delete one character")
-                    Button("Esc") { state.escape() }.frame(minHeight: 44)
+                    Button("Esc") { state.escape() }.frame(minHeight: PLMetric.touch)
                 }
                 .buttonStyle(.bordered)
                 HStack(spacing: 8) {
-                    Button("Right click") { state.context() }.frame(minHeight: 44)
-                    Button { picking = true } label: { Label("Add files", systemImage: "plus").frame(minHeight: 28) }.frame(minHeight: 44)
+                    Button("Right click") { state.context() }.frame(minHeight: PLMetric.touch)
+                    Button { picking = true } label: { Label("Add files", systemImage: "plus").frame(minHeight: 28) }.frame(minHeight: PLMetric.touch)
                     if (AppModel.shared.config?.desktop?.r1 ?? "").isEmpty {
-                        Button("Set R1") { setR1() }.frame(minHeight: 44)
+                        Button("Set R1") { setR1() }.frame(minHeight: PLMetric.touch)
                     }
                 }
                 .buttonStyle(.bordered)

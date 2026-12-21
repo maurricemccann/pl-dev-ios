@@ -124,7 +124,7 @@ struct DeskKeys: View {
         VStack(spacing: 14) {
             Image(systemName: "lock").font(Font.pl(.largeTitle)).foregroundStyle(PLTone.accent)
             Text("Passwords are locked.").font(Font.pl(.headline))
-            Button { Task { await vault.unlock() } } label: { Label("Unlock with your phone", systemImage: "faceid").frame(minHeight: 44) }
+            Button { Task { await vault.unlock() } } label: { Label("Unlock with your phone", systemImage: "faceid").frame(minHeight: PLMetric.touch) }
                 .buttonStyle(.borderedProminent)
             Text(vault.said ?? "Your phone asks for Face ID or its passcode. The list is kept in this phone's Keychain and is not sent anywhere.")
                 .font(Font.pl(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -153,7 +153,7 @@ struct DeskKeys: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(DeskVault.fields[i]) box" + (vault.field == i ? ", typing goes here" : ""))
                 }
-                Button("Save") { vault.add() }.buttonStyle(.borderedProminent).frame(minHeight: 44)
+                Button("Save") { vault.add() }.buttonStyle(.borderedProminent).frame(minHeight: PLMetric.touch)
             }
             Text(vault.said ?? "Click a box, type on your phone and tap Type. Enter on the phone saves.")
                 .font(Font.pl(.footnote)).foregroundStyle(.secondary)
@@ -173,7 +173,7 @@ struct DeskKeys: View {
                         Button("Remove", role: .destructive) { vault.remove(entry.id) }
                     }
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: PLMetric.touch)
                 }
             }
         }

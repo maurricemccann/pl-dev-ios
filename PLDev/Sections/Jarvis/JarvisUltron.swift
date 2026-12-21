@@ -105,7 +105,7 @@ struct JarvisSystem: View {
 
     private func pill(_ title: String, _ icon: String, lit: Bool = false, _ act: @escaping () -> Void) -> some View {
         SwiftUI.Button(action: act) {
-            Label(title, systemImage: icon).font(Font.pl(.subheadline)).padding(.horizontal, 14).frame(minHeight: 44)
+            Label(title, systemImage: icon).font(Font.pl(.subheadline)).padding(.horizontal, 14).frame(minHeight: PLMetric.touch)
         }
         .buttonStyle(.plain)
         .glassEffect(lit ? .regular.tint(PLOS.reactor.opacity(0.3)).interactive() : .regular.interactive(), in: Capsule())
@@ -157,7 +157,7 @@ struct JarvisFeed: View {
                             if let you = t.you, !you.isEmpty { Text(you).font(Font.pl(.caption)).foregroundStyle(.secondary).lineLimit(1) }
                             Text(t.jarvis ?? "").font(Font.pl(.footnote)).lineLimit(2)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: PLMetric.touch, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -189,7 +189,7 @@ struct JarvisTownStrip: View {
             Image(uiImage: TownPainter.street(mode: scheme == .dark ? .night : .day))
                 .resizable().interpolation(.none).scaledToFill()
                 .frame(maxWidth: .infinity).frame(height: 84).clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: PLRadius.row, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
                     Text("TOWN ›").font(Font.pl(.caption, design: .monospaced)).foregroundStyle(PLOS.reactor)
                         .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.55), in: Capsule()).padding(8)

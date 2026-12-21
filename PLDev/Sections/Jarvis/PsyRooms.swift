@@ -21,7 +21,7 @@ struct PsyNow: View {
                     }
                     Text(link.now(mood)).font(Font.pl(.footnote)).lineLimit(3).multilineTextAlignment(.leading)
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: PLMetric.touch, alignment: .leading)
                 .padding(14).contentShape(Rectangle())
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .hudFrame()
@@ -85,7 +85,7 @@ struct PsyVision: View {
             .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Circle()).accessibilityLabel(label)
     }
     private func way(_ title: String, _ icon: String, _ act: @escaping () -> Void) -> some View {
-        SwiftUI.Button(action: act) { Label(title, systemImage: icon).font(Font.pl(.subheadline)).padding(.horizontal, 16).frame(minHeight: 44) }
+        SwiftUI.Button(action: act) { Label(title, systemImage: icon).font(Font.pl(.subheadline)).padding(.horizontal, 16).frame(minHeight: PLMetric.touch) }
             .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Capsule())
     }
 }
@@ -129,7 +129,7 @@ struct PsyActivity: View {
                 let asks = link.events.filter { $0.isMessage && $0.role != "assistant" }.reversed()
                 if asks.isEmpty { Text("Nothing in the last 80 lines.").font(Font.pl(.footnote)).foregroundStyle(.secondary) }
                 ForEach(Array(asks)) { e in
-                    SwiftUI.Button { link.draft = e.text; again() } label: { Text(e.text).font(Font.pl(.subheadline)).lineLimit(3).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle()) }
+                    SwiftUI.Button { link.draft = e.text; again() } label: { Text(e.text).font(Font.pl(.subheadline)).lineLimit(3).frame(maxWidth: .infinity, minHeight: PLMetric.touch, alignment: .leading).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityHint("Puts it back in the Ask box")
                 }
             }
@@ -159,7 +159,7 @@ struct JarvisAskRoom: View {
     var body: some View {
         if oracle {
             VStack(spacing: 0) {
-                SwiftUI.Button("Back to Claude") { oracle = false }.frame(minHeight: 44)
+                SwiftUI.Button("Back to Claude") { oracle = false }.frame(minHeight: PLMetric.touch)
                 JarvisView(model: model)   // the Oracle and the other brains, as before
             }
         } else {
@@ -168,11 +168,11 @@ struct JarvisAskRoom: View {
                 if link.line == .closed {
                     VStack(spacing: 8) {
                         Text("The Claude window on the PC is closed, so Claude cannot hear you.").font(Font.pl(.subheadline))
-                        SwiftUI.Button("Ask the Oracle instead") { oracle = true }.buttonStyle(.borderedProminent).frame(minHeight: 44)
+                        SwiftUI.Button("Ask the Oracle instead") { oracle = true }.buttonStyle(.borderedProminent).frame(minHeight: PLMetric.touch)
                     }.padding()
                 } else if link.line == .unknown { ProgressView().padding() }
                 if PsyLogic.openAsks(link.events) > 0 {
-                    SwiftUI.Button(action: approvals) { Label("A question waits for your tap", systemImage: "checkmark.seal").frame(maxWidth: .infinity, minHeight: 44) }
+                    SwiftUI.Button(action: approvals) { Label("A question waits for your tap", systemImage: "checkmark.seal").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }
                         .buttonStyle(.bordered).tint(PLOS.warn).padding(.horizontal)
                 }
                 ScrollView {
@@ -203,6 +203,6 @@ struct JarvisAskRoom: View {
     }
 
     private func tool(_ label: String, _ icon: String, _ act: @escaping () -> Void) -> some View {
-        SwiftUI.Button(action: act) { Image(systemName: icon).font(Font.pl(.title3)).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel(label)
+        SwiftUI.Button(action: act) { Image(systemName: icon).font(Font.pl(.title3)).frame(minWidth: 44, minHeight: PLMetric.touch) }.accessibilityLabel(label)
     }
 }

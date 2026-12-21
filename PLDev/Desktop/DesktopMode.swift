@@ -1760,7 +1760,7 @@ struct DesktopView: View {
             Text(w.hidden ? "Minimised" : " ").font(.pl(size: 11)).foregroundStyle(.secondary).padding(.bottom, 8)
         }
         .frame(width: rect.width, height: rect.height)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: PLRadius.row, style: .continuous))
         .position(x: rect.midX, y: rect.midY)
     }
 
@@ -1771,7 +1771,7 @@ struct DesktopView: View {
                 panelRow(row).frame(width: rect.width, height: row.height)
             }
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: PLRadius.row, style: .continuous))
         .shadow(color: .black.opacity(0.45), radius: 20, y: 8)
         .position(x: rect.midX, y: rect.midY)
     }
@@ -2024,7 +2024,7 @@ struct DesktopPad: View {
 
     private var chip: some View {
         Button { state.padShown = true; state.placePad() } label: {
-            Label("Trackpad", systemImage: "hand.point.up.left").frame(minHeight: 44)
+            Label("Trackpad", systemImage: "hand.point.up.left").frame(minHeight: PLMetric.touch)
         }
         .buttonStyle(.borderedProminent)
     }
@@ -2142,18 +2142,18 @@ struct DesktopFullPad: View {
                         ForEach(state.apps) { m in
                             Button(m.title) { state.show(m.id) }
                         }
-                    } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: 44) }
-                    Button { picking = true } label: { Label("Bring in a file", systemImage: "externaldrive").frame(minHeight: 44) }
+                    } label: { Label("Open an app", systemImage: "macwindow").frame(minHeight: PLMetric.touch) }
+                    Button { picking = true } label: { Label("Bring in a file", systemImage: "externaldrive").frame(minHeight: PLMetric.touch) }
                     Spacer()
                     if let onHide {
-                        Button { onHide() } label: { Label("Use the phone", systemImage: "iphone").frame(minHeight: 44) }
+                        Button { onHide() } label: { Label("Use the phone", systemImage: "iphone").frame(minHeight: PLMetric.touch) }
                     } else {
                         Text("On your display").font(Font.pl(.footnote)).foregroundStyle(.secondary).allowsHitTesting(false)
                     }
                 }
                 DesktopTypeRow()
                 Button { state.perform("flip") } label: {
-                    Label(state.prefs.rotation == 180 ? "Display is upside down: turn it back" : "Turn the display upside down", systemImage: "arrow.up.arrow.down").frame(minHeight: 44)
+                    Label(state.prefs.rotation == 180 ? "Display is upside down: turn it back" : "Turn the display upside down", systemImage: "arrow.up.arrow.down").frame(minHeight: PLMetric.touch)
                 }
                 .buttonStyle(.bordered)
                 HStack(spacing: 10) {

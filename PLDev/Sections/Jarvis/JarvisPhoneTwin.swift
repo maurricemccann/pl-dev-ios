@@ -142,7 +142,7 @@ struct JarvisGive: View {
     var body: some View {
         Section("Give") {
             TextField("A thought, a link, anything to keep", text: $text, axis: .vertical).lineLimit(1...6)
-            SwiftUI.Button { Task { await give() } } label: { Text(busy ? "Giving" : "Give").frame(maxWidth: .infinity, minHeight: 44) }
+            SwiftUI.Button { Task { await give() } } label: { Text(busy ? "Giving" : "Give").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }
                 .buttonStyle(.borderedProminent).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if let result { Text(result).font(Font.pl(.footnote)).foregroundStyle(ok ? .primary : PLTone.bad) }
         }
@@ -171,7 +171,7 @@ struct JarvisJobsLine: View {
             if let line {
                 SwiftUI.Button(action: open) {
                     HStack { Image(systemName: "gearshape.2"); Text(line).font(Font.pl(.footnote)); Spacer(); Image(systemName: "chevron.right").font(Font.pl(.caption2)) }
-                        .frame(minHeight: 44).padding(.horizontal, 16).contentShape(Rectangle())
+                        .frame(minHeight: PLMetric.touch).padding(.horizontal, 16).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityHint("Opens the Board")
             }

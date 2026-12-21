@@ -132,7 +132,7 @@ struct JarvisHome: View {
                                     Text(r == .approvals && (waiting ?? 0) > 0 ? "Approvals · \(waiting!)" : r.title)
                                         .font(Font.pl(.subheadline, weight: room == r ? .semibold : .regular))
                                         .foregroundStyle(room == r ? .primary : .secondary)
-                                        .padding(.horizontal, 14).frame(minHeight: 44)
+                                        .padding(.horizontal, 14).frame(minHeight: PLMetric.touch)
                                         .contentShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
@@ -191,7 +191,7 @@ struct JarvisHome: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Set up again", systemImage: "arrow.counterclockwise") { UserDefaults.standard.set(false, forKey: "pldev.setup.done") }
-                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: PLMetric.touch) }
                 .accessibilityLabel("Psyclaupse options")
             }
         }
@@ -368,8 +368,8 @@ struct JarvisApprovals: View {
                         if let t = a.text, !t.isEmpty { Text(t).font(Font.pl(.caption)).foregroundStyle(.secondary).lineLimit(4) }
                         if let c = a.created_at { Ago(text: c).font(Font.pl(.caption2)).foregroundStyle(.secondary) }
                         HStack {   // visible 44 pt targets: a swipe is not the only way to answer (his phone, 12-21)
-                            SwiftUI.Button { asking = (a, "accept") } label: { Label(a.accept_label ?? "Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent).tint(PLOS.ok)
-                            SwiftUI.Button { asking = (a, "reject") } label: { Label(a.reject_label ?? "Reject", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.bordered)
+                            SwiftUI.Button { asking = (a, "accept") } label: { Label(a.accept_label ?? "Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent).tint(PLOS.ok)
+                            SwiftUI.Button { asking = (a, "reject") } label: { Label(a.reject_label ?? "Reject", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.bordered)
                         }
                     }
                     .swipeActions(edge: .trailing) { Button(a.accept_label ?? "Approve") { asking = (a, "accept") }.tint(PLOS.ok) }
@@ -410,8 +410,8 @@ struct ControlWaiting: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(c.words).font(Font.pl(.headline))
                     HStack {
-                        SwiftUI.Button { asking = c } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent)
-                        SwiftUI.Button { tap(c, false) } label: { Label("Cancel", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.bordered)
+                        SwiftUI.Button { asking = c } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent)
+                        SwiftUI.Button { tap(c, false) } label: { Label("Cancel", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.bordered)
                     }.disabled(busy)
                 }.padding(.vertical, 4)
             }
@@ -460,13 +460,13 @@ struct JarvisTasks: View {
                         HStack {
                             Text("Marked done: \(t.title)").font(Font.pl(.footnote)).foregroundStyle(.secondary)
                             Spacer()
-                            SwiftUI.Button("Undo") { closing.removeValue(forKey: t.id)?.cancel() }.frame(minHeight: 44)
+                            SwiftUI.Button("Undo") { closing.removeValue(forKey: t.id)?.cancel() }.frame(minHeight: PLMetric.touch)
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack { Text(t.title).font(Font.pl(.headline)); Spacer(); if let p = t.project { PLChip(word: p) } }
                             if let n = t.notes, !n.isEmpty { Text(n).font(Font.pl(.caption)).foregroundStyle(.secondary).lineLimit(3) }
-                            SwiftUI.Button { finish(t, reload: reload) } label: { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }
+                            SwiftUI.Button { finish(t, reload: reload) } label: { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }
                                 .buttonStyle(.borderedProminent).tint(PLOS.ok)
                         }
                         .swipeActions(edge: .trailing) { Button("Done") { finish(t, reload: reload) }.tint(PLOS.ok) }
