@@ -70,6 +70,9 @@ jobs:
           fi
           tail -n 5 xcodebuild.log
           echo "warnings: $(grep -c "warning:" xcodebuild.log || true)"
+          # Names each shader file the build handled and the step that handled it, so a run's own log shows a .metal file was compiled.
+          echo "== shader files (build step, file)"
+          grep -E '\.metal( |$)' xcodebuild.log | awk '{ print $1, $2 }' | sed 's|/.*/||' | sort -u | head -20 || true
           echo "== slowest to type-check"
           grep -E 'took [0-9]+ms to type-check' xcodebuild.log | sed 's|.*/PLDev/||' | sort -u | awk '{ for (i=1;i<=NF;i++) if ($i ~ /^[0-9]+ms$/) print $i+0, $0 }' | sort -rn | head -25 || true
 
