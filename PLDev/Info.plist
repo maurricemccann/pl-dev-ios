@@ -7,7 +7,7 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Play, pause and skip your music from the desktop's tray.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo to capture into the intake.</string>
+	<string>Take a photo to capture into the intake. The Hands sensor reads your hands with the back camera while its page is open: the picture never leaves this iPhone and nothing is recorded; only hand positions go to your PC.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Reads the Home address on your own contact card so PL DEV knows where home is. Choose Select Contacts and pick only your card. Nothing is sent.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
