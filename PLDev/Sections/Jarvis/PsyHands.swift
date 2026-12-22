@@ -7,7 +7,7 @@ import Vision
 // The camera runs only after his tap, and stops on leaving the page, on the phone locking, or when the PC stops answering.
 
 /// One hand, in the shape the PC call server's POST /hands takes (pl-call serve.py phone_hand_record). Coordinates are the PC's:
-/// x and px are mirrored, so his right hand moving right moves right on the PC screen. Nil dist is sent as null.
+/// x and px are mirrored, so his right hand moving right moves right on the PC screen. A nil dist is left out, which the PC reads as none.
 struct PhoneHand: Encodable, Sendable {
     let x, y, px, py, gap, size, line: Double
     let pinch: Bool
@@ -16,9 +16,14 @@ struct PhoneHand: Encodable, Sendable {
     let fingers, fp: Int
     let shape, dir: String
     let dist: Double?
+    let side: String   // "left" or "right" is his real hand as Vision names it; "" when it cannot tell
 }
 
-struct PhoneHandsRecord: Encodable, Sendable { let hands: [PhoneHand] }
+struct PhoneHandsRecord: Encodable, Sendable {
+    let hands: [PhoneHand]
+    let asp: Double   // width over height of the upright picture the points are measured in
+    let fps: Int      // sends a second, as counted on this phone
+}
 
 /// The one camera session and its frames. ARKit calls the delegate on the main queue; Vision and the depth read run on `work`,
 /// one frame at a time, and a frame that arrives while one is in hand is dropped, never queued.
@@ -28,7 +33,7 @@ final class HandsCamera: NSObject, ARSessionDelegate, @unchecked Sendable {
     private let reader = HandReader()   // touched only on `work`
     private var busy = false            // touched only on the main queue
     private var last: TimeInterval = 0
-    var onHands: (@Sendable ([PhoneHand]) -> Void)?
+    var onHands: (@Sendable ([PhoneHand], Double) -> Void)?
     var onProblem: (@Sendable (String) -> Void)?
 
     override init() {
@@ -50,9 +55,11 @@ final class HandsCamera: NSObject, ARSessionDelegate, @unchecked Sendable {
         busy = true
         let buffers = FrameBuffers(image: frame.capturedImage, depth: frame.sceneDepth?.depthMap)
         work.async {
-            let hands = (try? self.reader.read(buffers.image, depth: buffers.depth)) ?? []   // a frame Vision cannot read counts as no hands
+            // the sensor picture is landscape and is read turned upright, so the upright width is the buffer's height
+            let asp = Double(CVPixelBufferGetHeight(buffers.image)) / Double(max(CVPixelBufferGetWidth(buffers.image), 1))
+            let hands = (try? self.reader.read(buffers.image, depth: buffers.depth, asp: asp)) ?? []   // a frame Vision cannot read counts as no hands
             DispatchQueue.main.async { self.busy = false }
-            self.onHands?(hands)
+            self.onHands?(hands, asp)
         }
     }
 
@@ -89,13 +96,25 @@ final class HandReader: @unchecked Sendable {
         request.maximumHandCount = 2
     }
 
-    func read(_ image: CVPixelBuffer, depth: CVPixelBuffer?) throws -> [PhoneHand] {
+    func read(_ image: CVPixelBuffer, depth: CVPixelBuffer?, asp: Double) throws -> [PhoneHand] {
         // .right: the sensor picture is landscape, so this turns it upright to match a phone held in portrait; the depth map shares the sensor's layout.
         try VNImageRequestHandler(cvPixelBuffer: image, orientation: .right, options: [:]).perform([request])
-        let seen = (request.results?.compactMap { $0 as? VNHumanHandPoseObservation } ?? []).compactMap(joints)
-        let hands = seen.sorted { $0[9].x > $1[9].x }   // left to right as the PC mirror shows it
+        var seen: [(points: [(x: Double, y: Double)], side: String)] = []
+        for obs in request.results ?? [] {
+            if let points = joints(obs) { seen.append((points: points, side: sideName(obs))) }
+        }
+        let hands = seen.sorted { $0.points[9].x > $1.points[9].x }   // left to right as the PC mirror shows it
         if hands.count != count { count = hands.count; pinching = [false, false]; held = [0, 0] }
-        return hands.enumerated().map { hand($0.element, index: $0.offset, depth: depth) }
+        return hands.enumerated().map { hand($0.element.points, index: $0.offset, depth: depth, asp: asp, side: $0.element.side) }
+    }
+
+    /// His real hand as Vision names it. Not yet checked on his phone against a real left and a real right (the spec lists it as not known).
+    private func sideName(_ obs: VNHumanHandPoseObservation) -> String {
+        switch obs.chirality {
+        case .left: return "left"
+        case .right: return "right"
+        default: return ""
+        }
     }
 
     /// The 21 joints in picture coordinates: x to the right, y down, 0 to 1. Nil when any joint is missing or unsure.
@@ -109,8 +128,10 @@ final class HandReader: @unchecked Sendable {
         return out
     }
 
-    private func hand(_ P: [(x: Double, y: Double)], index i: Int, depth: CVPixelBuffer?) -> PhoneHand {
-        func d(_ a: Int, _ b: Int) -> Double { hypot(P[a].x - P[b].x, P[a].y - P[b].y) }
+    private func hand(_ P: [(x: Double, y: Double)], index i: Int, depth: CVPixelBuffer?, asp: Double, side: String) -> PhoneHand {
+        // distances in true proportions (x scaled by the picture's width over height), so a sideways gap and an upright one measure the same
+        func d(_ a: Int, _ b: Int) -> Double { hypot((P[a].x - P[b].x) * asp, P[a].y - P[b].y) }
+        func r(_ v: Double) -> Double { (v * 10000).rounded() / 10000 }   // four places is finer than a pixel and keeps two hands near 1 KB a send
         let size = max(d(0, 9), 1e-4)
         let gap = d(4, 8) / size
         // shortcut: barehands' on and off gaps only, without its motion and probation rules; upgrade when a fast pinch misreads
@@ -132,7 +153,7 @@ final class HandReader: @unchecked Sendable {
         } else if up[0] && !up[1] && !up[2] && !up[3] { shape = "point"
         } else if up[0] && up[1] && !up[2] && !up[3] { shape = "victory"
         } else if up[0] && up[3] && !up[1] && !up[2] { shape = "rock" }
-        let dx = -(P[12].x - P[0].x), dy = P[12].y - P[0].y   // mirrored, as the PC reads it
+        let dx = -(P[12].x - P[0].x) * asp, dy = P[12].y - P[0].y   // mirrored, as the PC reads it
         let pointing = abs(dx) > abs(dy) * 1.3 ? (dx > 0 ? "right" : "left") : abs(dy) > abs(dx) * 1.3 ? (dy > 0 ? "down" : "up") : ""
 
         var fp = 0   // which finger the thumb pinches besides the index: 2 middle, 3 ring, 4 little
@@ -147,12 +168,12 @@ final class HandReader: @unchecked Sendable {
         let palm = P[9]
         // depth map: its x is the picture's y, its y is 1 minus the picture's x (the same turn as the .right orientation above)
         let metres = depth.flatMap { HandReader.metres($0, x: palm.y, y: 1 - palm.x) }
-        return PhoneHand(x: 1 - P[8].x, y: P[8].y,
-                         px: 1 - (P[4].x + P[8].x) / 2, py: (P[4].y + P[8].y) / 2,
-                         gap: gap, size: size, line: 0.32, pinch: pinch,
-                         palm: [1 - palm.x, palm.y], lm: P.map { [1 - $0.x, $0.y] },
+        return PhoneHand(x: r(1 - P[8].x), y: r(P[8].y),
+                         px: r(1 - (P[4].x + P[8].x) / 2), py: r((P[4].y + P[8].y) / 2),
+                         gap: r(gap), size: r(size), line: 0.32, pinch: pinch,
+                         palm: [r(1 - palm.x), r(palm.y)], lm: P.map { [r(1 - $0.x), r($0.y)] },
                          fingers: fingers, fp: fp, shape: shape, dir: shape == "palm" ? pointing : "",
-                         dist: metres)
+                         dist: metres.map(r), side: side)
     }
 
     /// Distance in metres at a point (0 to 1 each way): the middle of a 3 by 3 patch of valid readings, so one bad pixel does not decide it.
@@ -192,7 +213,7 @@ final class HandReader: @unchecked Sendable {
     func start(model: AppModel) {
         guard Self.canRead, !running else { return }
         problem = nil; failingSince = nil
-        camera.onHands = { [weak self] hands in Task { @MainActor in self?.receive(hands, model: model) } }
+        camera.onHands = { [weak self] hands, asp in Task { @MainActor in self?.receive(hands, asp: asp, model: model) } }
         camera.onProblem = { [weak self] msg in Task { @MainActor in self?.fail(msg) } }
         camera.run()
         running = true
@@ -222,16 +243,16 @@ final class HandReader: @unchecked Sendable {
         stop()
     }
 
-    private func receive(_ hands: [PhoneHand], model: AppModel) {
+    private func receive(_ hands: [PhoneHand], asp: Double, model: AppModel) {
         guard running else { return }
         seen = hands.count
         dists = hands.map(\.dist)
         guard !sending else { return }
         guard let http = model.http, let key = model.config?.key("call"), !key.isEmpty, model.config?.origins["call"] != nil else {
-            problem = "This phone has no PL Call address or key. Add them in Settings, Keys, then tap Start again."
+            fail("This phone has no PL Call address or key, so the camera is off. Add them in Settings, Keys, then tap Start again.")   // nothing can be sent, so the camera does not stay on
             return
         }
-        guard let body = try? JSONEncoder().encode(PhoneHandsRecord(hands: hands)) else { return }
+        guard let body = try? JSONEncoder().encode(PhoneHandsRecord(hands: hands, asp: asp, fps: min(perSecond, 60))) else { return }
         sending = true
         Task {
             defer { sending = false }

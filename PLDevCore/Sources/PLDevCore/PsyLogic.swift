@@ -73,6 +73,25 @@ public enum PsyLogic {
         return justDone ? .done : .idle
     }
 
+    /// The one line a dangerous approval shows first: it deletes, it spends, or it cannot be undone. Nil for an ordinary approval.
+    /// The same word lists as the PC app (jarvis-os native/src/hands.rs consequence), so both ask for the 2 second hold on the same asks.
+    public static func consequence(_ desc: String, _ text: String = "") -> String? {
+        let lower = (desc + " " + text).lowercased()
+        let words = Set(lower.split { !($0.isLetter || $0.isNumber) }.map(String.init))
+        func has(_ list: [String]) -> Bool { !words.isDisjoint(with: list) }
+        let kind: String
+        if has(["delete", "deletes", "deleted", "remove", "removes", "erase", "erases", "wipe", "wipes", "purge", "overwrite", "rm", "del", "rmdir"]) {
+            kind = "Deletes"
+        } else if has(["spend", "spends", "pay", "pays", "charge", "charges", "buy", "buys", "purchase", "refund", "refunds"]) || lower.contains("$") {
+            kind = "Spends money"
+        } else if has(["irreversible", "permanent", "permanently", "force"]) || lower.contains("cannot be undone") || lower.contains("can't be undone") {
+            kind = "Cannot be undone"
+        } else {
+            return nil
+        }
+        return "\(kind): \(desc.prefix(120))"
+    }
+
     /// The text with anything that looks like a key taken out, and how many were. Commit hashes and ids stay.
     public static func scrub(_ s: String) -> (text: String, removed: Int) {
         var out = "", word = "", n = 0

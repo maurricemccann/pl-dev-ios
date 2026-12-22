@@ -229,14 +229,20 @@ struct ClaudeAsks: View {
                         }.disabled(busy).padding(.vertical, 4)
                     }
                     ForEach(asks.filter { $0.options.isEmpty }) { a in
+                        let danger = PsyLogic.consequence(a.what.isEmpty ? a.tool : a.what, a.detail ?? "")   // the exact command counts: a delete, a spend or a forced step is held 2 s, as on the PC
                         VStack(alignment: .leading, spacing: 6) {
                             Text(a.tool).font(.headline)
                             Text(a.what).font(.subheadline)
                             if let d = a.detail { Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled) }
+                            if let danger { PsyConsequence(line: danger) }
                             Text("A yes covers this one action only.").font(.caption2).foregroundStyle(.tertiary)
                             HStack {
-                                SwiftUI.Button { answer(a, allow: true) } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }
-                                    .buttonStyle(.borderedProminent)
+                                if let danger {
+                                    PsyHoldButton(title: "Approve", consequence: danger) { answer(a, allow: true) }
+                                } else {
+                                    SwiftUI.Button { answer(a, allow: true) } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44) }
+                                        .buttonStyle(.borderedProminent)
+                                }
                                 SwiftUI.Button { answer(a, allow: false) } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 44) }
                                     .buttonStyle(.bordered)
                             }.disabled(busy)

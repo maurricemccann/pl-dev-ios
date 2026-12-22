@@ -31,6 +31,17 @@ final class PsyLogicTests: XCTestCase {
         XCTAssertNil(PsyEvent.parse(Data("no".utf8)))
     }
 
+    /// The PC app's own cases (jarvis-os native/src/hands.rs tests), so the phone and the PC hold on the same approvals.
+    func testDangerApprovalsNameTheirConsequence() {
+        XCTAssertEqual(PsyLogic.consequence("Delete the three old drafts"), "Deletes: Delete the three old drafts")
+        XCTAssertNil(PsyLogic.consequence("Post the weekly note"), "an ordinary approval keeps the quick yes")
+        XCTAssertEqual(PsyLogic.consequence("Run the render", "costs $4.20"), "Spends money: Run the render")
+        XCTAssertEqual(PsyLogic.consequence("Push the branch", "git push --force origin wip"), "Cannot be undone: Push the branch")
+        XCTAssertEqual(PsyLogic.consequence("Clean up", "rm old.txt"), "Deletes: Clean up")   // the exact command counts, not only the title
+        XCTAssertNil(PsyLogic.consequence("Read the form", "warm storm"), "rm inside a longer word is not a delete")
+        XCTAssertEqual(PsyLogic.consequence(String(repeating: "x", count: 200), "this cannot be undone")?.count, "Cannot be undone: ".count + 120)
+    }
+
     func testMoodOrder() {
         func m(_ c: Bool = true, asks: Int = 0, l: Bool = false, s: Bool = false, w: Bool = false, f: Bool = false, d: Bool = false) -> PsyMood {
             PsyLogic.mood(connected: c, asks: asks, listening: l, speaking: s, waiting: w, failed: f, justDone: d)

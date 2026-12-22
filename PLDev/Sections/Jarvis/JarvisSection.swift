@@ -343,16 +343,22 @@ struct JarvisApprovals: View {
                 if items.isEmpty { HUDSection("The board") { Text("Nothing from the board waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) } }
                 ResultLine(text: result)
                 ForEach(items) { a in
+                    let danger = PsyLogic.consequence(a.description, a.text ?? "")   // deletes, spends or cannot be undone: Approve is held 2 s and is never a swipe
                     VStack(alignment: .leading, spacing: 3) {
                         Text(a.description).font(Font.pl(.headline))
                         if let t = a.text, !t.isEmpty { Text(t).font(Font.pl(.caption)).foregroundStyle(.secondary).lineLimit(4) }
                         if let c = a.created_at { Ago(text: c).font(Font.pl(.caption2)).foregroundStyle(.secondary) }
+                        if let danger { PsyConsequence(line: danger) }
                         HStack {   // visible 44 pt targets: a swipe is not the only way to answer (his phone, 12-21)
-                            SwiftUI.Button { asking = (a, "accept") } label: { Label(a.accept_label ?? "Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent).tint(PLOS.ok)
+                            if let danger {
+                                PsyHoldButton(title: a.accept_label ?? "Approve", consequence: danger) { decide(a, "accept", reload) }
+                            } else {
+                                SwiftUI.Button { asking = (a, "accept") } label: { Label(a.accept_label ?? "Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent).tint(PLOS.ok)
+                            }
                             SwiftUI.Button { asking = (a, "reject") } label: { Label(a.reject_label ?? "Reject", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.bordered)
                         }
                     }
-                    .swipeActions(edge: .trailing) { Button(a.accept_label ?? "Approve") { asking = (a, "accept") }.tint(PLOS.ok) }
+                    .swipeActions(edge: .trailing) { if danger == nil { Button(a.accept_label ?? "Approve") { asking = (a, "accept") }.tint(PLOS.ok) } }
                     .swipeActions(edge: .leading) { Button(a.reject_label ?? "Reject") { asking = (a, "reject") }.tint(PLOS.danger) }
                 }
             }
@@ -360,18 +366,21 @@ struct JarvisApprovals: View {
                                 isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
                 if let pick = asking {
                     let (a, d) = pick
-                    Button(d == "accept" ? (a.accept_label ?? "Approve") : (a.reject_label ?? "Reject"), role: d == "reject" ? .destructive : nil) {
-                        Task {
-                            do { _ = try await Jarvis.post("api/approvals/decide", ["id": a.id, "decision": d], Jarvis.Answer.self, model: model, timeout: 60)
-                                result = d == "accept" ? "Approved." : "Rejected."; tick += 1 }
-                            catch { result = "Not sent. \(plainSentence(error))" }
-                            await reload()
-                        }
-                    }
+                    Button(d == "accept" ? (a.accept_label ?? "Approve") : (a.reject_label ?? "Reject"), role: d == "reject" ? .destructive : nil) { decide(a, d, reload) }
                 }
                 Button("Cancel", role: .cancel) {}
             }
             .sensoryFeedback(PLHaptic.commit, trigger: tick)
+        }
+    }
+
+    /// Sends his answer on a board approval, then reads the list again. The confirm dialog and the 2 second hold both end here.
+    private func decide(_ a: Jarvis.Approval, _ d: String, _ reload: @escaping () async -> Void) {
+        Task {
+            do { _ = try await Jarvis.post("api/approvals/decide", ["id": a.id, "decision": d], Jarvis.Answer.self, model: model, timeout: 60)
+                result = d == "accept" ? "Approved." : "Rejected."; tick += 1 }
+            catch { result = "Not sent. \(plainSentence(error))" }
+            await reload()
         }
     }
 }
@@ -387,10 +396,19 @@ struct ControlWaiting: View {
         HUDSection("Control Room") {
             if cards.isEmpty { Text(note ?? "No job waits for you.").font(Font.pl(.caption)).foregroundStyle(.secondary) }
             ForEach(cards, id: \.id) { c in
+                let danger = PsyLogic.consequence(c.words, c.scope)   // a job that deletes, spends or cannot be undone: its cost and reach show here and Approve is held 2 s
                 VStack(alignment: .leading, spacing: 6) {
                     Text(c.words).font(Font.pl(.headline))
+                    if let danger {
+                        PsyConsequence(line: danger)
+                        Text(c.scope).font(Font.pl(.caption)).foregroundStyle(.secondary)
+                    }
                     HStack {
-                        SwiftUI.Button { asking = c } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent)
+                        if let danger {
+                            PsyHoldButton(title: "Approve", consequence: danger) { tap(c, true) }
+                        } else {
+                            SwiftUI.Button { asking = c } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.borderedProminent)
+                        }
                         SwiftUI.Button { tap(c, false) } label: { Label("Cancel", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: PLMetric.touch) }.buttonStyle(.bordered)
                     }.disabled(busy)
                 }.padding(.vertical, 4)
