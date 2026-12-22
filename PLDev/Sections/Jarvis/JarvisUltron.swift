@@ -186,9 +186,11 @@ struct JarvisTownStrip: View {
         SwiftUI.Button {
             if let u = URL(string: "pldev://section/town"), let l = DeepLink(url: u) { model.open(l) }
         } label: {
-            Image(uiImage: TownPainter.street(mode: scheme == .dark ? .night : .day))
-                .resizable().interpolation(.none).scaledToFill()
-                .frame(maxWidth: .infinity).frame(height: 84).clipped()
+            // the picture is an overlay so its own width never sizes the row: as the row's content, the street (816 pt wide at this height)
+            // made Today's whole stack 816 pt wide and centred, so every card began off the left edge (his screenshot 12-21)
+            Color.clear.frame(maxWidth: .infinity).frame(height: 84)
+                .overlay { Image(uiImage: TownPainter.street(mode: scheme == .dark ? .night : .day)).resizable().interpolation(.none).scaledToFill() }
+                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: PLRadius.row, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
                     Text("TOWN ›").font(Font.pl(.caption, design: .monospaced)).foregroundStyle(PLOS.reactor)

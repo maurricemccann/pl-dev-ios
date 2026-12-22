@@ -27,10 +27,11 @@ struct JarvisCurate: View {
                         if let img = p.image { img.resizable().scaledToFit().frame(maxWidth: .infinity).accessibilityLabel(p.piece.name ?? "Piece") }
                         else { Text("The picture did not load. The piece is still on the list.").font(Font.pl(.caption)).foregroundStyle(.secondary) }
                         Text(p.piece.name ?? "Unnamed piece").font(Font.pl(.headline))
-                        HStack {
-                            markButton("Keep", "checkmark", "keep", p.piece, reload)
-                            markButton("Maybe", "questionmark", "maybe", p.piece, reload)
-                            markButton("Cut", "scissors", "cut", p.piece, reload)
+                        // three across while the words fit, the words alone when the icons crowd them, stacked at the largest text sizes (his screenshot 12-21: "Ke ep")
+                        ViewThatFits(in: .horizontal) {
+                            HStack { marks(p.piece, reload, icons: true) }
+                            HStack { marks(p.piece, reload, icons: false) }
+                            VStack { marks(p.piece, reload, icons: true) }
                         }
                         .disabled(saving)
                     }
@@ -48,8 +49,16 @@ struct JarvisCurate: View {
         }
     }
 
-    @ViewBuilder private func markButton(_ title: String, _ symbol: String, _ v: String, _ piece: Jarvis.CuratePiece, _ reload: @escaping () async -> Void) -> some View {
-        let button = SwiftUI.Button { mark(piece, v, reload) } label: { Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: PLMetric.touch) }
+    @ViewBuilder private func marks(_ piece: Jarvis.CuratePiece, _ reload: @escaping () async -> Void, icons: Bool) -> some View {
+        markButton("Keep", "checkmark", "keep", piece, reload, icons)
+        markButton("Maybe", "questionmark", "maybe", piece, reload, icons)
+        markButton("Cut", "scissors", "cut", piece, reload, icons)
+    }
+
+    @ViewBuilder private func markButton(_ title: String, _ symbol: String, _ v: String, _ piece: Jarvis.CuratePiece, _ reload: @escaping () async -> Void, _ icon: Bool) -> some View {
+        let button = SwiftUI.Button { mark(piece, v, reload) } label: {
+            Group { if icon { Label(title, systemImage: symbol) } else { Text(title) } }.lineLimit(1).frame(maxWidth: .infinity, minHeight: PLMetric.touch)
+        }
         if v == "keep" { button.buttonStyle(.borderedProminent).tint(PLOS.ok) } else { button.buttonStyle(.bordered) }
     }
 
