@@ -48,10 +48,9 @@ struct JarvisCurate: View {
         }
     }
 
-    private func markButton(_ title: String, _ symbol: String, _ v: String, _ piece: Jarvis.CuratePiece, _ reload: @escaping () async -> Void) -> some View {
-        SwiftUI.Button { mark(piece, v, reload) } label: { Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: PLMetric.touch) }
-            .buttonStyle(v == "keep" ? .borderedProminent : .bordered)
-            .tint(v == "keep" ? PLOS.ok : nil)
+    @ViewBuilder private func markButton(_ title: String, _ symbol: String, _ v: String, _ piece: Jarvis.CuratePiece, _ reload: @escaping () async -> Void) -> some View {
+        let button = SwiftUI.Button { mark(piece, v, reload) } label: { Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: PLMetric.touch) }
+        if v == "keep" { button.buttonStyle(.borderedProminent).tint(PLOS.ok) } else { button.buttonStyle(.bordered) }
     }
 
     private func mark(_ piece: Jarvis.CuratePiece, _ v: String, _ reload: @escaping () async -> Void) {
