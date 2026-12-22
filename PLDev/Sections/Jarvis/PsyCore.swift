@@ -1,7 +1,8 @@
 import SwiftUI
 
-// Psyclaupse's living core on the phone: the PC app's gold cloud of grains (jarvis-os native/src/hud.rs, particle_orb), drawn by SwiftUI's Canvas.
-// The shape says the state: it kneads at rest, folds into a turning sail while thinking, loosens on an error, and flushes when a reply is done.
+// Psyclaupse's living core on the phone. It is the PC app's eye, drawn by the PC's own shader (EyeView.swift, Eye.metal). If that program
+// cannot be set up, the older gold cloud of grains stands in (jarvis-os native/src/hud.rs, particle_orb), drawn here by SwiftUI's Canvas.
+// The cloud's shape says the state: it kneads at rest, folds into a turning sail while thinking, loosens on an error, and flushes when a reply is done.
 
 /// The live values, eased toward the mood so nothing snaps. A plain class: stepping it must not redraw the screen by itself.
 final class PsyOrbState {
@@ -49,11 +50,20 @@ struct PsyOrb: View {
     var body: some View {
         // small in the crown: fewer grains and frames, the same shape
         let big = size > 120
-        TimelineView(.animation(minimumInterval: big ? 1.0 / 30 : 1.0 / 20, paused: still || mood == .down)) { tl in
-            let f = state.step(mood, at: tl.date.timeIntervalSinceReferenceDate, voice: voice, still: still || mood == .down)
-            Canvas { ctx, sz in PsyOrb.draw(&ctx, sz, f, grains: big ? 1300 : 260, light: scheme == .light) }
+        Group {
+            if let pipeline = EyeGPU.pipeline {
+                // the eye takes no touches itself: the button around it does, through the shape below
+                EyeView(mood: mood, voice: voice, still: still || mood == .down, light: scheme == .light, fps: big ? 60 : 30, pipeline: pipeline)
+                    .allowsHitTesting(false)
+            } else {
+                TimelineView(.animation(minimumInterval: big ? 1.0 / 30 : 1.0 / 20, paused: still || mood == .down)) { tl in
+                    let f = state.step(mood, at: tl.date.timeIntervalSinceReferenceDate, voice: voice, still: still || mood == .down)
+                    Canvas { ctx, sz in PsyOrb.draw(&ctx, sz, f, grains: big ? 1300 : 260, light: scheme == .light) }
+                }
+            }
         }
         .frame(width: size, height: size)
+        .contentShape(Rectangle())
         .accessibilityHidden(true)
     }
 
@@ -66,14 +76,6 @@ struct PsyOrb: View {
         let halo = r * 1.45
         ctx.fill(Path(ellipseIn: CGRect(x: c.x - halo, y: c.y - halo, width: halo * 2, height: halo * 2)),
                  with: .radialGradient(Gradient(colors: [color(lit, 0.34 + 0.35 * f.level), .clear]), center: c, startRadius: 0, endRadius: halo))
-
-        // three dashed rings turning against each other
-        for (rad, speed, dash, w) in [(1.16, 0.18, 0.06, 1.0), (1.26, -0.11, 0.14, 1.4), (1.36, 0.07, 0.03, 0.7)] {
-            let rr = r * rad * (1 + 0.03 * f.level)
-            var p = Path(); p.addArc(center: .zero, radius: rr, startAngle: .zero, endAngle: .degrees(360), clockwise: false)
-            var g = ctx; g.translateBy(x: c.x, y: c.y); g.rotate(by: .radians(t * speed))
-            g.stroke(p, with: .color(color(lit, 0.25 + 0.3 * f.level)), style: StrokeStyle(lineWidth: w, dash: [rr * dash, rr * dash * 0.8]))
-        }
 
         // the grains, sorted into six depths and drawn as six paths, far first: one fill each instead of thousands
         var layers = [Path](repeating: Path(), count: 6)

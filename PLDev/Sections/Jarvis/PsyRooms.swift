@@ -60,6 +60,7 @@ struct PsyVision: View {
                     Text(mood.word.uppercased()).font(Font.pl(.subheadline, design: .monospaced)).kerning(2).foregroundStyle(mood == .ask ? PLOS.warn : PLOS.reactor)
                     ScrollView { Text(link.now(mood)).font(Font.pl(.body)).multilineTextAlignment(.center).frame(maxWidth: .infinity) }.frame(maxHeight: 130)
                     if let note = link.note, mood != .error { Text(note).font(Font.pl(.caption)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                    if let why = EyeGPU.failure { Text("The eye could not be drawn (\(why)), so the dots stand in. Tell the session this line.").font(Font.pl(.caption)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
                     Spacer(minLength: 0)
                     HStack(spacing: 10) {
                         if mood == .ask { way("Answer it", "checkmark.seal") { leave(.approvals) } }
