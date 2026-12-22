@@ -90,6 +90,7 @@ struct JarvisHome: View {
     }
     private var pcUp: Bool? { pc == .unknown ? nil : pc != .down }
     @State private var showPerformance = false
+    @State private var showHands = false                 // the Hands sensor page (S368): the phone reads the hands for the PC
     @State private var link = PsyLink()                  // the one line to Claude: crown, NOW, Vision mode, Ask and Activity read it
     @State private var vision = false
 
@@ -149,6 +150,7 @@ struct JarvisHome: View {
         .fullScreenCover(isPresented: $vision) { PsyVision(model: model, link: link) { r in withAnimation(.snappy) { room = r } } }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .navigationDestination(isPresented: $showPerformance) { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") }
+        .navigationDestination(isPresented: $showHands) { PsyHandsPage(model: model) }
         .navigationTitle(room.title)
         .navigationSubtitle("Psyclaupse")
         .navigationBarTitleDisplayMode(.inline)
@@ -167,6 +169,7 @@ struct JarvisHome: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button("Hands sensor", systemImage: "hand.raised") { showHands = true }
                     Button("Set up again", systemImage: "arrow.counterclockwise") { UserDefaults.standard.set(false, forKey: "pldev.setup.done") }
                 } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: PLMetric.touch) }
                 .accessibilityLabel("Psyclaupse options")
