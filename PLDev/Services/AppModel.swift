@@ -113,6 +113,7 @@ enum OriginReach: Equatable {
         if !order.contains("jarvis") { order.insert("jarvis", at: order.firstIndex(of: "house").map { $0 + 1 } ?? order.count) }   // Jarvis on the phone (his ask 12-02, S361)
         if !order.contains("plworld") { order.insert("plworld", at: order.firstIndex(of: "town").map { $0 + 1 } ?? order.count) }   // PL World is a game now (S366)
         if !order.contains("desktop") { order.insert("desktop", at: order.firstIndex(of: "binder").map { $0 + 1 } ?? order.count) }   // PL Desktop (his ask 12-13, S368)
+        if !order.contains("figuide") { order.insert("figuide", at: order.firstIndex(of: "gate").map { $0 + 1 } ?? order.count) }   // Fi Guide, after the Gate (his ask 12-22, S368)
         var listed = config
         listed.sections = order   // the readiness check counts the added Calendar as listed (his 11-24 screenshot: "does not list this section")
         for id in ThemeFeed.homeOrder(order) where seen.insert(id).inserted {
