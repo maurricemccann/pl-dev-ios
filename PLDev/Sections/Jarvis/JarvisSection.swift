@@ -92,7 +92,6 @@ struct JarvisHome: View {
     @State private var showPerformance = false
     @State private var link = PsyLink()                  // the one line to Claude: crown, NOW, Vision mode, Ask and Activity read it
     @State private var vision = false
-    @Namespace private var glass
 
     var body: some View {
         Group {
@@ -120,51 +119,13 @@ struct JarvisHome: View {
             case .curate: JarvisCurate(model: model) { withAnimation(.snappy) { room = .today } }
             }
         }
+        // the room row is gone (his pick 12-21, after it ran off the right edge): the title is the room menu (.toolbarTitleMenu below),
+        // so every room gets the full height. What is left up here is Today's greeting.
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                // nine rooms do not fit a segmented control: one scrolling row, 44 pt each, what waits counted on Approvals
-                // Liquid Glass (his ask 12-03): one glass strip, the chosen room a tinted glass capsule that morphs between tabs.
-                // The row scrolls to the chosen room by id when the room changes and again after it loads (see .task below).
-                ScrollViewReader { bar in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 4) {
-                            ForEach(JarvisRoom.allCases) { r in
-                                SwiftUI.Button { withAnimation(.snappy) { room = r } } label: {
-                                    Text(r == .approvals && (waiting ?? 0) > 0 ? "Approvals · \(waiting!)" : r.title)
-                                        .font(Font.pl(.subheadline, weight: room == r ? .semibold : .regular))
-                                        .foregroundStyle(room == r ? .primary : .secondary)
-                                        .padding(.horizontal, 14).frame(minHeight: PLMetric.touch)
-                                        .contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .glassEffect(room == r ? .regular.tint(PLOS.reactor.opacity(0.22)).interactive() : .identity, in: Capsule())   // the chosen room lit in the reactor tint (his "More Jarvis", 12-03)
-                                .glassEffectID(r == room ? "on" : r.rawValue, in: glass)
-                                .accessibilityAddTraits(room == r ? .isSelected : [])
-                                .id(r)
-                            }
-                        }
-                        .padding(4)
-                        .scrollTargetLayout()
-                    }
-                    .glassEffect(.regular, in: Capsule())
-                    .padding(.horizontal)
-                }
-                // keep his tab in view (his 12-03, second report: on Standing the row sat back at Today). scrollPosition(id:) could
-                // not see the tabs through the glass container, so the bar scrolls to the tab by id, again once the room has loaded
-                .task(id: room) {
-                    for wait in [0, 350, 1200] {
-                        try? await Task.sleep(for: .milliseconds(wait))
-                        withAnimation(.snappy) { bar.scrollTo(room, anchor: .center) }
-                    }
-                }
-                }
-                // the greeting and one line of system state, as the phone Jarvis builds open (NEURO ZX, Jarvis LNX; 12-03)
-                if room == .today {
-                    // his name in his hand over the breathing orb (Ultron pass 12-20); a dead PC is said as that, never as "nothing waits"
-                    JarvisCrown(line: greeting + status, down: pc == .down, link: link) { vision = true }.padding(.horizontal).padding(.bottom, 4)
-                }
-            }.padding(.top, 6)
+            if room == .today {
+                // his name in his hand over the breathing orb (Ultron pass 12-20); a dead PC is said as that, never as "nothing waits"
+                JarvisCrown(line: greeting + status, down: pc == .down, link: link) { vision = true }.padding(.horizontal).padding(.top, 6).padding(.bottom, 4)
+            }
         }
         .onChange(of: mindTab) { _, t in if t == .board { room = .board; mindTab = .buttons } }
         .task {   // the count on Approvals and the greeting line, every 30 s while Jarvis is open
@@ -188,8 +149,21 @@ struct JarvisHome: View {
         .fullScreenCover(isPresented: $vision) { PsyVision(model: model, link: link) { r in withAnimation(.snappy) { room = r } } }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .navigationDestination(isPresented: $showPerformance) { ScrollView { PerformancePage(model: model) }.navigationTitle("Performance") }
-        .navigationTitle("Psyclaupse")
+        .navigationTitle(room.title)
+        .navigationSubtitle("Psyclaupse")
         .navigationBarTitleDisplayMode(.inline)
+        // tap the title, pick a room: the chosen one carries the tick, Approvals carries what waits
+        .toolbarTitleMenu {
+            Picker("Room", selection: $room) {
+                ForEach(JarvisRoom.allCases) { r in
+                    if r == .approvals, let n = waiting, n > 0 {
+                        Label(n > 50 ? "Approvals · \(n)" : r.title, systemImage: n > 50 ? "exclamationmark.circle" : "\(n).circle").tag(r)
+                    } else {
+                        Text(r.title).tag(r)
+                    }
+                }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
