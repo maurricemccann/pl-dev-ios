@@ -287,7 +287,7 @@ struct PsyHandsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Stand this phone with its back to you, plugged in. The back camera reads both hands and sends only their positions to your PC, which uses them in place of the webcam.")
+                Text("Stand this phone upright with its back to you, plugged in. On the PC, open hands mode, then Settings, and set Hand camera to Phone. The back camera reads both hands and sends only their positions to your PC, which uses them in place of the webcam.")
                     .font(Font.pl(.footnote)).foregroundStyle(.secondary)
                 if PhoneHands.canRead {
                     cameraMark
