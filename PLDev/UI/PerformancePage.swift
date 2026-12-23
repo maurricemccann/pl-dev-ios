@@ -845,10 +845,10 @@ struct PerformancePage: View {
                     figure("Week limit", u.week?.pct.map { String(format: "%.0f%%", $0) } ?? "\u{2014}")
                 }
                 if let b = u.block, let left = b.minutes_left, b.active == true {
-                    Text("Block ends \(b.block_end ?? ""), \(left) min left. Read \(String((b.generated ?? "").prefix(16))).").font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                    Text("Block ends \(b.block_end ?? ""), \(left) min left. Read \(HouseClock.said(b.generated)).").font(Font.pl(.caption2)).foregroundStyle(.secondary)
                 }
                 if let w = u.week, w.pct != nil {
-                    Text("Week limit read \(String((w.read_at ?? "").prefix(16)))\(w.resets.map { ", resets \($0)" } ?? "").").font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                    Text("Week limit read \(HouseClock.said(w.read_at))\(w.resets.map { ", resets \(HouseClock.said($0))" } ?? "").").font(Font.pl(.caption2)).foregroundStyle(.secondary)
                 } else {
                     Text("The limits show here once a Claude Code session on the PC has read them.")
                         .font(Font.pl(.caption2)).foregroundStyle(.secondary)
@@ -863,7 +863,7 @@ struct PerformancePage: View {
                         Divider().frame(height: 34)
                         figure("Spent, 30 days", dollars(c.spent_30d))
                     }
-                    Text("Read off the Console \(String((c.read_at ?? "").prefix(16)))\(c.expires.map { ", credit expires \(String($0.prefix(10)))" } ?? ""). Board, batches, agents and web search all draw on it.")
+                    Text("Read off the Console \(HouseClock.said(c.read_at))\(c.expires.map { ", credit expires \(HouseClock.said($0))" } ?? ""). Board, batches, agents and web search all draw on it.")
                         .font(Font.pl(.caption2)).foregroundStyle(.secondary)
                 } else {
                     Text("Shows once a session has read the Console's Billing page.").font(Font.pl(.caption2)).foregroundStyle(.secondary)
@@ -877,7 +877,7 @@ struct PerformancePage: View {
                         figure("Resets", d.resets ?? "\u{2014}")
                     }
                     if let of = d.of, of > 0 { ProgressView(value: min(used / of, 1)).tint(PLTone.accent) }
-                    Text("Read off your usage page \(String((d.read_at ?? "").prefix(16))).").font(Font.pl(.caption2)).foregroundStyle(.secondary)
+                    Text("Read off your usage page \(HouseClock.said(d.read_at)).").font(Font.pl(.caption2)).foregroundStyle(.secondary)
                 } else {
                     Text("Not read yet: tell a session the Duet number on your usage page.").font(Font.pl(.caption2)).foregroundStyle(.secondary)
                 }
