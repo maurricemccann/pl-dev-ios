@@ -56,3 +56,20 @@ private struct DeskMenuRow: PrimitiveButtonStyle {
         .buttonStyle(.borderless)   // keeps the red of a row that deletes
     }
 }
+
+extension View {
+    /// Every `.pickerStyle(.menu)` in PL DEV lands here, because a plain function wins over the system's generic one. A menu picker opens the
+    /// same system menu as above, so on the display it pushes its choices as a page of the window instead.
+    func pickerStyle(_ style: MenuPickerStyle) -> some View { modifier(DeskPicker()) }
+
+    /// The system's own function, reached through a generic so it is not the one above again.
+    fileprivate func systemPicker<S: PickerStyle>(_ style: S) -> some View { pickerStyle(style) }
+}
+
+private struct DeskPicker: ViewModifier {
+    @Environment(\.onDesk) private var onDesk
+
+    func body(content: Content) -> some View {
+        if onDesk { content.systemPicker(.navigationLink) } else { content.systemPicker(.menu) }
+    }
+}
