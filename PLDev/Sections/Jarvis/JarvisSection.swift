@@ -89,6 +89,18 @@ struct JarvisHome: View {
         return pause + (n == 0 ? " Nothing waits for you." : " \(n) \(n == 1 ? "thing waits" : "things wait") for you.")
     }
     private var pcUp: Bool? { pc == .unknown ? nil : pc != .down }
+    @Environment(\.onDesk) private var onDesk
+    private var rooms: some View {
+        Picker("Room", selection: $room) {
+            ForEach(JarvisRoom.allCases) { r in
+                if r == .approvals, let n = waiting, n > 0 {
+                    Label(n > 50 ? "Approvals · \(n)" : r.title, systemImage: n > 50 ? "exclamationmark.circle" : "\(n).circle").tag(r)
+                } else {
+                    Text(r.title).tag(r)
+                }
+            }
+        }
+    }
     @State private var showPerformance = false
     @State private var showHands = false                 // the Hands sensor page (S368): the phone reads the hands for the PC
     @State private var link = PsyLink()                  // the one line to Claude: crown, NOW, Vision mode, Ask and Activity read it
@@ -155,18 +167,14 @@ struct JarvisHome: View {
         .navigationSubtitle("Psyclaupse")
         .navigationBarTitleDisplayMode(.inline)
         // tap the title, pick a room: the chosen one carries the tick, Approvals carries what waits
-        .toolbarTitleMenu {
-            Picker("Room", selection: $room) {
-                ForEach(JarvisRoom.allCases) { r in
-                    if r == .approvals, let n = waiting, n > 0 {
-                        Label(n > 50 ? "Approvals · \(n)" : r.title, systemImage: n > 50 ? "exclamationmark.circle" : "\(n).circle").tag(r)
-                    } else {
-                        Text(r.title).tag(r)
-                    }
+        .toolbarTitleMenu { if !onDesk { rooms } }
+        .toolbar {
+            if onDesk {   // on the display the title's menu is the system's, which the trackpad cannot press
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu { rooms } label: { Image(systemName: "list.bullet").frame(minWidth: 44, minHeight: PLMetric.touch) }
+                        .accessibilityLabel("Pick a room")
                 }
             }
-        }
-        .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Hands sensor", systemImage: "hand.raised") { showHands = true }

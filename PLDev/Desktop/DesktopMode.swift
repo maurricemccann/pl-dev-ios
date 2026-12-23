@@ -891,7 +891,7 @@ enum Desk {
     /// The older way in: press the control under the point through the page (a web view) or the screen's own list of controls.
     private func pressButton(at p: CGPoint) {
         guard let canvas, let window = canvas.window else { return }
-        let hit = canvas.hitTest(p, with: nil)
+        let hit = window.hitTest(canvas.convert(p, to: nil), with: nil) ?? canvas.hitTest(p, with: nil)   // the top thing first: a sheet lies above the desktop, and the room under it answered in its place
         var view = hit
         while let v = view {
             if let web = v as? WKWebView {
@@ -1932,6 +1932,7 @@ private struct DeskContent: View {
                 Text(missing).font(.pl(size: 15)).multilineTextAlignment(.center).padding(24)
             } else {
                 NavigationStack { section.makeRoot(model: AppModel.shared) }
+                    .environment(\.onDesk, true)   // its menus open as sheets here (DeskMenu.swift)
             }
         } else {
             Text("This build does not have that app.").padding(24)
