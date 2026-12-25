@@ -313,6 +313,22 @@ var curateCategories: [(String, String)] { ThemeFeed.pairs(ThemeFeed.feed?.lists
         await LibraryData.shared.post(body, model: model)
     }
 
+    /// Verdicts save behind him: the card leaves at once and the mark goes through the outbox (on disk, sent in order, a refusal
+    /// counted). Waiting for the answer held the card in place on a slow network (his report 12-25).
+    private func save(_ body: [String: String], model: AppModel) {
+        MarkOutbox.add(body)
+        Task { await MarkOutbox.flush(model: model) }
+    }
+
+    /// The words in the box go with the verdict, without waiting for them.
+    private func sendComment(_ it: LibraryItem, model: AppModel) {
+        let t = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !mode.isCategories, !mode.isMaybes, t != csaved else { return }
+        marks[it.vault_id, default: TasteMark(v: "")].comment = t
+        csaved = t
+        save(["only": "comment", "id": it.vault_id, "comment": String(t.prefix(1000))], model: model)
+    }
+
     func saveComment(model: AppModel) async {
         guard let it = current, !mode.isCategories, !mode.isMaybes else { return }
         let t = comment.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -327,19 +343,18 @@ var curateCategories: [(String, String)] { ThemeFeed.pairs(ThemeFeed.feed?.lists
     /// nothing for a keep, the maybes deck sends the typed note, a re-pass maybe carries its image / phrase / layout tag.
     func commit(_ dir: String, tag: String? = nil, model: AppModel) async {
         guard !committing, !starred, let it = current else { return }
-        committing = true; defer { committing = false }
-        await saveComment(model: model)
+        sendComment(it, model: model)
         let prev = marks[it.vault_id], c = carried(it)
         let leaves = mode.rePassRules && dir == "keep" && (c.prev == "keep" || c.prev == "fav")
         if leaves {
             var b = ["id": it.vault_id, "v": "keep"]; if !c.note.isEmpty { b["note"] = c.note }
-            _ = await post(b, model: model)   // stamps the time so it leaves the re-pass; note and comment stay as they were
+            save(b, model: model)   // stamps the time so it leaves the re-pass; note and comment stay as they were
             marks[it.vault_id] = TasteMark(v: "keep", note: c.note.isEmpty ? nil : c.note, comment: prev?.comment)
         } else if !(mode.kind == .favs && dir == "keep") {
             var b = ["id": it.vault_id, "v": dir]
             let n = mode.isMaybes ? note.trimmingCharacters(in: .whitespacesAndNewlines) : (mode.maybeNeedsTag && dir == "maybe" ? (tag ?? "") : "")
             if !n.isEmpty { b["note"] = n }
-            _ = await post(b, model: model)
+            save(b, model: model)
             marks[it.vault_id] = TasteMark(v: dir, note: n.isEmpty ? nil : n, comment: prev?.comment)
         }
         if dir == "cut" { PLHaptics.cut() } else if dir == "keep" { PLHaptics.keep() }   // apple lane: each verdict has its own feel
@@ -350,9 +365,9 @@ var curateCategories: [(String, String)] { ThemeFeed.pairs(ThemeFeed.feed?.lists
     func favourite(model: AppModel) async {
         guard !committing, !starred, let it = current else { return }
         committing = true
-        await saveComment(model: model)
+        sendComment(it, model: model)
         let prev = marks[it.vault_id]
-        _ = await post(["id": it.vault_id, "v": "keep", "note": "fav"], model: model)
+        save(["id": it.vault_id, "v": "keep", "note": "fav"], model: model)
         marks[it.vault_id] = TasteMark(v: "keep", note: "fav", comment: prev?.comment)
         starred = true; tick += 1
         PLHaptics.crown()   // apple lane
@@ -364,9 +379,8 @@ var curateCategories: [(String, String)] { ThemeFeed.pairs(ThemeFeed.feed?.lists
     /// An edited archive work: keep the work but revert its edit (applied at the next archive publish).
     func keepOriginal(model: AppModel) async {
         guard !committing, let it = current else { return }
-        committing = true; defer { committing = false }
         let prev = marks[it.vault_id]
-        _ = await post(["id": it.vault_id, "v": "keep", "note": "use-original"], model: model)
+        save(["id": it.vault_id, "v": "keep", "note": "use-original"], model: model)
         marks[it.vault_id] = TasteMark(v: "keep", note: "use-original", comment: prev?.comment)
         advance(it, dir: "keep", prev: prev)
     }
@@ -404,9 +418,9 @@ var curateCategories: [(String, String)] { ThemeFeed.pairs(ThemeFeed.feed?.lists
         } else if let p = last.prev, !p.v.isEmpty {
             // one rule for every deck: put back the mark the card had before, note included
             var b = ["id": last.item.vault_id, "v": p.v]; if let n = p.note, !n.isEmpty { b["note"] = n }
-            _ = await post(b, model: model)
+            save(b, model: model)
         } else {
-            _ = await post(["id": last.item.vault_id, "v": "clear"], model: model)
+            save(["id": last.item.vault_id, "v": "clear"], model: model)
         }
         marks[last.item.vault_id] = last.prev
         if last.dir == "keep" { kept = max(0, kept - 1) } else if last.dir == "cut" { cuts = max(0, cuts - 1) } else if last.dir == "maybe" { maybes = max(0, maybes - 1) }

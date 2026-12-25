@@ -566,11 +566,11 @@ struct TagSheet: View {
 }
 
 /// Full screen: swipe between pieces, mark each, a word about it. Favourite = keep with the note "fav"; tapping the active
-/// verdict clears it; a favourite is never overwritten by a plain keep. The list is frozen at open, so a marked piece stays until
-/// you swipe on (the web moves on only for keyboard marks).
+/// verdict clears it; a favourite is never overwritten by a plain keep. The list is frozen at open, and a verdict moves on to the
+/// next piece (his report 12-25: the live list dropped the marked piece and the viewer fell back to the first one).
 struct PieceViewer: View {
     let model: AppModel
-    let list: [LibraryItem]
+    @State private var list: [LibraryItem]   // State keeps the list it opened with; a plain let follows the grid's filter
     @State var selection: String
     @State private var data = LibraryData.shared
     @State private var comment = ""
@@ -580,7 +580,7 @@ struct PieceViewer: View {
     @Environment(\.colorScheme) private var scheme
 
     init(model: AppModel, list: [LibraryItem], start: LibraryItem) {
-        self.model = model; self.list = list; _selection = State(initialValue: start.vault_id)
+        self.model = model; _list = State(initialValue: list); _selection = State(initialValue: start.vault_id)
     }
 
     private var index: Int { list.firstIndex { $0.vault_id == selection } ?? 0 }
@@ -660,23 +660,22 @@ struct PieceViewer: View {
                 }
             }
             VerdictButtons(v: v, size: 56) { w in Task { await set(w) } }
-            if v != .unmarked {
-                HStack(alignment: .bottom) {
-                    TextField("Tell me something about this piece", text: $comment, axis: .vertical).lineLimit(1...3)
-                        .gCard(padding: 12, radius: 16, active: !comment.isEmpty).onSubmit { Task { await saveComment() } }
-                    Button { Task { await saveComment() } } label: {
-                        Text(note.isEmpty ? "Save" : note).gEyebrow(11).foregroundStyle(PLG.gold).padding(.horizontal, 14).frame(minHeight: 44).overlay { Capsule().strokeBorder(PLG.gold.opacity(0.45)) }
-                    }.buttonStyle(.plain)
-                }
+            // always here: a verdict moves on, so his words are typed before it and saved with it
+            HStack(alignment: .bottom) {
+                TextField("Tell me something about this piece", text: $comment, axis: .vertical).lineLimit(1...3)
+                    .gCard(padding: 12, radius: 16, active: !comment.isEmpty).onSubmit { Task { await saveComment(selection, comment) } }
+                Button { Task { await saveComment(selection, comment) } } label: {
+                    Text(note.isEmpty ? "Save" : note).gEyebrow(11).foregroundStyle(PLG.gold).padding(.horizontal, 14).frame(minHeight: 44).overlay { Capsule().strokeBorder(PLG.gold.opacity(0.45)) }
+                }.buttonStyle(.plain)
             }
+            if data.notSaved > 0 { Text("\(data.notSaved) not saved").gEyebrow(10.5).foregroundStyle(PLG.red) }
         }
         .padding().background(.ultraThinMaterial)
     }
 
     private func set(_ w: String) async {
-        let id = selection, prev = data.marks[id], cur = Verdict.of(prev)
+        let id = selection, said = comment, prev = data.marks[id], cur = Verdict.of(prev)
         guard data.marksLoaded, let target = Verdict(wire: w), cur != .replaced, !(w == "keep" && cur == .fav), cur != target else { return }
-        await saveComment()
         let at = ISO8601DateFormatter().string(from: .now)
         switch w {
         case "clear": data.marks[id] = nil
@@ -684,18 +683,19 @@ struct PieceViewer: View {
         default: data.marks[id] = TasteMark(v: w, at: at, comment: prev?.comment)
         }
         tick += 1
+        if w != "clear" { step(1); await saveComment(id, said) }   // on to the next before the network: a slow save never holds him here
         let refused = await data.writeMarks([w == "fav" ? ["id": id, "v": "keep", "note": "fav"] : ["id": id, "v": w]], model: model)
         if !refused.isEmpty { data.marks[id] = prev }
         LibraryGlanceWriter.publish(data)
     }
 
-    private func saveComment() async {
-        let id = selection, t = comment.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard data.marks[id] != nil, t != ownComment(data.marks[id]?.comment) else { return }
+    private func saveComment(_ id: String, _ text: String) async {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t != ownComment(data.marks[id]?.comment) else { return }
         let prev = data.marks[id]?.comment
-        data.marks[id]?.comment = t
+        data.marks[id, default: TasteMark(v: "")].comment = t   // an unmarked piece can carry his words too, as in Curate
         let ok = await data.post(["only": "comment", "id": id, "comment": String(t.prefix(1000))], model: model)
         if !ok { data.marks[id]?.comment = prev }
-        note = ok ? "Saved" : "Not saved"
+        if id == selection { note = ok ? "Saved" : "Not saved" }
     }
 }

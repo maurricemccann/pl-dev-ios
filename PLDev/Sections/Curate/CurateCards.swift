@@ -50,7 +50,8 @@ struct CurateClip: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            if let poster { AsyncImage(url: poster) { $0.resizable().scaledToFit() } placeholder: { Color.clear } }
+            // the frame centres it under the clip: without one it sat at the stack's top right corner, a second picture beside the clip (his report 12-25)
+            if let poster { AsyncImage(url: poster) { $0.resizable().scaledToFit() } placeholder: { Color.clear }.frame(maxWidth: .infinity, maxHeight: .infinity) }
             if let player { PlayerLayerView(player: player).opacity(ready ? 1 : 0).animation(.easeOut(duration: 0.2), value: ready) }
             Button { toggle() } label: {
                 Image(systemName: sound ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -161,15 +162,12 @@ struct CurateCardMedia: View {
         let s = url?.absoluteString ?? ""
         let thumb = (s.contains(".r2.dev/") && !s.contains("/thumb/"))
             ? URL(string: s.replacingOccurrences(of: #"/([^/]+)\.(png|jpe?g)$"#, with: "/thumb/$1.jpg", options: [.regularExpression, .caseInsensitive])) : nil
-        return ZStack {
-            if let thumb { AsyncImage(url: thumb) { $0.resizable().scaledToFit() } placeholder: { Color.clear } }
-            AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                switch phase {
-                case .success(let i): i.resizable().scaledToFit()
-                case .failure: if thumb == nil { palette }
-                default: if thumb == nil { PLLoader() }
-                }
-            }
+        // the thumbnail leaves when the original arrives: under a see-through original it showed as a second picture
+        return AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+            if let i = phase.image { i.resizable().scaledToFit() }
+            else if let thumb { AsyncImage(url: thumb) { $0.resizable().scaledToFit() } placeholder: { Color.clear } }
+            else if phase.error != nil { palette }
+            else { PLLoader() }
         }
     }
 
