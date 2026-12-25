@@ -38,6 +38,31 @@ import AVFoundation
         p.volume = volume; p.currentTime = 0; p.play()
     }
 
+    /// A bell note made here, no file: a struck tone with two overtones that dies away. 0 is the low miss, 1 to 7 climb a five-note scale, so any order sounds right.
+    func note(_ n: Int, volume: Float = 0.7) {
+        guard PLWTuning.shared.sound else { return }
+        let k = max(0, min(7, n)), name = "plw-note-\(k)"
+        if shots[name] == nil { shots[name] = try? AVAudioPlayer(data: Self.bell(k)) }
+        guard let p = shots[name] else { return }
+        p.volume = volume; p.currentTime = 0; p.play()
+    }
+
+    private static func bell(_ k: Int) -> Data {
+        let hz = [196.0, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66][k], rate = 22_050, count = rate * 6 / 5
+        var pcm = [Int16](repeating: 0, count: count)
+        for i in 0..<count {
+            let t = Double(i) / Double(rate), w = 2 * Double.pi * hz * t, rise = min(1, t * 400)
+            let v = sin(w) * exp(-3.2 * t) + 0.4 * sin(w * 2.76) * exp(-6 * t) + 0.2 * sin(w * 5.4) * exp(-11 * t)
+            pcm[i] = Int16(max(-1, min(1, v * 0.5 * rise)) * 32_000)
+        }
+        func le<T: FixedWidthInteger>(_ x: T) -> Data { withUnsafeBytes(of: x.littleEndian) { Data($0) } }
+        var d = Data("RIFF".utf8) + le(UInt32(36 + count * 2)) + Data("WAVEfmt ".utf8)
+        d += le(UInt32(16)) + le(UInt16(1)) + le(UInt16(1)) + le(UInt32(rate))
+        d += le(UInt32(rate * 2)) + le(UInt16(2)) + le(UInt16(16)) + Data("data".utf8) + le(UInt32(count * 2))
+        for s in pcm { d += le(s) }
+        return d
+    }
+
     /// One footfall every 1.5 m of ground covered.
     func walk(_ speed: Float, grounded: Bool, area: PLWArea, dt: Float) {
         guard grounded, speed > 0.6 else { stride = 1; return }

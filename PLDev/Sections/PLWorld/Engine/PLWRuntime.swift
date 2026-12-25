@@ -25,6 +25,7 @@ import simd
     private(set) var botReport = ""
     private(set) var lives = PLWLives()                         // lives in an area that plays with them (page 1 so far); redrawn as hearts
     private(set) var paused = false
+    private(set) var canThrow = false                             // the THROW button shows
     private(set) var look: PLWHeroLook = .gold
     @ObservationIgnored private var skipped = false
     func skipEnding() { skipped = true }
@@ -32,13 +33,13 @@ import simd
     func pause() { paused = true; input.reset(); sound.hush(true) }
 
     /// A short burst of house gold where he stands when a glyph is kept (the same sparks the practice pack uses).
-    private func goldBurst() {
+    private func goldBurst(at p: SIMD3<Float> = [0, 0.4, 0], in parent: Entity? = nil, count: Int = 120) {
         let e = Entity()
         var s = ParticleEmitterComponent.Presets.sparks
         s.mainEmitter.color = .constant(.single(UIColor(red: 1, green: 0.85, blue: 0.45, alpha: 1)))
         s.emitterShapeSize = [0.5, 0.05, 0.5]
-        s.burstCount = 120; s.isEmitting = false
-        e.components.set(s); e.position = [0, 0.4, 0]; player.addChild(e)
+        s.burstCount = count; s.isEmitting = false
+        e.components.set(s); e.position = p; (parent ?? player).addChild(e)
         e.components[ParticleEmitterComponent.self]?.burst()
         Task { @MainActor [weak e] in try? await Task.sleep(for: .seconds(3)); e?.removeFromParent() }
     }
@@ -57,6 +58,8 @@ import simd
     private let ball = ModelEntity()
     private let dreamOrb = ModelEntity()
     private let carry = Entity()             // what he carries: hidden whenever he is
+    private let thrower = PLWThrower()       // the dream in the air
+    private let wheel = Entity()             // what he rides, under his feet
     private let crown = Entity()             // loops of his curve over the head, page 1 until the Hiding
     @ObservationIgnored private let stage = Entity()                             // the one loaded room and its tunnels
     @ObservationIgnored private var room: (any PLWRoom)?
@@ -102,6 +105,11 @@ import simd
     @ObservationIgnored private var started = false
     @ObservationIgnored private var heldPose: String?                           // "curl" until a room says "stand"
     @ObservationIgnored private var orbOverride: Bool?                          // a room that draws its own pearl hides ours
+    @ObservationIgnored private var lunge: Float = 0                            // his body leans into the throw, then back
+    @ObservationIgnored private var lastThrow: Float = 0
+    @ObservationIgnored private var ride: PLWRide?
+    @ObservationIgnored private var rideYaw: Float = 0, rideSpeed: Float = 0, rideTip: Float = 0, rideLean: Float = 0, rideRoll: Float = 0
+    @ObservationIgnored private var rammed: [String: Float] = [:]
     @ObservationIgnored private var pendingLift: Float = 0                      // updraft acceleration a room asked for, used on the next frame
     @ObservationIgnored private var railPoints: [SIMD3<Float>] = []             // room-local zip path; empty = not on a rail
     @ObservationIgnored private var railIndex = 0
@@ -149,6 +157,8 @@ import simd
         dreamOrb.isEnabled = false
         visual.addChild(carry); carry.addChild(dreamOrb)                                        // in his hands, in front of him (his word: carried, not floating)
         dreamRing = await PLWDreamLook.ring(); dreamOrb.addChild(dreamRing)
+        await thrower.build(skin: dreamSkin); engine.add(thrower.root)
+        wheel.isEnabled = false; visual.addChild(wheel)
         for k in 0..<3 {
             let r = 0.24 + Float(k) * 0.07, pts = (0...48).map { i -> SIMD3<Float> in
                 let a = Float(i) / 48 * 2 * Float.pi
@@ -196,6 +206,7 @@ import simd
         ready = false
         lives = PLWLives(); botSide = nil; botBack = nil      // the bot's walk to a side mission belongs to the area it was made in
         railPoints = []; pendingLift = 0; heldPose = nil; orbOverride = nil; camera.lean = nil; dreamRise = 0; active = []; vel = .zero
+        thrower.reset(); stepOff(); vel = .zero; rammed = [:]; lunge = 0
         if room?.id != area {
             clear()
             await build(area)
@@ -318,6 +329,7 @@ import simd
     }
 
     private func goal(_ room: any PLWRoom) -> (goal: PLWGoal, at: SIMD3<Float>)? {
+        if let q = room.quest(store.save) { return (PLWGoal(trigger: q.id, hint: q.hint, reach: q.reach), q.at) }
         guard let g = PLWJourney.goal(current, store.save, tableSeen: tableSeen), let t = room.triggers.first(where: { $0.id == g.trigger }) else { return nil }
         return (g, SIMD3(t.center.x, t.center.y - min(t.halfExtents.y, 1), t.center.z))
     }
@@ -337,6 +349,10 @@ import simd
         if current.isRegion, store.save.completed.contains(current) {
             let d = SIMD3<Float>(0, 0, 4) - p, l = simd_length(d)
             return l > ahead ? p + d / l * ahead : p + d
+        }
+        if let q = room.quest(store.save) {
+            if sideWay?.id != q.id { sideWay = (q.id, PLWWay(q.route.isEmpty ? room.route : q.route)) }
+            return sideWay!.way.aim(p, goal: q.at, ahead: ahead)
         }
         if side, let s = sideGoal(room), let pts = PLWJourney.sideRoute(s.goal.trigger) {      // the bot keeps to the main route: it asks with side false
             if sideWay?.id != s.goal.trigger { sideWay = (s.goal.trigger, PLWWay(pts)) }
@@ -395,10 +411,15 @@ import simd
             }
             if botBack != nil, simd_distance(SIMD2(botBackEnd.x, botBackEnd.z), SIMD2(here.x, here.z)) < 3 { botBack = nil }
             let aim = botBack != nil ? botBack!.aim(here, goal: nil, ahead: 2) : lead(room, from: here, ahead: 2, side: side != nil)
-            let (move, act) = bot.play(here, toward: aim, arrived: there || sideThere, done: store.save.completed.contains(current) && !sideThere, pit: pitAhead(from: here, toward: aim), dt: dt)
+            let (move, act) = bot.play(here, toward: aim, arrived: there || sideThere, done: room.quest(store.save) == nil && store.save.completed.contains(current) && !sideThere, pit: pitAhead(from: here, toward: aim), dt: dt)
             if let yaw = move { camera.yaw = yaw; s.move = SIMD2(0, 0.78) }
             if sideThere, let p2 = room as? PLWRoomP2, let mark = p2.unlitMarks.first { let d = mark - here; camera.yaw = atan2(-d.x, -d.z) }   // the Look on the ledge: face his marks in turn
             s.actPressed = act && bot.actEdge; s.actHeld = act; s.jumpPressed = bot.jump; s.jumpHeld = bot.jumpHeld
+            // at a game that wants a throw he turns to the nearest thing the dream can hit; anywhere, he throws at what the gold ring marks
+            if there, let t = room.targets.min(by: { simd_distance($0.at, here) < simd_distance($1.at, here) }), simd_distance(t.at, here) < PLWThrow.range {
+                let d = t.at - here; camera.yaw = atan2(-d.x, -d.z)
+            }
+            if thrower.aimed != nil, clock - lastThrow > 1.4 { s.throwPressed = true }
             if bot.report != botReport { botReport = bot.report }
             if let skip = bot.giveUp { travel(to: skip); return }
         }
@@ -411,12 +432,13 @@ import simd
         camera.yaw += s.lookYaw; camera.pitch += s.lookPitch
         lookIdle = s.lookYaw != 0 || s.lookPitch != 0 ? 0 : lookIdle + rawDt
         let onRail = !railPoints.isEmpty
-        if onRail { s.move = .zero; s.jumpPressed = false; s.actPressed = false }   // input is locked until the rail ends
+        if onRail { s.move = .zero; s.jumpPressed = false; s.actPressed = false; s.throwPressed = false }   // input is locked until the rail ends
+        if ride != nil, s.actPressed { stepOff(); s.actPressed = false }
 
         // the orb: JUMP twice, then ACT within 1.3 s, and he rolls as the dream orb at three times the speed; the same again and he is himself
         if s.jumpPressed { jumpTimes.append(clock); if jumpTimes.count > 3 { jumpTimes.removeFirst() } }
         let nearGoal = goal(room).map { simd_length(SIMD2($0.at.x - world.x, $0.at.z - world.z)) < $0.goal.reach + 10 } ?? false   // his play 12-08: jumping at a gate, then ACT, turned him into the ball
-        if s.actPressed, !nearGoal, jumpTimes.count >= 2, clock - jumpTimes[jumpTimes.count - 2] < 1.3 {
+        if s.actPressed, !nearGoal, ride == nil, jumpTimes.count >= 2, clock - jumpTimes[jumpTimes.count - 2] < 1.3 {
             jumpTimes = []; asBall.toggle(); s.actPressed = false
             ball.isEnabled = asBall; figure.setVisible(!asBall && !camera.firstPerson)
         }
@@ -442,6 +464,7 @@ import simd
         var h = SIMD3<Float>(vel.x, 0, vel.z)
         let dv = target - h, step = (grounded ? t.groundAccel : t.airAccel) * dt
         h += simd_length(dv) <= step ? dv : simd_normalize(dv) * step
+        if let r = ride { h = roll(r, wish: wish, mag: mag, dt: dt) }
         vel.x = h.x; vel.z = h.z
 
         // vertical: gravity, jump, double jump
@@ -474,15 +497,19 @@ import simd
             PLWLog.note(String(format: "coasting: %.1f m/s across, %.1f up, grounded %@, at %.0f %.0f %.0f in %@, last hit %@", speed, vel.y, grounded ? "yes" : "no", p.x, p.y, p.z, "\(current)", lastHit))
         }
         if mag > 0.05 { var d = atan2(wish.x, wish.z) + facingOffset - facing; d = atan2(sin(d), cos(d)); facing += d * min(1, dt * 10) }
-        visual.orientation = simd_quatf(angle: facing, axis: [0, 1, 0])
+        if ride != nil { facing = rideYaw }
+        lunge = max(0, lunge - dt * 4)
+        let turnQ = simd_quatf(angle: facing, axis: [0, 1, 0]), leanQ = simd_quatf(angle: rideLean, axis: [0, 0, 1]), lungeQ = simd_quatf(angle: 0.35 * sin(lunge * .pi), axis: [1, 0, 0])
+        visual.orientation = turnQ * leanQ * lungeQ
         let squash: SIMD3<Float> = heldPose == "curl" ? [1.15, 0.55, 1.15] : [1, 1, 1]
         visual.scale += (squash - visual.scale) * min(1, dt * 6)
-        figure.play(figure.pose(grounded: grounded, speed: speed, dt: dt), speed: speed); figure.hold()
+        let pace = ride == nil ? speed : min(speed, 2)          // on a ride his feet walk the top of it, they do not sprint
+        figure.play(figure.pose(grounded: grounded || ride != nil, speed: pace, dt: dt), speed: pace); figure.hold()
         dreamOrb.position = SIMD3(0, 1.05 + dreamRise * 1.1, 0.42)
         dreamOrb.orientation = simd_quatf(angle: clock * 0.5, axis: SIMD3<Float>(0, 1, 0))
         carry.isEnabled = figure.root.isEnabled
         crown.orientation = simd_quatf(angle: clock * 0.35, axis: SIMD3<Float>(0, 1, 0))
-        sound.walk(asBall ? 0 : speed, grounded: grounded, area: current, dt: dt)
+        sound.walk(asBall || ride != nil ? 0 : speed, grounded: grounded, area: current, dt: dt)
 
         // the room
         let local = room.root.convert(position: feet, from: nil)
@@ -492,9 +519,11 @@ import simd
         if stillAtGoal > 0.6 { actHeld = true }
         let pf = PLWFrame(dt: dt, position: local, velocity: room.root.convert(direction: grounded ? SIMD3(vel.x, 0, vel.z) : vel, from: nil),
                              lookDirection: simd_normalize(room.root.convert(direction: camera.forward(), from: nil)), grounded: grounded,
-                             jumpPressed: s.jumpPressed, jumpHeld: s.jumpHeld, actPressed: s.actPressed, actHeld: actHeld, save: store.save)
+                             jumpPressed: s.jumpPressed, jumpHeld: s.jumpHeld, actPressed: s.actPressed, actHeld: actHeld, riding: ride?.kind, save: store.save)
         sense(room, at: local + SIMD3(0, 0.9, 0))
         apply(room.step(pf), from: room)
+        throwing(room, pressed: s.throwPressed, blocked: onRail || inTunnel || asBall, dt: dt)
+        ram(room, from: local, speed: speed)
         moveGuide(room, from: local, dt: dt, hidden: inTunnel)
         if s.actPressed { collectNearest(room, around: local + SIMD3(0, 0.9, 0)) }
 
@@ -535,6 +564,77 @@ import simd
     private func say(_ line: String) {
         guard !quiet else { return }
         caption = line; captionUntil = clock + 4.5
+    }
+
+    /// The dream is his to throw once the well gives it, not while it lies buried, and always on a page he jumped ahead to (nothing is locked).
+    private var holdsDream: Bool {
+        let page = current.page ?? 0
+        switch store.save.dream {
+        case .carried, .recovered, .embraced: return true
+        case .absent: return page >= 2 && page != 5
+        case .buried: return page >= 6
+        }
+    }
+
+    /// Aims, throws and flies the dream; what it hits answers through the room.
+    private func throwing(_ room: any PLWRoom, pressed: Bool, blocked: Bool, dt: Float) {
+        let can = holdsDream && !blocked, scene = engine.view?.scene
+        if can != canThrow { canThrow = can }
+        let hand = visual.convert(position: SIMD3<Float>(0, 1.05, 0.42), to: nil), look = camera.forward(), was = thrower.state
+        thrower.aim(from: hand, look: look, eye: engine.camera.position(relativeTo: nil), room: room, scene: scene, on: can, dt: dt)
+        if can, pressed, let way = thrower.fire(from: hand, look: SIMD3(look.x, max(look.y, 0), look.z), room: room) {
+            if ride == nil { facing = atan2(way.x, way.z) + facingOffset }
+            lunge = 1; lastThrow = clock; kick(.light); sound.play("plw-step-leaf", volume: 0.7)
+        }
+        apply(thrower.step(dt: dt, hand: hand, room: room, scene: scene), from: room)
+        if let id = thrower.lastHit { kick(.light); bot?.struck(id) }
+        if thrower.caught { kick(.soft) }
+        if thrower.state != was { updateDreamOrb() }
+    }
+
+    /// Rolling into a thing at speed hits it as a throw does, once a second for each.
+    private func ram(_ room: any PLWRoom, from local: SIMD3<Float>, speed: Float) {
+        guard ride != nil || asBall, speed > 5 else { return }
+        for t in room.targets where simd_length(SIMD2(t.at.x - local.x, t.at.z - local.z)) < t.radius + 0.9 && abs(t.at.y - local.y) < 2.2 && clock - (rammed[t.id] ?? -9) > 1 {
+            rammed[t.id] = clock; kick(.light); bot?.struck(t.id)
+            apply([.burst(at: t.at), .sound("plw-pickup")] + room.struck(t.id, from: local), from: room)
+        }
+    }
+
+    // MARK: rides (after the two videos he sent 12-25: every ridden thing has its own momentum and turning)
+
+    private func stepOn(_ r: PLWRide, _ e: Entity) {
+        guard ride == nil, !asBall, r.radius.isFinite, (0.15...1.2).contains(r.radius) else { return }
+        ride = r; rideYaw = facing; rideSpeed = 0; rideTip = 0; rideLean = 0; rideRoll = 0
+        e.removeFromParent(); e.position = .zero; e.orientation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        wheel.children.removeAll(); wheel.addChild(e); wheel.position = [0, r.radius, 0]; wheel.isEnabled = true
+        figure.root.position.y = r.radius * 2
+        kick(.light); say("ACT steps off. Easy on the turns.")
+    }
+
+    private func stepOff() {
+        guard ride != nil else { return }
+        ride = nil; rideLean = 0; rideSpeed = 0
+        wheel.children.removeAll(); wheel.isEnabled = false; figure.root.position.y = 0
+        vel.y = max(vel.y, 4); airLock = 0.12
+    }
+
+    /// The ground speed on a ride: it gathers and gives up speed slowly, turns only as fast as it can, and tips when he asks for too much.
+    private func roll(_ r: PLWRide, wish: SIMD3<Float>, mag: Float, dt: Float) -> SIMD3<Float> {
+        let want = r.top * mag
+        rideSpeed += max(-r.brake * dt, min(r.accel * dt, want - rideSpeed))
+        var turned: Float = 0
+        if mag > 0.05 {
+            var d = atan2(wish.x, wish.z) - rideYaw; d = atan2(sin(d), cos(d))
+            turned = max(-r.turn * dt, min(r.turn * dt, d)); rideYaw += turned
+            rideTip = abs(d) > 1.1 && rideSpeed > r.top * 0.65 ? rideTip + dt : max(0, rideTip - dt * 2)
+        } else { rideTip = max(0, rideTip - dt * 2) }
+        let lean = -turned / max(dt, 0.001) * 0.12 * (rideSpeed / max(r.top, 0.1)) * (1 + rideTip * 3)
+        rideLean += (lean - rideLean) * min(1, dt * 8)
+        rideRoll += rideSpeed * dt / r.radius; wheel.orientation = simd_quatf(angle: rideRoll, axis: [1, 0, 0])
+        let out = SIMD3<Float>(sin(rideYaw), 0, cos(rideYaw)) * rideSpeed
+        if rideTip > 0.6 { stepOff(); kick(.soft); say("Tipped. Turn it wider.") }
+        return out
     }
 
     /// True when there is no floor a stride ahead of the feet on the way to `aim`: the bot jumps it (a person sees the gold edge and does the same).
@@ -641,8 +741,14 @@ import simd
                 }
             case .dreamOrbVisible(let on):
                 orbOverride = on; updateDreamOrb()
+            case .burst(let p):
+                if p.x.isFinite, p.y.isFinite, p.z.isFinite { goldBurst(at: p, in: room.root, count: 40) }
+            case .ride(let r, let e):
+                stepOn(r, e)
             case .raiseDream(let f):
                 dreamRise = f.isFinite ? max(0, min(1, f)) : 0
+            case .note(let n):
+                sound.note(n)
             case .sound(let n):
                 if ["plw-pickup", "plw-beacon", "plw-step-brick"].contains(n) { sound.play(n, volume: 0.8) }
             case .caption(let s):
@@ -660,7 +766,7 @@ import simd
 
     private func updateDreamOrb() {
         let d = store.save.dream
-        dreamOrb.isEnabled = orbOverride ?? (d == .carried || d == .recovered)
+        dreamOrb.isEnabled = thrower.state == .held && (orbOverride ?? (d != .embraced && holdsDream))
         crown.isEnabled = d == .carried
         if d == .absent || d == .buried { dreamRise = 0 }
         let c = PLWDreamLook.ringColor(store.save)

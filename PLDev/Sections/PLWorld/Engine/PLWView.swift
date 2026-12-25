@@ -21,7 +21,7 @@ struct PLWView: View {
         ZStack {
             WorldView(engine: rt.engine, background: .world(PLWRing.pageHex[0])) { _ in await rt.start() }.ignoresSafeArea()
             if !quiet {
-                PLWControls(input: rt.input)
+                PLWControls(input: rt.input, canThrow: rt.canThrow)
                 VStack {
                     Spacer()
                     Text(rt.caption ?? " ").font(PLWBook.hand(32)).foregroundStyle(PLG.gold).multilineTextAlignment(.center).minimumScaleFactor(0.7)

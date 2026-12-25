@@ -93,7 +93,32 @@ struct PLWFrame: Sendable {
     let grounded: Bool
     let jumpPressed: Bool, jumpHeld: Bool
     let actPressed: Bool, actHeld: Bool
+    let riding: String?                  // the kind of the thing he is riding now, nil on foot
     let save: PLWSave
+}
+
+/// Something the thrown dream can hit (his words 12-25: "throw it to either unlock stuff or get things out of the way like the people blocking him").
+struct PLWTarget {
+    let id: String                      // stable, "p3.folk4"
+    let at: SIMD3<Float>                // room-local, the middle of the thing now
+    let radius: Float
+}
+
+/// The next thing to do on a page, given by the room itself. While it is not nil the light, the hint and the bot follow it, before the page's own goal.
+struct PLWQuest {
+    let id: String                      // stable, "p3.bells"; a new id makes a new walk for the light
+    let at: SIMD3<Float>                // room-local, on the floor
+    let hint: String                    // one short plain line; "Hold ACT" in it means standing still there also counts
+    let reach: Float
+    var route: [SIMD3<Float>] = []      // the walk to it; empty = the room's own route
+}
+
+/// A thing he can stand on and roll. Each one has its own weight: how fast it gets, how slowly it gives that up, how tightly it turns.
+struct PLWRide {
+    let kind: String                    // "p4.barrel"
+    let radius: Float                   // the wheel's radius; he stands on top of it
+    let top: Float, accel: Float, brake: Float   // m/s and m/s^2; a small brake keeps rolling
+    let turn: Float                     // radians a second; asking for much more at speed tips him off
 }
 
 /// What a room may ask for. The integrator validates and applies each, idempotently; a room never mutates the save or another room.
@@ -110,7 +135,10 @@ enum PLWCommand {
     case rail(points: [SIMD3<Float>], speed: Float)                            // the integrator carries the hero along room-local points (zip rail), input locked until the end
     case heroPose(String)                                                      // "curl" (hold the pose until "stand"); the hero's clip/pose by name, unknown names are ignored
     case dreamOrbVisible(Bool)                                                 // show or hide the integrator's carried dream orb (a room that draws its own pearl hides it)
+    case burst(at: SIMD3<Float>)                                               // a small burst of house gold at a room-local point
+    case ride(PLWRide, Entity)                                                 // he steps on; the entity (centred on itself, its axle along x) rolls under him until he presses ACT or tips
     case caption(String)                                                       // one quiet line, his voice rules apply (copy only)
+    case note(Int)                                                             // a bell note, 0 (low, a miss) to 7, made on the phone
     case sound(String)                                                         // a one-shot from the bundled PL World sounds ("plw-pickup", "plw-beacon", "plw-step-brick"); anything else is ignored
 }
 
@@ -125,9 +153,18 @@ enum PLWCommand {
     func load() async throws
     func restore(_ save: PLWSave)
     func step(_ frame: PLWFrame) -> [PLWCommand]
+    var targets: [PLWTarget] { get }                  // what a throw can hit now; read every frame, so keep it cheap
+    func struck(_ id: String, from hand: SIMD3<Float>) -> [PLWCommand]   // the dream (or a ride at speed) hit it; `hand` is where it came from, room-local
+    func quest(_ save: PLWSave) -> PLWQuest?          // nil = the page's own goal; read several times a frame, so keep it cheap
     func receive(_ event: PLWTriggerEvent) -> [PLWCommand]
     func apply(_ look: PLWLook)
     func unload()
+}
+
+extension PLWRoom {
+    var targets: [PLWTarget] { [] }
+    func struck(_ id: String, from hand: SIMD3<Float>) -> [PLWCommand] { [] }
+    func quest(_ save: PLWSave) -> PLWQuest? { nil }
 }
 
 /// The ring geometry and page colours, frozen from the shipped web build (`area12.js`, `main.js` PAGE, RING-DESIGN.md). Map metres: u east, v north,

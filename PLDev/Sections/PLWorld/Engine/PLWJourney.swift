@@ -33,7 +33,7 @@ enum PLWJourney {
         case .p1:      // the light leads through the four asks first (bells, catch, push, fetch); the well works at any time, nothing is locked
             return PLWBirthPlay.next(marks: save.marks) == nil ? PLWGoal(trigger: "p1.well", hint: "Go to the well. Hold ACT.", reach: 3.2) : nil
         case .p2: return PLWGoal(trigger: "p2.look", hint: "Reach the clearing. Hold ACT, or stand still.", reach: 1.5)
-        case .p3: return PLWGoal(trigger: save.roomFlags[3]?.contains("gate0") == true ? "p3.gate1" : "p3.gate0", hint: "Part the crowd. Hold ACT, or stand still.", reach: 4)
+        case .p3: return PLWGoal(trigger: save.roomFlags[3]?.contains("gate0") == true ? "p3.gate1" : "p3.gate0", hint: "Part the crowd. Throw the dream at them.", reach: 4)
         case .p4: return PLWGoal(trigger: "p4.hollow", hint: "Hide the dream in the tree.", reach: 1.2)
         case .p5: return tableSeen ? PLWGoal(trigger: "p5.dig", hint: "Dig in the garden. Hold ACT, or stand still.", reach: 0.9) : PLWGoal(trigger: "p5.table", hint: "Go to the table.", reach: 2.2)
         case .p6: return PLWGoal(trigger: "p6.look", hint: "Stand before the tree.", reach: 1.5)

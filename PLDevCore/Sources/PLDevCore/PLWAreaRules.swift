@@ -24,11 +24,11 @@ public struct PLWLives: Equatable, Sendable {
         return true
     }
 
-    /// Only expanded areas play with lives (pages 1 and 2 so far); every other page keeps the plain fall rule until it is expanded.
-    public static func plays(page: Int?) -> Bool { page == 1 || page == 2 }
+    /// Every page plays with lives (12-25: the pages become a real game); the hub and the free-play regions do not.
+    public static func plays(page: Int?) -> Bool { page.map { (1...11).contains($0) } ?? false }
     /// How far below the floor counts as a fall: a pit must cost a life in under a second, a room's void may take longer. The tunnels are round, so the
     /// bottom of a pit catches him at -6 (the first playtest, run 49979687239, walked on there at -7); the cellar floor at -4.5 stays above this line.
-    public static func fallY(page: Int?) -> Float { plays(page: page) ? -5.2 : -12 }
+    public static func fallY(page: Int?) -> Float { page == 1 || page == 2 ? -5.2 : -12 }
 }
 
 public typealias PLWPoint = (x: Float, y: Float, z: Float)

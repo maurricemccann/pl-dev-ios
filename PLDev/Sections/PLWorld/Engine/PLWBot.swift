@@ -50,6 +50,9 @@ import UIKit
         say(String(format: "%@ rest %@ at %.0f m, %.0f s", "\(area ?? .hub)", port, walked, clock))
     }
 
+    /// A thing the thrown dream (or a ride) hit.
+    func struck(_ id: String) { say(String(format: "%@ struck %@ at %.0f s", "\(area ?? .hub)", id, clock)) }
+
     /// A seed taken: which one, how far and how long into the walk.
     func seed(_ slot: UInt8) { say(String(format: "%@ seed %ld taken at %.0f m, %.0f s", "\(area ?? .hub)", Int(slot), walked, clock)) }
 
@@ -80,7 +83,7 @@ import UIKit
         lastAt = p
         if done, !wasDone { wasDone = true; say(String(format: "%@ moment done at %.0f s, %.0f m walked", "\(area ?? .hub)", clock, walked)) }
         guard area != .hub else { if report != "BOT END" { say("BOT END") }; return (nil, false) }
-        if clock > (area == .p1 || area == .p2 ? 420 : 120) {          // pages 1 and 2 hold the whole area walk, both layers and the drill
+        if clock > (area?.page != nil ? 900 : 120) {          // a page holds its whole walk, its games and the drill
             say(String(format: "%@ STUCK at %.1f %.1f %.1f, aiming %.1f %.1f %.1f, moment %@", "\(area ?? .hub)", p.x, p.y, p.z, aim.x, aim.y, aim.z, done ? "done" : "not done"))
             giveUp = area?.next; clock = 0
             return (nil, false)

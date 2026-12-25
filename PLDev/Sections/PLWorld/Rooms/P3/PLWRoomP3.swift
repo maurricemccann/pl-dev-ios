@@ -26,6 +26,7 @@ import simd
 
     private let maze = P3Maze()
     private var crowd: [Doubter] = []
+    private var knocked: [Int: Float] = [:]        // the people the dream has knocked aside, and how far each has gone (0 to 1)
     private var blockers: [Entity] = []
     private var gateCentre: [V] = []
     private var progress: [Float] = [0, 0], opened = [false, false], raiseSent: Float = -1
@@ -278,6 +279,35 @@ import simd
         place(0)
     }
 
+    /// The people still standing in a shut gate: what a throw can move.
+    var targets: [PLWTarget] {
+        crowd.indices.compactMap { i in
+            let d = crowd[i]
+            guard d.gate >= 0, !opened[d.gate], knocked[i] == nil else { return nil }
+            return PLWTarget(id: "p3.folk\(i)", at: d.e.position + [0, 0.9, 0], radius: 0.6)
+        }
+    }
+
+    /// One hit knocks a person to the wall, and whoever stands shoulder to shoulder goes with them. The last one down opens the gate.
+    func struck(_ id: String, from hand: SIMD3<Float>) -> [PLWCommand] {
+        guard let i = Int(id.dropFirst("p3.folk".count)), crowd.indices.contains(i), knocked[i] == nil else { return [] }
+        let g = crowd[i].gate
+        guard g >= 0, !opened[g] else { return [] }
+        for k in crowd.indices where crowd[k].gate == g && knocked[k] == nil && simd_distance(crowd[k].home, crowd[i].home) < 1.45 { knocked[k] = 0 }
+        let left = crowd.indices.filter { crowd[$0].gate == g && knocked[$0] == nil }.count
+        return left == 0 ? open(g) : [.caption(left == 1 ? "One left." : "\(left) still in the way.")]
+    }
+
+    private func open(_ g: Int) -> [PLWCommand] {
+        opened[g] = true; progress[g] = 1
+        blockers[g].components.remove(CollisionComponent.self); blockers[g].components.remove(PhysicsBodyComponent.self)
+        var out: [PLWCommand] = [.roomFlag(.p3, "gate\(g)"), .sound("plw-beacon")]
+        if said.insert("part\(g)").inserted { out.append(.caption("The crowd steps back.")) }
+        if g == 0 { out.append(.checkpoint(.p3, port: "gate1")) }
+        if g == 1 { out += [.completeMoment(.p3), .checkpoint(.p3, port: "exit")] }
+        return out
+    }
+
     private func place(_ t: Float) {
         for d in crowd {
             let p = d.gate >= 0 ? progress[d.gate] : 0, e = p * p * (3 - 2 * p)
@@ -301,23 +331,20 @@ import simd
         var raise: Float = 0
         for g in 0..<min(2, gateCentre.count) where !opened[g] {
             let d = simd_length(SIMD2(f.position.x - gateCentre[g].x, f.position.z - gateCentre[g].z))
-            if d < Tune.partReach { say("raise", "Hold ACT, or stand still, and raise the dream.") }
+            if d < Tune.partReach { say("raise", "They will not move. Throw the dream.") }
             if d < Tune.partReach && f.actHeld { progress[g] = min(1, progress[g] + f.dt / Tune.partSeconds); raise = max(raise, progress[g]) }
             else { progress[g] = max(0, progress[g] - f.dt * 0.8) }
-            if progress[g] >= 1 {
-                opened[g] = true; blockers[g].components.remove(CollisionComponent.self); blockers[g].components.remove(PhysicsBodyComponent.self)
-                out.append(.roomFlag(.p3, "gate\(g)")); say("part\(g)", "The crowd steps back.")
-                if g == 0 { out.append(.checkpoint(.p3, port: "gate1")) }
-                if g == 1 { out += [.completeMoment(.p3), .checkpoint(.p3, port: "exit")] }
-            }
+            if progress[g] >= 1 { out += open(g) }
         }
         if abs(raise - raiseSent) > 0.02 { raiseSent = raise; out.append(.raiseDream(raise)) }
 
-        for d in crowd {   // sway, and face him (yaw only)
-            let p = d.gate >= 0 ? progress[d.gate] : 0, e = p * p * (3 - 2 * p)
-            d.e.position = d.home + (d.out - d.home) * e
+        for i in knocked.keys { knocked[i] = min(1, (knocked[i] ?? 1) + f.dt * 1.8) }
+        for (i, d) in crowd.enumerated() {   // sway, and face him (yaw only); a knocked one hops and spins to the wall
+            let k = knocked[i] ?? 0
+            let p = d.gate >= 0 ? max(progress[d.gate], k) : 0, e = p * p * (3 - 2 * p)
+            d.e.position = d.home + (d.out - d.home) * e + [0, sin(k * .pi) * 0.7, 0]
             let to = f.position - d.e.position, yaw = atan2(to.x, to.z), roll = sin(elapsed * 2 * .pi * 0.8 + d.phase) * 0.05
-            d.e.orientation = simd_quatf(angle: yaw + (d.gate >= 0 ? e * 0.26 : 0), axis: [0, 1, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1])
+            d.e.orientation = simd_quatf(angle: yaw + (d.gate >= 0 ? e * 0.26 : 0), axis: [0, 1, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1]) * simd_quatf(angle: k * 2 * .pi, axis: [0, 1, 0])
         }
         // the secret is kept once he has looked: ACT beside it (a mark, never a gate)
         if f.actPressed, !secretFound, hypot(f.position.x - secretSpot.x, f.position.z - secretSpot.z) < 2.2 { secretFound = true; out += [.mark("p3.secret"), .caption("his drawing, folded small")] }
@@ -340,7 +367,7 @@ import simd
     }
 
     func unload() {
-        root.children.removeAll(); crowd.removeAll(); blockers.removeAll(); keyEntities.removeAll(); lights.removeAll(); tinted.removeAll()
+        root.children.removeAll(); crowd.removeAll(); knocked.removeAll(); blockers.removeAll(); keyEntities.removeAll(); lights.removeAll(); tinted.removeAll()
         progress = [0, 0]; opened = [false, false]; raiseSent = -1; elapsed = 0; said.removeAll(); taken.removeAll()
     }
 }

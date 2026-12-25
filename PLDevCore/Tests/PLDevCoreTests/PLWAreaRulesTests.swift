@@ -22,9 +22,9 @@ final class PLWAreaRulesTests: XCTestCase {
         XCTAssertEqual(PLWLives(left: -1).left, 0)
     }
 
-    func testOnlyPagesOneAndTwoPlayWithLivesAndFallFast() {
+    func testEveryPagePlaysWithLivesAndTheTunnelsFallFast() {
         XCTAssertTrue(PLWLives.plays(page: 1)); XCTAssertTrue(PLWLives.plays(page: 2))
-        XCTAssertFalse(PLWLives.plays(page: 3)); XCTAssertFalse(PLWLives.plays(page: nil))
+        XCTAssertTrue(PLWLives.plays(page: 11)); XCTAssertFalse(PLWLives.plays(page: nil)); XCTAssertFalse(PLWLives.plays(page: 12))
         XCTAssertGreaterThan(PLWLives.fallY(page: 1), PLWLives.fallY(page: 3))
         XCTAssertLessThan(PLWLives.fallY(page: 1), -4.5)   // the cellar floor is 4.5 m down and must never count as a fall
         XCTAssertGreaterThan(PLWLives.fallY(page: 1), -PLWBirthRoute.tubeR, "the round tunnel's bottom (-6) is below the line, so a pit always counts")

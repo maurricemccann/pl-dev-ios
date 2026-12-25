@@ -10,29 +10,33 @@ import simd
         var lookYaw: Float = 0, lookPitch: Float = 0   // radians since the last frame (positive yaw turns the view left, positive pitch looks up)
         var jumpPressed = false, jumpHeld = false
         var actPressed = false, actHeld = false
+        var throwPressed = false
     }
 
     var move: SIMD2<Float> = .zero
     private var lookYaw: Float = 0, lookPitch: Float = 0
     private var jumpDown = false, jumpEdge = false, actDown = false, actEdge = false
-    private var padJump = false, padAct = false
+    private var padJump = false, padAct = false, padThrow = false, throwDown = false, throwEdge = false
 
     func look(dx: CGFloat, dy: CGFloat) { let k = 0.0035 * PLWTuning.shared.look; lookYaw -= Float(dx) * k; lookPitch -= Float(dy) * k }
     func jump(_ on: Bool) { if on && !jumpDown { jumpEdge = true }; jumpDown = on }
     func tapJump() { jumpEdge = true }
-    func reset() { move = .zero; jumpDown = false; jumpEdge = false; actDown = false; actEdge = false; lookYaw = 0; lookPitch = 0 }
+    func reset() { move = .zero; jumpDown = false; jumpEdge = false; actDown = false; actEdge = false; throwDown = false; throwEdge = false; lookYaw = 0; lookPitch = 0 }
+    func throwIt(_ on: Bool) { if on && !throwDown { throwEdge = true }; throwDown = on }
     func act(_ on: Bool) { if on && !actDown { actEdge = true }; actDown = on }
 
     func sample() -> Sample {
-        var s = Sample(move: move, lookYaw: lookYaw, lookPitch: lookPitch, jumpPressed: jumpEdge, jumpHeld: jumpDown, actPressed: actEdge, actHeld: actDown)
-        lookYaw = 0; lookPitch = 0; jumpEdge = false; actEdge = false
+        var s = Sample(move: move, lookYaw: lookYaw, lookPitch: lookPitch, jumpPressed: jumpEdge, jumpHeld: jumpDown, actPressed: actEdge, actHeld: actDown, throwPressed: throwEdge)
+        lookYaw = 0; lookPitch = 0; jumpEdge = false; actEdge = false; throwEdge = false
         if let pad = GCController.controllers().compactMap(\.extendedGamepad).first {
             let l = SIMD2<Float>(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
             if simd_length(l) > 0.12 { s.move = l }
             let k = PLWTuning.shared.look; s.lookYaw -= pad.rightThumbstick.xAxis.value * 0.045 * k; s.lookPitch += pad.rightThumbstick.yAxis.value * 0.03 * k
             let j = pad.buttonA.isPressed, a = pad.buttonX.isPressed || pad.buttonB.isPressed
             if j && !padJump { s.jumpPressed = true }; if a && !padAct { s.actPressed = true }
-            padJump = j; padAct = a
+            let th = pad.rightTrigger.isPressed || pad.buttonY.isPressed
+            if th && !padThrow { s.throwPressed = true }
+            padJump = j; padAct = a; padThrow = th
             s.jumpHeld = s.jumpHeld || j; s.actHeld = s.actHeld || a
         }
         return s
@@ -43,6 +47,7 @@ import simd
 /// buttons are smaller and spaced apart (his note: "the controls are cramped").
 struct PLWControls: View {
     let input: PLWInput
+    var canThrow = false          // the THROW button is there only while the dream is his to throw
     @State private var stickBase: CGPoint?
     @State private var knob: CGSize = .zero
     @State private var lookLast: CGSize = .zero
@@ -90,6 +95,7 @@ struct PLWControls: View {
                     Color.clear
                     button("JUMP", size: 66) { input.jump($0) }.padding(.trailing, 26).padding(.bottom, 34)
                     button("ACT", size: 58) { input.act($0) }.padding(.trailing, 26 + 66 + 20).padding(.bottom, 34 + 34)
+                    if canThrow { button("THROW", size: 62) { input.throwIt($0) }.padding(.trailing, 28).padding(.bottom, 34 + 66 + 20).transition(.opacity) }
                 }
             }
             .coordinateSpace(name: "plwpad")
@@ -111,7 +117,7 @@ private struct PLWHoldButton: View {
     var body: some View {
         // his own glyph in house gold above the word (S366, the Louis the Game study: controls wear the brand): JUMP is Glyph Guy, ACT is Love Yourself
         VStack(spacing: 1) {
-            PLIcon.symbol(label == "JUMP" ? "glyph-guy" : "love-yourself").renderingMode(.template).resizable().scaledToFit().frame(height: size * 0.36)
+            PLIcon.symbol(label == "JUMP" ? "glyph-guy" : label == "THROW" ? "smiley" : "love-yourself").renderingMode(.template).resizable().scaledToFit().frame(height: size * 0.36)
                 .foregroundStyle(Color(red: 0.84, green: 0.70, blue: 0.30))
             Text(label).font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(.white)
         }
@@ -122,6 +128,6 @@ private struct PLWHoldButton: View {
             .sensoryFeedback(trigger: down) { _, on in on ? PLHaptic.select : nil }
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !down { down = true; set(true) } }.onEnded { _ in down = false; set(false) })
-            .accessibilityLabel(label == "JUMP" ? "Jump" : "Act").accessibilityAddTraits(.isButton)
+            .accessibilityLabel(label == "JUMP" ? "Jump" : label == "THROW" ? "Throw the dream" : "Act").accessibilityAddTraits(.isButton)
     }
 }
