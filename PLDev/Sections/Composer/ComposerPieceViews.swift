@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 struct ComposerView: View {
     let model: AppModel
     let state: ComposerModel
-    @State private var room: ComposerRoom = .piece
+    @State private var room: ComposerRoom = .board
     @State private var nav = ComposerNav.shared
 
     var body: some View {
@@ -30,7 +30,6 @@ struct ComposerView: View {
         .navigationTitle("Composer").navigationBarTitleDisplayMode(.inline)
         .task {   // 12-06 his ask: open on something to do; a filed card waits for his ruling, a failed one for his look
             if state.cards.isEmpty { await state.load(model: model) }
-            if room == .piece, state.cards.contains(where: { $0.lane == "filed" || $0.lane == "failed" }) { room = .board }
         }
         .sensoryFeedback(PLHaptic.select, trigger: room)
         .onChange(of: nav.room) { _, r in apply(r) }
