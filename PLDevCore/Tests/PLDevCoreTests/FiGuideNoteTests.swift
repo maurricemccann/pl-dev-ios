@@ -47,6 +47,21 @@ final class FiGuideNoteTests: XCTestCase {
         XCTAssertTrue(empty.lead.isEmpty && empty.ops.isEmpty && empty.chapters.isEmpty)
     }
 
+    func testWhatIfTableAndItsArithmetic() {
+        XCTAssertTrue(FiGuideNote.isWhatIf([["What-if", "Each", "Unit", "Round"], ["Sales", "$36.08", "sales", "up"]]))
+        XCTAssertFalse(FiGuideNote.isWhatIf([["Kind", "Price", "Made", "Left"]]))
+        XCTAssertFalse(FiGuideNote.isWhatIf([]))
+        XCTAssertEqual(FiGuideNote.figure("$36.08"), 36.08)
+        XCTAssertEqual(FiGuideNote.figure("1,200"), 1200)
+        XCTAssertNil(FiGuideNote.figure("yours"))
+        XCTAssertNil(FiGuideNote.figure("$0"))
+        XCTAssertEqual(FiGuideNote.whatIf(amount: 10_000, each: 36.08, round: "up"), 278)
+        XCTAssertEqual(FiGuideNote.whatIf(amount: 1_000, each: 33.98, round: "down"), 29)
+        XCTAssertEqual(FiGuideNote.whatIf(amount: 100, each: 0.1, round: "up"), 1000)
+        XCTAssertNil(FiGuideNote.whatIf(amount: 0, each: 36.08, round: "up"))
+        XCTAssertNil(FiGuideNote.whatIf(amount: .infinity, each: 1, round: "up"))
+    }
+
     func testFrontMatterWithoutAnEndIsKeptAsText() {
         XCTAssertEqual(FiGuideNote(text: "---\nstill the lead").lead, ["---", "still the lead"])
     }

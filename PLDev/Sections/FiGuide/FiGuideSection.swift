@@ -135,10 +135,12 @@ struct FiChapterView: View {
                 case .text(let line): Text(FiGuideSection.inline(line)).plFont(.body).plReading()
                 case .bullet(let line): marked("\u{2022}", line)
                 case .step(let number, let line): marked(number, line)
-                case .table(let rows): table(rows)
+                case .table(let rows):
+                    if FiGuideNote.isWhatIf(rows) { FiWhatIfTable(rows: rows) } else { table(rows) }
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .plGround()
         .plScreenTitle(chapter.title)
     }
@@ -171,5 +173,56 @@ struct FiChapterView: View {
             }
         }
         .padding(.vertical, PLSpace.tight)
+    }
+}
+
+/// A table the house marks as a calculator (`FiGuideNote.isWhatIf`): he types an amount and each row shows how many of its
+/// thing that comes to. The rows, their figures and their words all come from the note. What he types stays on this screen:
+/// it is not saved and not sent. A row whose "Each" cell holds no figure asks him for it, under the cell's own words.
+struct FiWhatIfTable: View {
+    let rows: [[String]]
+    @State private var amount = ""
+    @State private var own = ""
+
+    private var lines: [[String]] { rows.dropFirst().filter { $0.count >= 4 } }
+    private var ownLabel: String? { lines.first { FiGuideNote.figure($0[1]) == nil }?[1] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PLSpace.gap) {
+            field("Amount", text: $amount)
+            if let ownLabel { field(ownLabel, text: $own) }
+            Divider()
+            if FiGuideNote.figure(amount) == nil {
+                Text("Type an amount and each line shows what it comes to. Nothing you type here is saved.")
+                    .plFont(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .firstTextBaseline, spacing: PLSpace.gap) {
+                    VStack(alignment: .leading, spacing: PLSpace.hair) {
+                        Text(FiGuideSection.inline(row[0])).plFont(.footnote)
+                        Text("\(row[1]) each").plFont(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(answer(row)).plFont(.body, emphasized: true).monospacedDigit().multilineTextAlignment(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.vertical, PLSpace.tight)
+    }
+
+    private func field(_ label: String, text: Binding<String>) -> some View {
+        LabeledContent {
+            TextField("Dollars", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+        } label: {
+            Text(label).plFont(.body)
+        }
+    }
+
+    /// Empty until there is an amount, and for a row that waits on his own figure.
+    private func answer(_ row: [String]) -> String {
+        guard let sum = FiGuideNote.figure(amount), let each = FiGuideNote.figure(row[1]) ?? FiGuideNote.figure(own),
+              let count = FiGuideNote.whatIf(amount: sum, each: each, round: row[3]) else { return "" }
+        return "\(count.formatted()) \(row[2])"
     }
 }
