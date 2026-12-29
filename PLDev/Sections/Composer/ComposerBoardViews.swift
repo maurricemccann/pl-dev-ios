@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 // The render Board (components/Board.tsx): one render job is one card; the house moves the cards (Sent, Rendering, Mixing, Filed, Ruled,
@@ -56,7 +57,7 @@ struct BoardRoom: View {
                 if !cards.isEmpty {
                     Section {
                         ForEach(cards) { c in
-                            CardRow(card: c).listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                            CardRow(card: c, base: LibraryData.shared.base(model)).listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                 .swipeActions(edge: .trailing) { if c.lane == "filed" || c.lane == "ruled" { Button { openURL(URL(string: "pldev://section/curate")!) } label: { Label("Rule it", systemImage: "hand.thumbsup") }.tint(CMP.gold) } }
                         }
                     } header: {
@@ -121,10 +122,37 @@ enum ComposerBoardTime {
 
 struct CardRow: View {
     let card: ComposerModel.Card
+    var base: String = ""
     @Environment(\.openURL) private var openURL
+    @State private var playing = false
+
+    /// The filed clip's name without its extension; its pictures and the clip itself live in the gallery.
+    private var stem: String? {
+        guard !base.isEmpty, let f = card.file else { return nil }
+        return f.replacingOccurrences(of: #"\.(mp4|mov)$"#, with: "", options: [.regularExpression, .caseInsensitive])
+    }
+    private var clip: URL? { card.file.flatMap { base.isEmpty ? nil : URL(string: base + "/media/cinematic/" + $0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let s = stem {
+                // the piece itself (his words 12-28: "We need to see instead of it being purely text based"):
+                // the finished frame the PC saves when it files a card, else the clip's poster
+                Button { playing = true } label: {
+                    AsyncImage(url: URL(string: base + "/cinematic-poster/" + s + "-end.jpg")) { phase in
+                        if let img = phase.image {
+                            img.resizable().scaledToFit()
+                        } else if phase.error != nil {
+                            AsyncImage(url: URL(string: base + "/cinematic-poster/" + s + ".jpg")) { $0.resizable().scaledToFit() } placeholder: { Color(hex: 0x14110c) }
+                        } else {
+                            Color(hex: 0x14110c)
+                        }
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 240).background(Color(hex: 0x14110c)).clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(alignment: .bottomTrailing) { Image(systemName: "play.circle.fill").font(.title).foregroundStyle(CMP.gold).padding(8) }
+                }
+                .buttonStyle(.plain)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle().fill(CMP.lane(card.lane)).frame(width: 8, height: 8)
                 Text("\(card.piece ?? "piece") · \(card.shot ?? card.id)").font(Font.pl(size: 15, weight: .medium)).foregroundStyle(CMP.text).lineLimit(2)
@@ -141,7 +169,15 @@ struct CardRow: View {
             Text(ComposerBoardTime.short(card.at ?? card.created)).cmpNum(10).foregroundStyle(CMP.muted)
         }
         .cmpCard(padding: 12, warn: card.lane == "failed")
+        .fullScreenCover(isPresented: $playing) {
+            NavigationStack {
+                Group { if let u = clip { VideoPlayer(player: AVPlayer(url: u)).ignoresSafeArea() } else { ContentUnavailableView("No video for this one", systemImage: "film") } }
+                    .toolbar { Button("Close") { playing = false } }
+            }
+        }
+        .accessibilityAction(named: "Play the clip") { if clip != nil { playing = true } }
         .contextMenu {
+            if clip != nil { Button { playing = true } label: { Label("Play the clip", systemImage: "play") } }
             if let f = card.file { Button { UIPasteboard.general.string = f } label: { Label("Copy the file name", systemImage: "doc.on.doc") } }
             Button { UIPasteboard.general.string = card.id } label: { Label("Copy the card id", systemImage: "number") }
             if card.lane == "filed" || card.lane == "ruled" { Button { openURL(URL(string: "pldev://section/curate")!) } label: { Label("Rule it on Curate", systemImage: "hand.thumbsup") } }

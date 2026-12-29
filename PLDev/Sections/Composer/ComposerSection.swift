@@ -41,7 +41,7 @@ import UserNotifications
 
 /// The four areas, under the title as a segmented control (DESIGN 1). Each is also a case a link, Siri or Spotlight can land on by name.
 enum ComposerRoom: String, CaseIterable, Identifiable {
-    case piece, library, board, more
+    case board, piece, library, more   // the board first (his words 12-28: "It's a kanban board controlled by nodes")
     var id: String { rawValue }
     var title: String { switch self { case .piece: return "Piece"; case .library: return "Library"; case .board: return "Board"; case .more: return "More" } }
     var line: String {
