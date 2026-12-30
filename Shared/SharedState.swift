@@ -31,6 +31,8 @@ enum SharedState {
         for bundle in bundles {
             let listed = bundle.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
             candidates += listed.filter { $0.hasPrefix(SharedState.baseGroup) }
+            // iLoader (the cable) names the group after the renamed app id and lists it nowhere: group.<app id>.<team>.
+            if let id = bundle.bundleIdentifier { candidates.append("group." + id) }
         }
         candidates.append(SharedState.baseGroup)
         return candidates.first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
