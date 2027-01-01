@@ -575,6 +575,9 @@ struct SiteControlsView: View {
     var body: some View {
         Form {
             if let r = result { ResultLine(text: r) }
+            if let editor = URL(string: "pldev://section/jarvis/site") {
+                Section { Link(destination: editor) { Label("Open the site editor", systemImage: "macwindow") } } footer: { Text("Change the pages themselves, with the site in view.") }
+            }
             if c != nil {
                 Section {
                     Toggle("Shop open", isOn: Binding(get: { c?.shop_enabled ?? false }, set: { v in pendingShop = v }))

@@ -25,7 +25,7 @@ import UserNotifications
 /// Every Jarvis room by name, so a link (pldev://section/jarvis/<room>) can land on it.
 enum JarvisRoom: String, CaseIterable, Identifiable {
     // every room the PC's Jarvis window has (his ask 12-03: "the pl dev Jarvis app should have all the same controls and buttons as the pc version")
-    case today, approvals, ask, board, buttons, notes, activity, standing, inbox, tasks, curate
+    case today, approvals, ask, board, buttons, notes, activity, standing, inbox, tasks, curate, site
     var id: String { rawValue }
     var title: String { self == .ask ? "Call" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }   // the call room: one name on PC and phone (was "Ask")
 }
@@ -130,6 +130,7 @@ struct JarvisHome: View {
             case .ask: JarvisAskRoom(model: model, link: link) { withAnimation(.snappy) { room = .approvals } }   // Claude through the call session; the House room's chat (the Oracle and the brains) when that window is closed
             case .tasks: JarvisTasks(model: model)
             case .curate: JarvisCurate(model: model) { withAnimation(.snappy) { room = .today } }
+            case .site: SiteRoom(model: model)   // the PC's site editor, same page and same draft
             }
         }
         // the room row is gone (his pick 12-21, after it ran off the right edge): the title is the room menu (.toolbarTitleMenu below),
