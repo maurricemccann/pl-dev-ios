@@ -8,6 +8,7 @@ import UserNotifications
 /// "what should I call you" (Claude), voice (ChatGPT's voice pick; Jarvis has one board voice, never his, so only on or off), permissions
 /// explained before iOS asks (mic; notifications, which Gemini Live needs to run in the background), connected services
 /// checked live (Gemini's Connected apps), then start. Every step has Back and Skip; nothing here sends or spends.
+/// Steps also swipe (12-30): one 0 to 1 `progress` places every page and dot, so it follows the finger both ways.
 struct SetupFlow: View {
     let model: AppModel
     @AppStorage("pldev.setup.done") private var done = false
@@ -18,6 +19,10 @@ struct SetupFlow: View {
     @State private var notes: Bool?
     @State private var reach: [String: Bool] = [:]
     @FocusState private var naming: Bool
+    // GestureState clears itself even when iOS cancels the swipe, so the pages can never stay halfway
+    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var drag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @AppStorage("pldev.motion") private var motion = "full"
 
     enum Step: Int, CaseIterable { case welcome, connect, name, voice, permissions, services, start }
 
@@ -26,15 +31,33 @@ struct SetupFlow: View {
         _step = State(initialValue: model.config == nil ? .welcome : .name)
     }
 
+    private var reduce: Bool { systemReduce || motion == "reduce" }
+    private var turn: Animation { reduce ? PLMotion.standard(reduce: true) : .snappy }
+    /// The steps a swipe or Back may reach: a phone with its config starts at the name; without one it cannot pass connect.
+    private var swipeable: ClosedRange<Int> { model.config == nil ? Step.welcome.rawValue...Step.connect.rawValue : Step.name.rawValue...Step.start.rawValue }
+
+    /// 0 is the first step, 1 the last.
+    private func progress(_ width: CGFloat) -> Double {
+        SwipePages.position(page: step.rawValue, drag: drag, width: width, in: swipeable) / Double(Step.allCases.count - 1)
+    }
+
     var body: some View {
+        GeometryReader { geo in
+        let at = progress(geo.size.width) * Double(Step.allCases.count - 1)
         VStack(spacing: 0) {
             HStack {
                 if step != .welcome && !(step == .name && model.config != nil) {   // a phone that already had its config starts here
-                    Button { withAnimation(.snappy) { step = Step(rawValue: step.rawValue - 1) ?? .welcome } } label: { Label("Back", systemImage: "chevron.left").frame(minWidth: 44, minHeight: 44) }
+                    Button { withAnimation(turn) { step = Step(rawValue: step.rawValue - 1) ?? .welcome } } label: { Label("Back", systemImage: "chevron.left").frame(minWidth: 44, minHeight: 44) }
                 }
                 Spacer()
                 // dots: where he is, out of the steps that apply
-                HStack(spacing: 6) { ForEach(Step.allCases, id: \.self) { s in Circle().fill(s == step ? PLTone.accent : Color.secondary.opacity(0.35)).frame(width: 6, height: 6) } }
+                HStack(spacing: 6) {
+                    ForEach(Step.allCases, id: \.self) { s in
+                        Circle().fill(Color.secondary.opacity(0.35)).frame(width: 6, height: 6)
+                            .overlay(Circle().fill(PLTone.accent).opacity(max(0, 1 - abs(Double(s.rawValue) - at))))
+                    }
+                }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count)")
                 Spacer()
                 if model.config != nil && step != .start {
@@ -42,28 +65,52 @@ struct SetupFlow: View {
                 }
             }
             .padding(.horizontal)
-            Spacer(minLength: 12)
-            Group {
-                switch step {
-                case .welcome: welcome
-                case .connect: ConfigGateView(model: model)
-                case .name: nameStep
-                case .voice: voiceStep
-                case .permissions: permissionsStep
-                case .services: servicesStep
-                case .start: startStep
+            // only the step and its neighbours exist; the others have nothing to load or ask yet
+            ZStack {
+                ForEach(Step.allCases.filter { abs($0.rawValue - step.rawValue) <= 1 }, id: \.self) { s in
+                    let away = Double(s.rawValue) - at
+                    page(s)
+                        .frame(maxWidth: 520)
+                        .padding(.horizontal, PLSpace.margin * 2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .offset(x: reduce ? 0 : away * geo.size.width)
+                        .opacity(max(0, 1 - abs(away)))
+                        .allowsHitTesting(s == step)
+                        .accessibilityHidden(s != step)
                 }
             }
-            .frame(maxWidth: 520)
-            .padding(.horizontal, PLSpace.margin * 2)
-            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-            Spacer(minLength: 12)
+            .padding(.vertical, 12)
         }
-        .onChange(of: model.config != nil) { _, has in if has && step == .connect { withAnimation(.snappy) { step = .name } } }
+        .contentShape(Rectangle())
+        .gesture(swipe(geo.size.width))
+        }
+        .onChange(of: model.config != nil) { _, has in if has && step == .connect { withAnimation(turn) { step = .name } } }
         .sensoryFeedback(PLHaptic.select, trigger: step)
     }
 
+    private func swipe(_ width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 20)
+            .updating($drag) { v, held, _ in held = abs(v.translation.width) > abs(v.translation.height) ? v.translation.width : 0 }
+            .onEnded { v in
+                guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                let to = SwipePages.settle(page: step.rawValue, predicted: v.predictedEndTranslation.width, width: width, in: swipeable)
+                withAnimation(turn) { step = Step(rawValue: to) ?? step }
+            }
+    }
+
     // MARK: steps
+
+    @ViewBuilder private func page(_ s: Step) -> some View {
+        switch s {
+        case .welcome: welcome
+        case .connect: ConfigGateView(model: model)
+        case .name: nameStep
+        case .voice: voiceStep
+        case .permissions: permissionsStep
+        case .services: servicesStep
+        case .start: startStep
+        }
+    }
 
     private var welcome: some View {
         card("sparkles", "PL DEV", "Your house in your pocket: Psyclaupse, the Second Mind, the Control Room and every tool, talking to your own PC and your own services.",
@@ -76,10 +123,12 @@ struct SetupFlow: View {
         card("person.crop.circle", "What should Psyclaupse call you?", "Used in the greeting and nowhere else. It stays on this iPhone.") {
             TextField("Your name", text: $name).textContentType(.givenName).submitLabel(.next).focused($naming)
                 .padding(.horizontal, 16).frame(minHeight: 50).glassEffect(.regular, in: Capsule())
-                .onSubmit { step = .voice }
+                .onSubmit { withAnimation(turn) { step = .voice } }
             next(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Not now" : "Continue") { step = .voice }
         }
-        .onAppear { naming = true }
+        // the page may exist before it is on screen, so the keyboard follows the step, not the appearance
+        .onAppear { naming = step == .name }
+        .onChange(of: step) { _, s in naming = s == .name }
     }
 
     private var voiceStep: some View {
@@ -157,7 +206,7 @@ struct SetupFlow: View {
     }
 
     private func next(_ title: String, _ go: @escaping () -> Void) -> some View {
-        Button { withAnimation(.snappy) { go() } } label: {
+        Button { withAnimation(turn) { go() } } label: {
             Text(title).plFont(.headline).foregroundStyle(Color.white).padding(.horizontal, 28).frame(minHeight: 50).contentShape(Capsule())
         }
         .glassControl(tint: PLTone.accent)
